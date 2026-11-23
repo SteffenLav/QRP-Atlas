@@ -1,0 +1,84 @@
+# QDX testing branch only - removed when the QDX work merges to main.
+#
+# Every push and every pull request builds the Tab5 firmware in the cloud, so
+# a fix can be flashed with tools/flash_ci.ps1 minutes after it is pushed.
+# Adapted from Mark Hammond N8MH's build.yml in mlhammond/qmx-qdx-panadapter.
+#
+# COMPILE ONLY. Nothing here flashes a board or talks to a radio.
+#
+# Two jobs:
+#   host-checks - the CAT policy harnesses (what a QDX may be sent and may
+#                 deliver) and the two TX-safety checkers. A pull request that
+#                 fails here is not reviewed until it passes.
+#   firmware    - ESP-IDF 5.4.4 build with the standing patches; uploads the
+#                 images that flash_ci.ps1 downloads.
+
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: CAT harnesses
+        run: python3 tools/run_harnesses.py cat_
+
+      - name: TX safety checkers
+        run: |
+          python3 tools/check_tx_guard.py
+          python3 tools/check_unattended_tx.py
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # the firmware version comes from `git describe`
+
+      - name: Build Tab5 firmware (ESP-IDF 5.4.4, esp32p4)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.4
+          target: esp32p4
+          path: .
+          command: >-
+            python -m pip install --disable-pip-version-check idf-component-manager==2.4.11 &&
+            idf.py reconfigure &&
+            mkdir -p /tmp/pwsh &&
+            curl -fLsS --retry 3 https://github.com/PowerShell/PowerShell/releases/download/v7.5.4/powershell-7.5.4-linux-x64.tar.gz -o /tmp/pwsh.tar.gz &&
+            tar -xzf /tmp/pwsh.tar.gz -C /tmp/pwsh &&
+            chmod +x /tmp/pwsh/pwsh &&
+            python tools/qdx_apply_standing_patches_ci.py --pwsh /tmp/pwsh/pwsh &&
+            python tools/check_patches.py &&
+            idf.py build
+
+      - name: Upload firmware images
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            build/*.bin
+            build/*.elf
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/flasher_args.json
