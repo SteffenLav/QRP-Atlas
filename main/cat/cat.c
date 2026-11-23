@@ -3554,13 +3554,18 @@ static void qdx_link_run(void)
     s_qdx_align_dial_hz  = 0;
 
     /* AGC ceiling. A QDX's I/Q is weak (peaks ~30-150 of 32767), so at the QMX
-     * default of 200x the AGC sits at its cap and the speaker is quiet. Mark
-     * measured 1000x good on his bench (2026-11-20). Only when the saved
-     * ceiling is the factory 20 (= 200x); live only, nothing is saved, and
-     * restored when the link ends. */
+     * default of 200x the AGC sits at its cap and the speaker is quiet. Only
+     * when the saved ceiling is the factory 20 (= 200x); live only, nothing is
+     * saved, and restored when the link ends.
+     *
+     * 20000x, not 1000x: rx_audio.c sets a QDX's WORKING ceiling from the band
+     * noise (QDX_AGC_NOISE_REL); this figure is only the upper bound on it. At
+     * 1000x the bound won, the gain was pinned, and Fast/Slow/Off sounded the
+     * same - QDX test build 1, Mark 2026-11-23, as his own fork found first. */
     if (settings_get_rxaud_gain_d10() == 20) {
-        rx_audio_set_agc_gain_max(1000.0f);
-        ESP_LOGI(TAG, "QDX: AGC ceiling 1000x for this link (saved ceiling is the default)");
+        rx_audio_set_agc_gain_max(20000.0f);
+        ESP_LOGI(TAG, "QDX: AGC bound 20000x for this link; the working ceiling "
+                      "follows the band noise (saved ceiling is the default)");
     }
 
     /* Was the QDX ALREADY in IQ mode? IQ mode clears at power-up, so "yes"

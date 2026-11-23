@@ -469,6 +469,8 @@ void ui_help_overlay_changed(void);
 // can skip drawing the spectrum/waterfall canvases underneath one, the same
 // way it already skips them in FT8 mode - see render.c's pan_visible.
 bool ui_any_overlay_active(void);
+/* True while the full-size frequency keypad is open (render.c pauses the panadapter). */
+bool ui_freq_keypad_pauses_pan(void);
 
 /* ---- SERVER MODE (T19, Sam W7STF's A1) ------------------------------------
  *

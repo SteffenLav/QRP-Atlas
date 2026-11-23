@@ -400,7 +400,8 @@ static void render_task(void *arg)
          * search. CW stays: that page shows the spectrum. */
         const ui_mode_t mode_now = ui_mode_get();
         bool pan_visible = (mode_now != UI_MODE_FT8) && (mode_now != UI_MODE_WSPR)
-                           && !ui_any_overlay_active() && !ui_get_server_mode();
+                           && !ui_any_overlay_active() && !ui_get_server_mode()
+                           && !ui_freq_keypad_pauses_pan();
         bool have_spectrum = false;
 
         if (pan_visible) {

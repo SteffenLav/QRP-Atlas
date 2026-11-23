@@ -785,6 +785,35 @@ static int64_t  s_in_win_us    = 0;      /* when that window started */
 #define RXA_BACKLOG_TRIM_MAX       0.003f
 #define RXA_BACKLOG_FLUSH_PAIRS    12800u   /* 267 ms = 4 USB chunks */
 static float s_noise   = 1.0f;     // slow noise-floor estimate (for squelch)
+
+/* ⛔ QDX AGC: THE GAIN CEILING FOLLOWS THE NOISE, BECAUSE A FIXED ONE NEVER
+ * LET THE AGC ACT. Ported from Mark Hammond N8MH's QDX port (d33982df,
+ * aa9ea0da); his measurements, his on-air tuning.
+ *
+ * MEASURED by Mark, 2026-11-21: raising the ceiling 1000 -> 4000 made the
+ * speaker 3.8x louder (median rms 779 -> 2938, 40 m CW, 1 kHz filter), i.e.
+ * the gain sat AT the ceiling. The QDX's I/Q is so weak (rms ~13 counts
+ * wideband, envelope ~1 in a CW filter) that target/envelope was always above
+ * it, so Fast, Slow and Off were the same fixed gain. Confirmed again on QDX
+ * test build 1 (Mark, 2026-11-23: "AGC fast/slow/off don't function").
+ *
+ * On a QDX: the ceiling is the gain that puts the band NOISE at
+ * QDX_AGC_NOISE_REL of the target (a floor tracker: fast down, slow up, so a
+ * CW signal does not lift it), still capped by the operator's AGC Ceiling;
+ * the target is QDX_AGC_TARGET_REL of the QMX's so the loudness stays about
+ * where the volume is set. Off = the gain pinned at that ceiling.
+ *
+ * ⚠ NOISE_REL 0.12 -> 0.30 (Mark, on air, same day): at 0.12 a signal was
+ * levelled only ~18 dB over the noise, which few QDX signals reach, so Off
+ * sounded like the AGC. At 0.30 the AGC takes hold ~10 dB over the noise and
+ * Off lets strong stations through audibly louder.
+ *
+ * A QMX never enters any of this: every use is gated on cat_is_qdx(). */
+#define QDX_AGC_TARGET_REL  0.15f    /* 4500 of the QMX's 30000 */
+#define QDX_AGC_NOISE_REL   0.30f
+#define QDX_FLOOR_DOWN_S    0.2f
+#define QDX_FLOOR_UP_S      8.0f
+static float s_qdx_floor = 1.0f;
 // Linear-interpolation upsample state, one per ear - the value each
 // channel's ramp ended on, carried forward so the next frame's ramp starts
 // from where the last one left off instead of jumping. In plain mono these
@@ -2090,6 +2119,11 @@ static void rx_audio_task(void *arg)
         float agc_gain_max = s_agc_gain_max;
         bool  agc_off      = s_agc_off;
         float out_clamp    = s_out_clamp;
+        /* QDX: see QDX_AGC_NOISE_REL. Per frame, not per sample. */
+        const bool  qdx_agc     = cat_is_qdx();
+        const float qdx_fl_down = alpha_from_seconds(QDX_FLOOR_DOWN_S, s_decim_d);
+        const float qdx_fl_up   = alpha_from_seconds(QDX_FLOOR_UP_S,   s_decim_d);
+        if (qdx_agc) agc_target *= QDX_AGC_TARGET_REL;
         bool  panoramic_now = (mode == RXAUD_MODE_CW) && s_binaural_en;
         bool  am_now        = (mode == RXAUD_MODE_AM);
 
@@ -2205,11 +2239,23 @@ static void rx_audio_task(void *arg)
              * below uses s_agc_env/s_noise, and switching the AGC off must
              * not also silently switch the squelch off. */
             float gain;
+            float cap = agc_gain_max;
+            /* The +1 guards a divide by zero; on a QDX the envelope itself is
+             * ~1, so it would halve the gain - a much smaller guard there. */
+            float env_guard = 1.0f;
+            if (qdx_agc) {
+                float d = s_agc_env - s_qdx_floor;
+                s_qdx_floor += d * (d < 0.0f ? qdx_fl_down : qdx_fl_up);
+                if (s_qdx_floor < 0.01f) s_qdx_floor = 0.01f;
+                float nref = agc_target * QDX_AGC_NOISE_REL / s_qdx_floor;
+                if (nref < cap) cap = nref;
+                env_guard = 0.01f;
+            }
             if (agc_off) {
-                gain = agc_gain_max;
+                gain = cap;
             } else {
-                gain = agc_target / (s_agc_env + 1.0f);
-                if (gain > agc_gain_max) gain = agc_gain_max;
+                gain = agc_target / (s_agc_env + env_guard);
+                if (gain > cap) gain = cap;
             }
 
             float snr = s_agc_env / s_noise;

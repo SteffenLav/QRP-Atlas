@@ -778,8 +778,19 @@ static void freq_mode_cb(lv_event_t *e)
     freq_mode_highlight();
 }
 
+/* True while the FULL-SIZE frequency keypad is open. render.c then skips the
+ * spectrum/waterfall, which the large pad hides anyway. Ported from Mark
+ * Hammond N8MH (2b37072c): on a QDX each digit took ~1 s to appear with that
+ * redraw running behind the scrim (core 0 idle 16-23 %); test build 1 showed
+ * the same lag (Mark, 2026-11-23). Applies to every radio - nothing visible
+ * is lost, the pad covers it. The small pad keeps the live view: showing the
+ * spectrum behind it is what it is for (Samuel W7STF, #25b). */
+static volatile bool s_freq_kp_pause_pan = false;
+bool ui_freq_keypad_pauses_pan(void) { return s_freq_kp_pause_pan; }
+
 static void freq_popup_close(void)
 {
+    s_freq_kp_pause_pan = false;
     if (s_freq_popup) { lv_obj_delete(s_freq_popup); s_freq_popup = NULL; s_freq_display = NULL; s_freq_panel = NULL; }
 }
 
@@ -878,6 +889,10 @@ static bool freq_buf_group_full(const char *buf)
 static void freq_apply_key(char key, lv_obj_t *target_btn)
 {
     size_t len = strlen(s_freq_buf);
+    /* One line per key with its time, so a lag report can be measured
+     * against the touch trace instead of described (Mark, 2b37072c). */
+    ESP_LOGI(TAG, "freq keypad key '%c' at %lld ms (buffer '%s')", key,
+             (long long)(esp_timer_get_time() / 1000), s_freq_buf);
 
     switch (key) {
         case 'C':  // Cancel
@@ -1082,6 +1097,7 @@ static void freq_popup_build(void)
     // the pointer must stay white over it.
     lv_obj_add_flag(ov, UI_FLAG_NOT_HOT);
     s_freq_popup = ov;
+    s_freq_kp_pause_pan = !s_freq_kp_small;
 
     // Two discrete sizes (pinch toggles between them, see pinch_poll_cb) -
     // not continuous scaling, since LVGL's built-in fonts are fixed bitmap
