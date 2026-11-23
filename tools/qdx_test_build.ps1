@@ -34,6 +34,16 @@ $cur = (git rev-parse --abbrev-ref HEAD).Trim()
 if ($cur -ne $Branch) { Fail "on '$cur', not $Branch" }
 if (git status --porcelain --untracked-files=no) { Fail "uncommitted changes - commit first, the build must match a commit" }
 git fetch origin -q
+if ($Publish) {
+    # A fix PR merged on GitHub lands on the tester's feat/qdx-iq first. Take it
+    # in here before building, or the push below would undo nothing but fail,
+    # and the build would not contain the fix the mail announces.
+    git fetch -q "https://github.com/$TesterRepo.git" "refs/heads/${Branch}:refs/remotes/tester/$Branch" 2>$null
+    if (git rev-parse -q --verify "refs/remotes/tester/$Branch") {
+        $behind = (git rev-list --count "HEAD..refs/remotes/tester/$Branch").Trim()
+        if ($behind -ne "0") { Fail "the tester's $Branch has $behind commit(s) not here (merged fix PRs?). Merge refs/remotes/tester/$Branch first." }
+    }
+}
 
 # --- 2. Leak gate: commit messages and added lines since the public base -----
 $wordsFile = Join-Path $env:USERPROFILE ".qdx-leak-words.txt"
