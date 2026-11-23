@@ -74,5 +74,10 @@ if ($pr) {
     Write-Host ""
     Write-Host "Pull request opened: $pr" -ForegroundColor Green
 }
+# Ask Steffen to review - on a new PR and again on every send to an open one.
+# A review request is what makes GitHub MAIL him; he does not watch this repo.
+# Separate from pr create on purpose: if only this step fails, the PR stands.
+& $gh pr edit $pr --add-reviewer SteffenLav *> $null
+if ($LASTEXITCODE) { Write-Host "(Could not notify Steffen automatically - mail him the link above.)" -ForegroundColor Yellow }
 Write-Host "The cloud build has started (about 15 minutes). When it is green you can flash it:"
 Write-Host "  .\tools\flash_ci.ps1" -ForegroundColor Yellow
