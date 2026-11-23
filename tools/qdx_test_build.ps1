@@ -86,6 +86,14 @@ if (-not $env:IDF_PATH) {
     Set-Location $root
     if (-not $env:IDF_PATH) { Fail "ESP-IDF activation did not set IDF_PATH" }
 }
+# ⛔ Version from v* tags only, written to version.txt (which IDF prefers over
+# its own git describe) - exactly as .github/workflows/build.yml does. The
+# tester's release tags (qdx-iq-test.N) reach this repo by tag auto-follow on
+# the fetch above, and IDF's describe then picked one: build 2 was refused
+# with "binary says qdx-iq-test.1-5-g..." (2026-11-23). The update check reads
+# such a string as 0.0.0 and would offer an OTA to a build without QDX support.
+$ver_txt = (git describe --tags --match "v[0-9]*" --always --dirty).Trim()
+[IO.File]::WriteAllText((Join-Path $root "version.txt"), $ver_txt)
 idf.py reconfigure 2>&1 | Out-Null; if ($LASTEXITCODE) { Fail "idf.py reconfigure" }
 
 # --- 4. Standing patches and the transmit checkers --------------------------
