@@ -38,7 +38,9 @@ if (-not $changes) {
     $ok = Read-Host "Type YES to send them, anything else cancels"
     if ($ok -cne "YES") { Stop-Fix "cancelled." }
     git add -A -- . ':!build' ':!managed_components' ':!scratchpad'
-    git commit -q -m $Message
+    $msgFile = Join-Path $env:TEMP "qdx_fix_commit_msg.txt"
+    [IO.File]::WriteAllText($msgFile, $Message)
+    git commit -q -F $msgFile
     if ($LASTEXITCODE) { Stop-Fix "could not save the change (git commit failed)" }
 }
 
@@ -52,7 +54,11 @@ if ($pr) {
     Write-Host "Added to your open pull request: $pr" -ForegroundColor Green
 } else {
     $body = "QDX fix from Mark.`n`nWhat it fixes: $Message`n`nTested on: <QDX firmware, band, what I checked>"
-    $pr = & $gh pr create --base feat/qdx-iq --head $branch --title $Message --body $body
+    # Body from a file and no '"' in the title: Windows PowerShell 5.1 splits a
+    # native argument that contains '"' (it broke a release upload, 2026-11-23).
+    $bodyFile = Join-Path $env:TEMP "qdx_fix_pr_body.md"
+    [IO.File]::WriteAllText($bodyFile, $body)
+    $pr = & $gh pr create --base feat/qdx-iq --head $branch --title ($Message -replace '"', "'") --body-file $bodyFile
     if ($LASTEXITCODE) {
         Write-Host ""
         Write-Host "Your fix IS uploaded, but the pull request could not be opened." -ForegroundColor Yellow
