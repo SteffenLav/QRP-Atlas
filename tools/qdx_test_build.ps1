@@ -50,23 +50,32 @@ foreach ($w in $words) {
 if ($hits) { $hits | Select-Object -First 20 | ForEach-Object { Write-Host "  $_" }; Fail "leak gate hit" }
 Write-Host "Leak gate: clean ($((git rev-list --count "$Base..HEAD")) commits since $Base)" -ForegroundColor Green
 
-# --- 3. Standing patches and the transmit checkers --------------------------
-Get-ChildItem tools/patches/apply_*.ps1 | ForEach-Object { powershell -NoProfile -File $_.FullName | Out-Null }
+# From here native tools write harmless lines to stderr (export.ps1's
+# "Activating ESP-IDF", CMake's "info: Choice ..."). Under "Stop", Windows
+# PowerShell 5.1 turns those into a terminating error - bench.ps1 records the
+# same trap. Exit codes are the verdict; cmdlets that matter use -ErrorAction Stop.
+$ErrorActionPreference = "Continue"
+
+# --- 3. ESP-IDF, then reconfigure: it fetches managed_components (the patch
+#        targets) and makes the embedded version follow THIS commit, which
+#        CMakeLists' git-describe dependency cannot do in a worktree.
+if (-not $env:IDF_PATH) {
+    $exp = "C:\esp\v5.4.4\esp-idf\export.ps1"
+    if (-not (Test-Path $exp)) { Fail "no ESP-IDF at $exp" }
+    . $exp 2>&1 | Out-Null
+    Set-Location $root
+    if (-not $env:IDF_PATH) { Fail "ESP-IDF activation did not set IDF_PATH" }
+}
+idf.py reconfigure 2>&1 | Out-Null; if ($LASTEXITCODE) { Fail "idf.py reconfigure" }
+
+# --- 4. Standing patches and the transmit checkers --------------------------
+Get-ChildItem tools/patches/apply_*.ps1 | ForEach-Object { powershell -NoProfile -ExecutionPolicy Bypass -File $_.FullName 2>&1 | Out-Null }
 python tools/check_patches.py;       if ($LASTEXITCODE) { Fail "check_patches" }
 python tools/check_tx_guard.py;      if ($LASTEXITCODE) { Fail "check_tx_guard" }
 python tools/check_unattended_tx.py; if ($LASTEXITCODE) { Fail "check_unattended_tx" }
 
-if (-not (Get-Command idf.py -ErrorAction SilentlyContinue)) {
-    $exp = "C:\esp\v5.4.4\esp-idf\export.ps1"
-    if (-not (Test-Path $exp)) { Fail "idf.py not on PATH and no $exp" }
-    . $exp | Out-Null
-    Set-Location $root
-}
-
-# --- 4. Build. reconfigure so the embedded version follows THIS commit --------
-# (CMakeLists' git-describe dependency degrades in a worktree, where .git is a file.)
-idf.py reconfigure | Out-Null;  if ($LASTEXITCODE) { Fail "idf.py reconfigure" }
-idf.py build;                   if ($LASTEXITCODE) { Fail "idf.py build - read build/log/idf_py_stdout_output_*" }
+idf.py build 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 15
+if ($LASTEXITCODE) { Fail "idf.py build - read build/log/idf_py_stdout_output_*" }
 
 $bin   = "build/qmx_panadapter.bin"
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $bin))
@@ -90,13 +99,13 @@ Remove-Item -Recurse -Force (Split-Path $stage) -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $stage | Out-Null
 $fl = "tools/QMX-Panadapter flasher"
 foreach ($f in "README.txt","flash.bat","flash.command","flash-recovery.bat","flash-recovery.command") {
-    Copy-Item (Join-Path $fl $f) $stage
+    Copy-Item (Join-Path $fl $f) $stage -ErrorAction Stop
 }
-Copy-Item (Join-Path $fl "recovery-files") $stage -Recurse
-Copy-Item build/bootloader/bootloader.bin          $stage
-Copy-Item build/partition_table/partition-table.bin $stage
-Copy-Item build/qmx_panadapter.bin                  $stage
-Copy-Item build/ota_data_initial.bin                $stage
+Copy-Item (Join-Path $fl "recovery-files") $stage -Recurse -ErrorAction Stop
+Copy-Item build/bootloader/bootloader.bin          $stage -ErrorAction Stop
+Copy-Item build/partition_table/partition-table.bin $stage -ErrorAction Stop
+Copy-Item build/qmx_panadapter.bin                  $stage -ErrorAction Stop
+Copy-Item build/ota_data_initial.bin                $stage -ErrorAction Stop
 Get-ChildItem $stage -Recurse -Filter *.command | ForEach-Object {
     $b = [IO.File]::ReadAllBytes($_.FullName); [IO.File]::WriteAllBytes($_.FullName, [byte[]]($b | Where-Object { $_ -ne 13 }))
 }
@@ -112,7 +121,7 @@ settings, memory channels, the QSO log and the LoTW certificate.
 To go back to a release, run the flasher from that release's zip the same way.
 "@ | Set-Content -Encoding ascii (Join-Path $stage "TEST-BUILD.txt")
 $zip = Join-Path $env:TEMP "qdx_test_stage\$name.zip"
-Compress-Archive -Path $stage -DestinationPath $zip -Force
+Compress-Archive -Path $stage -DestinationPath $zip -Force -ErrorAction Stop
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
 Write-Host "Built $ver -> $zip ($([math]::Round((Get-Item $zip).Length/1MB,1)) MB)" -ForegroundColor Green
 
