@@ -38,8 +38,18 @@ if ($Publish) {
     # A fix PR merged on GitHub lands on the tester's feat/qdx-iq first. Take it
     # in here before building, or the push below would undo nothing but fail,
     # and the build would not contain the fix the mail announces.
-    git fetch -q "https://github.com/$TesterRepo.git" "refs/heads/${Branch}:refs/remotes/tester/$Branch" 2>$null
-    if (git rev-parse -q --verify "refs/remotes/tester/$Branch") {
+    # ⚠ The branch does not exist there before the first publish; git then
+    # writes to stderr, which "Stop" turns into a fatal error (first publish,
+    # 2026-11-23). Ask with ls-remote first, under "Continue".
+    $ErrorActionPreference = "Continue"
+    $there = git ls-remote --heads "https://github.com/$TesterRepo.git" $Branch
+    if ($LASTEXITCODE) { Fail "cannot reach $TesterRepo" }
+    if ($there) {
+        git fetch -q "https://github.com/$TesterRepo.git" "+refs/heads/${Branch}:refs/remotes/tester/$Branch"
+        if ($LASTEXITCODE) { Fail "fetch of the tester's $Branch failed" }
+    }
+    $ErrorActionPreference = "Stop"
+    if ($there) {
         $behind = (git rev-list --count "HEAD..refs/remotes/tester/$Branch").Trim()
         if ($behind -ne "0") { Fail "the tester's $Branch has $behind commit(s) not here (merged fix PRs?). Merge refs/remotes/tester/$Branch first." }
     }
