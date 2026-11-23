@@ -110,6 +110,9 @@ idf_component_register(
         "adif/adif_rotate.c"  # QSO log rotation to the card - portable, host-tested (tools/spiffs_host/rot.c)
         "util/format_freq.c"  # #302 one frequency format, portable
         "cat/cat.c"
+        "cat/cat_identity_parse.c"   # VN; -> QMX / QDX, host-tested
+        "cat/cat_rx_policy.c"        # replies a QDX may deliver, host-tested
+        "cat/cat_transport_policy.c" # commands a QDX may be sent, host-tested
         "cat/cat_keying_cmds.c"  # T64 does runtime CAT text key? host-tested
         "qmx_term_tx_rows.c"     # T65 which radio-menu rows key? host-tested
         "audio/audio.c"

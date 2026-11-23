@@ -19,6 +19,19 @@ bool tx_band_guard_allows(uint32_t rf_lo_hz, uint32_t rf_hi_hz,
     if (err && err_len) err[0] = '\0';
     if (!what) what = "TX";
 
+    /* ⛔ A QDX DOES NOT TRANSMIT IN THIS BUILD - and this comes BEFORE the
+     * guard-off setting and the dial-0 pass below, so neither can open it.
+     * Every keying site already calls this function (tools/check_tx_guard.py
+     * refuses the build otherwise), so one refusal here covers all of them.
+     * cat_tx() also refuses every keying command to a QDX: two locks.
+     * QDX transmit is a later slice with its own guard and allowlist. */
+    if (cat_is_qdx()) {
+        if (err && err_len)
+            snprintf(err, err_len, "%s refused: transmit is not supported on a QDX in this build", what);
+        ESP_LOGW(TAG, "%s refused: QDX attached, receive-only build", what);
+        return false;
+    }
+
     if (settings_get_tx_band_guard_off()) return true;
 
     /* ⚠ A dial of 0 means CAT has not told us where the radio is, not that the

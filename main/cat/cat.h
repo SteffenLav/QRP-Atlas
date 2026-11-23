@@ -94,6 +94,21 @@ esp_err_t cat_set_passband_hz(uint32_t hz);
  */
 bool cat_is_ready(void);
 
+/* Which radio is on the CAT link, from its VN; reply (cat_identity_parse.c).
+ * UNKNOWN until VN; answers, and for a reply that does not parse - an unknown
+ * radio keeps the QMX path, exactly as before QDX support existed. Reset to
+ * UNKNOWN when the link drops. */
+typedef enum {
+    CAT_RADIO_UNKNOWN = 0,
+    CAT_RADIO_QMX,
+    CAT_RADIO_QDX,
+} cat_radio_type_t;
+cat_radio_type_t cat_radio_type(void);
+/* True for a QRP Labs QDX. Receive only in this build: cat_tx() refuses every
+ * command off the QDX allowlist (cat_transport_policy.c), and
+ * tx_band_guard_allows() refuses every transmit request. */
+bool cat_is_qdx(void);
+
 /* True once cat_init() has opened the CDC host, i.e. once the Tab5 is actually
  * capable of seeing a QMX. Before this, cat_is_ready() being false says nothing
  * about the radio - it only means we have not started looking. The "turn on
