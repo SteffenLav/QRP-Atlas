@@ -152,7 +152,12 @@ git push "https://github.com/$TesterRepo.git" "HEAD:refs/heads/$Branch"
 if ($LASTEXITCODE) { Fail "push to $TesterRepo" }
 $body = "QDX receive test build $n. Not a release.`n`nFirmware ``$ver``, commit ``$($sha.Substring(0,8))`` on ``$Branch``.`n`nDownload **$name.zip**, unzip, run ``flash.bat`` (or ``flash.command``), press **Enter** to keep settings and the log. To go back, run the flasher of the release you want the same way."
 if ($Notes) { $body += "`n`n### What to test`n`n" + (Get-Content -Raw $Notes) }
-gh release create $tag $zip -R $TesterRepo --prerelease --target $sha --title "QDX test build $n" --notes $body
+# --notes-file, never --notes: Windows PowerShell 5.1 splits a native argument
+# that contains '"', and the notes quote toast text ("QDX did not accept").
+# The first publish died on exactly that (2026-11-23).
+$notesFile = Join-Path $env:TEMP "qdx_test_stage\notes.md"
+[IO.File]::WriteAllText($notesFile, $body)
+gh release create $tag $zip -R $TesterRepo --prerelease --target $sha --title "QDX test build $n" --notes-file $notesFile
 if ($LASTEXITCODE) { Fail "gh release create" }
 
 $chk = Join-Path $env:TEMP "qdx_test_stage\served"
