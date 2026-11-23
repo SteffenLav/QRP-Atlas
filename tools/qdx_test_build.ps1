@@ -103,7 +103,11 @@ python tools/check_tx_guard.py;      if ($LASTEXITCODE) { Fail "check_tx_guard" 
 python tools/check_unattended_tx.py; if ($LASTEXITCODE) { Fail "check_unattended_tx" }
 
 idf.py build 2>&1 | ForEach-Object { "$_" } | Select-Object -Last 15
-if ($LASTEXITCODE) { Fail "idf.py build - read build/log/idf_py_stdout_output_*" }
+$rcBuild = $LASTEXITCODE
+# version.txt must not outlive this run: a later plain build here (bench flash)
+# would carry this commit's version. It is in .git/info/exclude, never committed.
+Remove-Item (Join-Path $root "version.txt") -ErrorAction SilentlyContinue
+if ($rcBuild) { Fail "idf.py build - read build/log/idf_py_stdout_output_*" }
 
 $bin   = "build/qmx_panadapter.bin"
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $bin))
