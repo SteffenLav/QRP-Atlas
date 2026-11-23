@@ -9,7 +9,11 @@
 #
 # It REFUSES to send from feat/qdx-iq or main. Those change only when Steffen
 # merges a reviewed pull request. Guide: QDX-TESTING.md
-param([Parameter(Mandatory = $true)][string]$Message)
+#
+# -Yes skips the typed YES. It exists for Claude Code, whose shell has no
+# keyboard: Read-Host there reads nothing and the send cancels itself. Claude
+# must ask Mark in the chat first and pass -Yes only after he agreed.
+param([Parameter(Mandatory = $true)][string]$Message, [switch]$Yes)
 # "Continue", not "Stop": Windows PowerShell 5.1 turns git's normal progress
 # messages on stderr into a fatal error. Every step checks its exit code instead.
 $ErrorActionPreference = "Continue"
@@ -35,8 +39,10 @@ if (-not $changes) {
     Write-Host "These files will be sent:" -ForegroundColor Cyan
     $changes | ForEach-Object { Write-Host "  $_" }
     Write-Host ""
-    $ok = Read-Host "Type YES to send them, anything else cancels"
-    if ($ok -cne "YES") { Stop-Fix "cancelled." }
+    if (-not $Yes) {
+        $ok = Read-Host "Type YES to send them, anything else cancels"
+        if ($ok -cne "YES") { Stop-Fix "cancelled." }
+    }
     git add -A -- . ':!build' ':!managed_components' ':!scratchpad'
     $msgFile = Join-Path $env:TEMP "qdx_fix_commit_msg.txt"
     [IO.File]::WriteAllText($msgFile, $Message)
