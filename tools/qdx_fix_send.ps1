@@ -53,7 +53,12 @@ if ($pr) {
 } else {
     $body = "QDX fix from Mark.`n`nWhat it fixes: $Message`n`nTested on: <QDX firmware, band, what I checked>"
     $pr = & $gh pr create --base feat/qdx-iq --head $branch --title $Message --body $body
-    if ($LASTEXITCODE) { Stop-Fix "the upload worked, but the pull request could not be opened. Tell Steffen the branch name: $branch" }
+    if ($LASTEXITCODE) {
+        Write-Host ""
+        Write-Host "Your fix IS uploaded, but the pull request could not be opened." -ForegroundColor Yellow
+        Write-Host "Nothing is lost. Mail Steffen the branch name: $branch" -ForegroundColor Yellow
+        exit 1
+    }
     Write-Host ""
     Write-Host "Pull request opened: $pr" -ForegroundColor Green
 }
