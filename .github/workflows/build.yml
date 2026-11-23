@@ -53,6 +53,12 @@ jobs:
           persist-credentials: false
           fetch-depth: 0   # the firmware version comes from `git describe`
 
+      # ⛔ The firmware version must come from a v* tag only. The test-build
+      # release tags (qdx-iq-test.N) live in this repo, and plain git describe
+      # picked one: the Tab5 showed "qdx-iq-test.1-2-gc6779bf7", which the
+      # update check parses as 0.0.0 - so it offered an OTA to v2.1.0, a build
+      # that cannot drive a QDX (2026-11-23). version.txt overrides IDF's own
+      # git describe.
       - name: Build Tab5 firmware (ESP-IDF 5.4.4, esp32p4)
         uses: espressif/esp-idf-ci-action@v1
         with:
@@ -60,6 +66,9 @@ jobs:
           target: esp32p4
           path: .
           command: >-
+            git config --global --add safe.directory '*' &&
+            git describe --tags --match 'v[0-9]*' --always --dirty > version.txt &&
+            cat version.txt &&
             python -m pip install --disable-pip-version-check idf-component-manager==2.4.11 &&
             idf.py reconfigure &&
             mkdir -p /tmp/pwsh &&

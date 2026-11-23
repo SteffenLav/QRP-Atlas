@@ -101,7 +101,7 @@ $bin   = "build/qmx_panadapter.bin"
 $bytes = [IO.File]::ReadAllBytes((Resolve-Path $bin))
 if ([BitConverter]::ToUInt32($bytes, 32) -ne 2882360370) { Fail "no app descriptor in $bin" }
 $ver  = [Text.Encoding]::ASCII.GetString($bytes, 48, 32).Split([char]0)[0]
-$want = (git describe --tags --always --dirty).Trim()
+$want = (git describe --tags --match "v[0-9]*" --always --dirty).Trim()   # same rule as the cloud build
 if ($ver -ne $want) { Fail "binary says '$ver', git describe says '$want'" }
 if ($ver -match 'dirty') { Fail "dirty build '$ver'" }
 $sha = (git rev-parse HEAD).Trim()
