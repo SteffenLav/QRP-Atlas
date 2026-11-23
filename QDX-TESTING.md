@@ -71,7 +71,7 @@ fix is in the next "QDX test build". For the next fix, start again at step 1.
   keyboard, so `qdx_fix_send.ps1` cannot read a typed YES: show Mark the
   change, ask him in the chat, and only after he agrees run it with `-Yes`.
 - Do not run `flash_ci.ps1`. Flashing is Mark's step: tell him to run
-  `.	oolslash_ci.ps1` in his own PowerShell when the cloud build is green.
+  `.\tools\flash_ci.ps1` in his own PowerShell when the cloud build is green.
 
 ## Rules for a change (also for an AI assistant working in this folder)
 
