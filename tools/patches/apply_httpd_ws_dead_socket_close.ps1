@@ -60,15 +60,14 @@ if ($text -match [regex]::Escape($marker)) {
     exit 0
 }
 
-$old = @"
-        ESP_LOGW(TAG, LOG_FMT("Failed to read header byte (socket FD invalid), closing socket now"));
-        aux->ws_final = true;
-        aux->ws_type = HTTPD_WS_TYPE_CLOSE;
-        return ESP_OK;
-"@
-
-if ($text -notmatch [regex]::Escape($old)) {
-    Write-Error "httpd_ws.c does not contain the expected block - IDF version drift? Patch NOT applied."
+# Match the v5.4.4 HTTP server's specific dead-socket branch exactly once.
+# Tolerate whitespace and CRLF differences between host checkouts; do not
+# patch other return sites or silently skip on unexpected IDF revisions.
+$old = '(?m)^[ \t]*ESP_LOGW\(TAG,[ \t]*LOG_FMT\("Failed to read header byte \(socket FD invalid\), closing socket now"\)\);[ \t]*\r?\n[ \t]*aux->ws_final[ \t]*=[ \t]*true;[ \t]*\r?\n[ \t]*aux->ws_type[ \t]*=[ \t]*HTTPD_WS_TYPE_CLOSE;[ \t]*\r?\n[ \t]*return ESP_OK;'
+$hits = [regex]::Matches($text, $old)
+if ($hits.Count -ne 1) {
+    Write-Error "Expected exactly one stock dead-socket close branch; found $($hits.Count). Patch NOT applied."
+    exit 1
 }
 
 $new = @"
@@ -87,7 +86,10 @@ $new = @"
         return ESP_FAIL;
 "@
 
-$text = $text.Replace($old, $new)
+# Replace only the verified match. Preserve every other byte of httpd_ws.c.
+$hit = $hits[0]
+$text = $text.Substring(0, $hit.Index) + $new + $text.Substring($hit.Index + $hit.Length)
+if (-not $text.Contains($marker)) { Write-Error "Patch marker missing; refusing write."; exit 1 }
 Set-Content -LiteralPath $file -Value $text -NoNewline -Encoding UTF8
 Write-Output "Patched httpd_ws.c: a dead WS socket now closes instead of spinning."
 Write-Output "  $file"

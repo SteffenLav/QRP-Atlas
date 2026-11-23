@@ -130,9 +130,13 @@ $oldBody = @"
 #endif
 "@
 
-if ($content -notmatch [regex]::Escape($oldBody)) {
-    Write-Host "Could not find the expected ff_memalloc body - ffsystem.c has changed." -ForegroundColor Red
-    Write-Host "Patch by hand and update this script."
+# Match the old function using syntax instead of fixed indentation.
+# ESP-IDF v5.4.4 distributions may differ in the spacing of the continuation line.
+$oldBodyPattern = '(?m)^[ \t]*#ifdef CONFIG_FATFS_ALLOC_PREFER_EXTRAM[ \t]*\n[ \t]*return heap_caps_malloc_prefer\(msize, 2, MALLOC_CAP_DEFAULT \| MALLOC_CAP_SPIRAM,[ \t]*\n[ \t]*MALLOC_CAP_DEFAULT \| MALLOC_CAP_INTERNAL\);[ \t]*\n[ \t]*#else[ \t]*\n[ \t]*return malloc\(msize\);[ \t]*\n[ \t]*#endif'
+$bodyMatches = [regex]::Matches($content, $oldBodyPattern)
+if ($bodyMatches.Count -ne 1) {
+    Write-Host "Expected one unpatched ff_memalloc body, found $($bodyMatches.Count). No change made." -ForegroundColor Red
+    Write-Host "Please provide this file and ffsystem.c for diagnosis."
     exit 1
 }
 
@@ -165,7 +169,7 @@ $newBody = @"
 #endif
 "@
 
-$content = $content.Replace($oldBody, $newBody)
+$content = [regex]::Replace($content, $oldBodyPattern, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $newBody })
 
 if ($crlf) { $content = $content.Replace("`n", "`r`n") }
 [System.IO.File]::WriteAllText($target, $content, (New-Object System.Text.UTF8Encoding $false))
