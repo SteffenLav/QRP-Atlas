@@ -45,6 +45,9 @@ jobs:
       - name: CAT harnesses
         run: python3 tools/run_harnesses.py cat_
 
+      - name: QDX CW decoder harness
+        run: python3 tools/run_harnesses.py cw_rx_harness
+
       - name: TX safety checkers
         run: |
           python3 tools/check_tx_guard.py

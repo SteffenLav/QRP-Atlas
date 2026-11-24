@@ -242,6 +242,11 @@ int cw_decode_cols(void);
  * simulator passes false; its phantoms are received text. */
 void cw_decode_feed_text(const char *text, int n, bool is_tx);
 
+/* Release squelch-held text that has sat for CW_SQUELCH_STALE_MS (T141).
+ * The QMX path does this on its idle TB; poll; a source with no TB (the
+ * QDX's on-device decoder, cw_rx.c) calls this about once a second. */
+void cw_decode_idle_tick(void);
+
 // Bytes currently staged for the microSD transcript, without copying any of
 // them - for logging/diagnostics only (e.g. "N bytes still waiting" on a
 // backed-off SD write). Cheap: no buffer, just the staged length under lock.

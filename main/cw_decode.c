@@ -532,6 +532,8 @@ static void cw_decode_flush_stale(void)
     if (s_lock) xSemaphoreGive(s_lock);
 }
 
+void cw_decode_idle_tick(void) { cw_decode_flush_stale(); }
+
 void cw_decode_feed(const char *resp)
 {
     if (!s_ring) return;

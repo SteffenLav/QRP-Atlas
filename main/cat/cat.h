@@ -755,7 +755,9 @@ int  cat_get_cw_tx_remaining(void);           /* TB t-field: 0 = receiving, -1 =
  * plus a short hang. From the CW-mode KD;SW; poll and any PC;SW; read. ⚠ Not
  * yet measured against a hand key - see tx_sense_note() in cat.c. Any task. */
 bool cat_radio_transmitting(void);
-void cat_cw_poll_set_active(bool active);     /* TB; poll while CW page visible */
+void cat_cw_poll_set_active(bool active);
+/* Is the CW page up? On a QDX this runs the Tab5's own CW decoder (cw_rx.c). */
+bool cat_cw_page_active(void);     /* TB; poll while CW page visible */
 
 /**
  * @brief Cooperatively pause/resume the background FA;/MD;/FW; poll loop.

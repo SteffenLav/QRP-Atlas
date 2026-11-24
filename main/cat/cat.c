@@ -548,7 +548,27 @@ int cat_get_rit_hz(void) { return s_rit_hz; }
 
 void cat_request_mode(const char *mode)
 {
-    s_pending_mode_digit = hamlib_mode_to_digit(mode);
+    const char d = hamlib_mode_to_digit(mode);
+    /* QDX: the radio cannot be SET to a mode (MD writes are refused) and its
+     * I/Q is the same in every mode, so the mode that matters is the one the
+     * Tab5 demodulates: rx_audio follows ui_get_mode_str() on a QDX. One place
+     * for every caller - mode popup, keypad, CW page, web, memories, spots.
+     * Design after Mark Hammond N8MH (c3d085d6, b527e996). TUNE and FM have no
+     * Tab5 demodulator and are dropped, as the radio would have dropped them. */
+    if (s_radio_type == CAT_RADIO_QDX) {
+        const char *m = NULL;
+        switch (d) {
+        case '1': m = "LSB";  break;
+        case '2': m = "USB";  break;
+        case '3': case '7': m = "CW"; break;
+        case '5': m = "AM";   break;
+        case '6': case '9': m = "DiGi"; break;
+        default: break;
+        }
+        if (m) { ESP_LOGI(TAG, "QDX: Tab5 demodulator -> %s", m); ui_update_mode(m); }
+        return;
+    }
+    s_pending_mode_digit = d;
 }
 
 void cat_request_cw_passband(uint32_t hz)
@@ -879,9 +899,14 @@ int cat_cw_send_queued(void)
 
 int  cat_get_cw_tx_remaining(void) { return s_cw_tx_remaining; }
 
+bool cat_cw_page_active(void) { return s_cw_poll_active; }
+
 void cat_cw_poll_set_active(bool active)
 {
     s_cw_poll_active = active;
+    /* QDX: the CW decoder is a consumer of rx_audio's chain (cw_rx.c), and the
+     * chain may be asleep with no listener - same wake as RTTY's. */
+    if (active) rx_audio_wake();
     if (!active) {
         s_cw_tx_remaining = -1;   // stale TX-progress must not linger
         /* Leaving the CW page stops what has not been keyed yet. Typed-ahead
@@ -1477,6 +1502,9 @@ static void process_cat_message(const char *msg, size_t len)
         if (s_radio_type == CAT_RADIO_QDX && d == '2') {
             const ui_mode_t um = ui_mode_get();
             if (um == UI_MODE_FT8 || um == UI_MODE_WSPR) mode_str = "DiGi";
+            /* The CW page pins the Tab5 demodulator to CW (cat_request_mode
+             * on a QDX); a link-up while it is open must not repaint USB. */
+            if (um == UI_MODE_CW) mode_str = "CW";
         }
         if (d != s_last_mode_digit) {
             const bool was_cw = (s_last_mode_digit == '3' || s_last_mode_digit == '7');
@@ -3572,6 +3600,9 @@ static void qdx_link_run(void)
              s_qmx_fw);
     qdx_drop_qmx_queue();
     qdx_fill_band_list();
+    /* The CW page may already be open: its decoder (cw_rx.c) only becomes
+     * wanted now that the radio is a QDX, and rx_audio's chain may be asleep. */
+    rx_audio_wake();
     s_qdx_tune_target_hz = 0;
     s_qdx_align_dial_hz  = 0;
 

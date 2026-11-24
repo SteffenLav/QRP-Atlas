@@ -1,5 +1,6 @@
 #include "rx_audio.h"
 #include "rtty_rx.h"
+#include "cw_rx.h"          // QDX CW decoder - a fourth consumer of the chain (Mark N8MH)
 
 #include <string.h>
 #include <stdlib.h>
@@ -350,6 +351,15 @@ static inline float alpha_from_seconds(float tau_s, int decim_d)
 static volatile float s_agc_gain_max = DEF_AGC_GAIN_MAX;
 /* AGC bypass (Samuel W7STF, 2026-09-25). See rx_audio_set_agc_off(). */
 static volatile bool  s_agc_off      = false;
+/* Hang AGC on CW (Mark Hammond N8MH, 78ec44c4). The hold has to outlast the
+ * gaps INSIDE a word - a character gap is 3 dits, 360 ms at 10 WPM - and end
+ * within a word gap at normal speeds, so the band comes back up between
+ * overs. RAM only on this branch (not saved). */
+static volatile bool  s_agc_hang     = false;
+#define AGC_HANG_S          0.40f
+#define AGC_HANG_RELEASE_S  0.06f
+#define AGC_HANG_REFRESH    0.5f    /* |audio| above this x envelope = still signal */
+static int s_hang_left = 0;        /* samples of hold left */
 
 // How many output samples hit s_out_clamp since the last read - an objective
 // answer to "how much is it actually clicking", instead of judging by ear.
@@ -1364,7 +1374,19 @@ static void retune(int center_hz, int half_bw_hz, rxaud_mode_t mode)
      * fix, just pointing elsewhere. One rule, in both places: the trim is a
      * CW thing. */
     const int if_cal = (mode == RXAUD_MODE_CW) ? (int)ui_get_if_cal_hz() : 0;
-    const int nco1_iq = s_nco1_iq_hz ? s_nco1_iq_hz : 12000 + center_hz + if_cal;
+    /* ⛔ QDX CW: THE QDX DOES NOT OFFSET ITS LO BY THE PITCH - THE QMX DOES.
+     * The QMX in CW tunes its own LO so a signal ON the dial lands at
+     * IF + pitch; that is what the mix above assumes. A QDX has no CW mode
+     * (CW is the Tab5's demodulator), and cat.c tunes it exactly IF below the
+     * dial, so the dial lands at IF + 0 - where the display and the passband
+     * overlay already put it. Mixing at IF + pitch put the speaker 700 Hz
+     * above the screen: a CW signal on the dial was not heard (Mark Hammond
+     * N8MH, 684b91c2, 7.020 MHz 2026-11-21). Without the pitch in the first
+     * mix, w2 below plays the dial at the pitch. The trim is a QMX-in-CW
+     * thing (ui_get_if_offset_hz adds it only when the RADIO says CW). */
+    int qdx_cw = 0;
+    if (mode == RXAUD_MODE_CW && cat_is_qdx()) qdx_cw = center_hz + if_cal;
+    const int nco1_iq = s_nco1_iq_hz ? s_nco1_iq_hz : 12000 + center_hz + if_cal - qdx_cw;
     float w1 = 2.0f * (float)M_PI * (float)nco1_iq / fs;
 
     bool panoramic = (mode == RXAUD_MODE_CW && s_binaural_en);
@@ -1764,7 +1786,10 @@ static void rx_audio_task(void *arg)
          * plays nothing. It is NOT a listener for rx_audio_any_listener() -
          * the background feeds gate on someone hearing audio. */
         bool rtty = rtty_rx_is_on();
-        if ((!s_enabled || s_suspended) && !s_web_en && !rtty) {
+        /* QDX CW decoder (cw_rx.c): like RTTY, reads the raw I/Q, plays
+         * nothing, and is not a listener. On a QDX, CW page only. */
+        bool cwrx = cw_rx_wanted();
+        if ((!s_enabled || s_suspended) && !s_web_en && !rtty && !cwrx) {
             if (active_prev) { dsp_rxaudio_forward_enable(false); active_prev = false; }
             // Fully asleep - zero wakeups, zero cost - until
             // rx_audio_set_enabled(true) gives this notification. This is the
@@ -1782,8 +1807,12 @@ static void rx_audio_task(void *arg)
          * it back on disconnect. Nothing is persisted, so a reboot restores
          * whatever he set. */
         bool codec_out = (s_enabled && s_codec_ready && !s_web_en);
-        rxaud_mode_t mode = (codec_out || s_web_en || rtty) ? mode_from_cat_str(cat_get_mode_str())
-                                                            : RXAUD_MODE_NONE;
+        /* QDX: the radio always reports USB; the mode is the Tab5's own
+         * demodulator, chosen in the UI (cat_request_mode on a QDX). Mark
+         * Hammond N8MH, c3d085d6. */
+        const char *mode_src = cat_is_qdx() ? ui_get_mode_str() : cat_get_mode_str();
+        rxaud_mode_t mode = (codec_out || s_web_en || rtty || cwrx) ? mode_from_cat_str(mode_src)
+                                                                    : RXAUD_MODE_NONE;
         /* The QMX streams the same I/Q in every mode, so RTTY needs no
          * particular one; in a mode the audio path does not demodulate
          * (DIGI) it runs on the USB setup, D=8 = 6 kHz. */
@@ -2103,6 +2132,7 @@ static void rx_audio_task(void *arg)
              * rtty_fe_run(). (The one-pitch CW error of R005 is covered there
              * too: the mapping is ui_get_if_offset_hz(), the spectrum's own.) */
             if (rtty) rtty_fe_run(s_rxbuf, pairs);
+            if (cwrx) cw_rx_fe_run(s_rxbuf, pairs);
             // Stage 2: the actual mode-width selectivity, at the now-
             // decimated rate - see the FIR_LEN comment above for why this
             // has to be a second, non-decimating pass rather than folded
@@ -2164,6 +2194,10 @@ static void rx_audio_task(void *arg)
         const bool  qdx_agc     = cat_is_qdx();
         const float qdx_fl_down = alpha_from_seconds(QDX_FLOOR_DOWN_S, s_decim_d);
         const float qdx_fl_up   = alpha_from_seconds(QDX_FLOOR_UP_S,   s_decim_d);
+        /* Hang: CW only, and only while the AGC is on. */
+        const bool  hang_now     = s_agc_hang && !agc_off && (mode == RXAUD_MODE_CW);
+        const int   hang_n       = (int)(AGC_HANG_S * (float)DSP_SAMPLE_RATE_HZ / (float)s_decim_d);
+        const float hang_release = alpha_from_seconds(AGC_HANG_RELEASE_S, s_decim_d);
         if (qdx_agc) agc_target *= QDX_AGC_TARGET_REL;
         const float qdx_fs_dec    = (float)DSP_SAMPLE_RATE_HZ / (float)s_decim_d;
         const int   qdx_block_n   = (int)(qdx_fs_dec * QDX_STEADY_BLOCK_S);
@@ -2276,8 +2310,19 @@ static void rx_audio_task(void *arg)
             // apart independently, which defeats the spatial cue this whole
             // feature exists to provide.
             float a = panoramic_now ? fmaxf(fabsf(re_l), fabsf(re_r)) : fabsf(re_l);
-            if (a > s_agc_env) s_agc_env += (a - s_agc_env) * agc_attack;
-            else               s_agc_env += (a - s_agc_env) * agc_release;
+            if (a > s_agc_env) {
+                s_agc_env += (a - s_agc_env) * agc_attack;
+                if (hang_now) s_hang_left = hang_n;
+            } else if (hang_now) {
+                /* Hold the gain while the signal is still keying (a rectified
+                 * tone dips to 0 every half cycle, so "still signal" is any
+                 * sample above half the envelope), then let go quickly. */
+                if (a > AGC_HANG_REFRESH * s_agc_env) s_hang_left = hang_n;
+                if (s_hang_left > 0) s_hang_left--;
+                else s_agc_env += (a - s_agc_env) * hang_release;
+            } else {
+                s_agc_env += (a - s_agc_env) * agc_release;
+            }
 
             s_noise += (s_agc_env - s_noise) * AGC_NOISE_TC;
             if (s_noise < 1.0f) s_noise = 1.0f;
@@ -3562,6 +3607,8 @@ void rx_audio_set_agc_attack(float v)   { if (v > 0.0f && v <= 1.0f) s_agc_attac
 void rx_audio_set_agc_release(float v)  { if (v > 0.0f && v <= 1.0f) s_agc_release = v; }
 void rx_audio_set_agc_gain_max(float v) { if (v > 0.0f) s_agc_gain_max = v; }
 void rx_audio_set_agc_off(bool off)     { s_agc_off = off; }
+void rx_audio_set_agc_hang(bool hang)   { s_agc_hang = hang; }
+bool rx_audio_get_agc_hang(void)        { return s_agc_hang; }
 
 /* Operator-facing units (ms) for the two coefficients above - same tau ~=
  * 1/(alpha*fs_dec) relationship DEF_AGC_ATTACK/DEF_AGC_RELEASE derive from,

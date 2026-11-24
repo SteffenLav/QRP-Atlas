@@ -18,6 +18,7 @@
 #include "storage/settings.h"
 #include "esp_log.h"
 #include <stdio.h>
+#include <string.h>
 
 static const char *TAG = "audio_modal";
 
@@ -78,7 +79,12 @@ static lv_obj_t *s_lbl_note = NULL;
  * the pop-up for adjusting the experience between the ears?" - and an AGC
  * selection with it. Both already had working controls; this is placement. */
 static lv_obj_t *s_sl_rf = NULL,   *s_lbl_rf = NULL;
-static lv_obj_t *s_btn_agc[3] = {0};
+/* Fast / Slow / Off, and Hang - which only exists in CW (2026-11-21, operator
+ * of this fork: "another button called hang that only appears in CW mode"). */
+#define AGC_N      4
+#define AGC_HANG_I 3
+static lv_obj_t *s_btn_agc[AGC_N] = {0};
+static int s_agc_cw_layout = -1;   /* -1 not laid out, 0 three across, 1 four */
 
 /* What Slow / Fast / Off mean here, in the units rx_audio already takes.
  *
@@ -89,12 +95,39 @@ static lv_obj_t *s_btn_agc[3] = {0};
  * default, 400 for SSB"). Pressing one here overwrites what the drawer's
  * sliders hold - that is the trade for a one-tap control, and the drawer
  * still shows the result. */
-typedef struct { const char *name; uint8_t attack_ms; uint16_t release_ms; bool off; } agc_preset_t;
-static const agc_preset_t AGC_PRESETS[3] = {
-    { "Fast", 1,  30,  false },
-    { "Slow", 5,  400, false },
-    { "Off",  0,  0,   true  },
+typedef struct { const char *name; uint8_t attack_ms; uint16_t release_ms; bool off; bool hang; } agc_preset_t;
+static const agc_preset_t AGC_PRESETS[AGC_N] = {
+    { "Fast", 1,  30,  false, false },
+    { "Slow", 5,  400, false, false },
+    { "Off",  0,  0,   true,  false },
+    /* Hang: fast attack, the gain HELD through the gaps of a word, then a
+     * fast let-go (rx_audio.c AGC_HANG_S). Its release is Slow's, which is
+     * what it behaves as outside CW. */
+    { "Hang", 1,  400, false, true  },
 };
+
+/* Four across in CW, three otherwise - Hang is a CW-only behaviour, so the
+ * button is not offered where it would do nothing different from Slow. */
+#define AM_BTN4_W     ((AM_W - 3 * AM_BTN_GAP) / 4)
+static bool agc_mode_is_cw(void)
+{
+    const char *m = ui_get_mode_str();
+    return m && strstr(m, "CW") != NULL;
+}
+static void agc_layout(bool cw)
+{
+    if (s_agc_cw_layout == (int)cw) return;
+    s_agc_cw_layout = (int)cw;
+    const int n = cw ? 4 : 3;
+    const int w = cw ? AM_BTN4_W : AM_BTN3_W;
+    for (int i = 0; i < AGC_N; i++) {
+        if (!s_btn_agc[i]) continue;
+        if (i >= n) { lv_obj_add_flag(s_btn_agc[i], LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_clear_flag(s_btn_agc[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_width(s_btn_agc[i], w);
+        lv_obj_align(s_btn_agc[i], LV_ALIGN_TOP_LEFT, i * (w + AM_BTN_GAP), AM_Y_AGC_BTN);
+    }
+}
 
 static void refresh(void)
 {
@@ -146,14 +179,18 @@ static void refresh(void)
 
     /* Which AGC preset is in force. Off is its own flag; otherwise the
      * RELEASE time decides, because that is the one a listener hears. */
+    const bool cw = agc_mode_is_cw();
+    agc_layout(cw);
     int sel;
     if (settings_get_rxaud_agc_off()) {
         sel = 2;
+    } else if (cw && rx_audio_get_agc_hang()) {
+        sel = AGC_HANG_I;
     } else {
         uint16_t rel = settings_get_rxaud_agc_release_ms();
         sel = (rel <= 100) ? 0 : 1;
     }
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < AGC_N; i++) {
         if (!s_btn_agc[i]) continue;
         bool on = (i == sel);
         lv_obj_set_style_bg_color(s_btn_agc[i],
@@ -324,11 +361,13 @@ static void agc_cb(lv_event_t *e)
      * index would fire the first one with NULL and act as button 0. */
     lv_obj_t *t = lv_event_get_target(e);
     int i = -1;
-    for (int k = 0; k < 3; k++) if (s_btn_agc[k] == t) i = k;
+    for (int k = 0; k < AGC_N; k++) if (s_btn_agc[k] == t) i = k;
     if (i < 0) return;
     const agc_preset_t *p = &AGC_PRESETS[i];
     rx_audio_set_agc_off(p->off);
     settings_set_rxaud_agc_off(p->off);
+    rx_audio_set_agc_hang(p->hang);
+    /* RAM only in the QDX test builds - not saved, a restart clears it. */
     if (!p->off) {
         rx_audio_set_agc_attack_ms(p->attack_ms);
         rx_audio_set_agc_release_ms(p->release_ms);
@@ -434,7 +473,8 @@ static void modal_build(void)
         lv_obj_set_style_text_font(agc, &lv_font_montserrat_32, 0);
         lv_obj_set_style_text_color(agc, lv_color_hex(0xdddddd), 0);
         lv_obj_align(agc, LV_ALIGN_TOP_LEFT, 0, AM_Y_AGC);
-        for (int i = 0; i < 3; i++) {
+        s_agc_cw_layout = -1;   /* a fresh panel: lay the row out again */
+        for (int i = 0; i < AGC_N; i++) {
             s_btn_agc[i] = make_btn(s_panel, AGC_PRESETS[i].name,
                                     AM_BTN3_W, AM_BTN_H, LV_ALIGN_TOP_LEFT,
                                     i * (AM_BTN3_W + AM_BTN_GAP), AM_Y_AGC_BTN,

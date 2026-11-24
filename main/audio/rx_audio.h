@@ -143,6 +143,11 @@ void rx_audio_set_agc_release_ms(uint16_t ms);  // 10..500 (default 150)
  * - so the AGC Ceiling control becomes a manual gain. See the branch in the
  * sample loop for why a "very slow AGC" is not the same thing. */
 void rx_audio_set_agc_off(bool off);
+/* Hang AGC (CW only): after a signal the gain is HELD for AGC_HANG_S, then
+ * released fast, instead of creeping back at the release rate. Outside CW it
+ * changes nothing (the attack/release set with it are the Slow ones). */
+void rx_audio_set_agc_hang(bool hang);
+bool rx_audio_get_agc_hang(void);
 
 // ---- Panoramic CW (2026-09-20) ---------------------------------------------
 // Splits the CW filter's own selected width in half AT THE TUNED PITCH and
