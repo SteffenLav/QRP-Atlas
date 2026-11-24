@@ -4,6 +4,7 @@
 #include "tx_subnet.h"      /* T206 - the TX interlock, consulted before the band guard */
 #include "cw_txq.h"
 #include "util/cat_restore.h"   // what the band scan sends to undo itself
+#include "net/mdns_svc.h"       // QDX: qdx.local follows the identified radio
 
 #include <string.h>
 #include <stdarg.h>
@@ -1720,6 +1721,11 @@ static void process_cat_message(const char *msg, size_t len)
             cat_identity_result_t id = cat_identity_parse_vn(msg, len);
             if (id == CAT_IDENTITY_QDX)      s_radio_type = CAT_RADIO_QDX;
             else if (id == CAT_IDENTITY_QMX) s_radio_type = CAT_RADIO_QMX;
+            /* qdx.local for a QDX, qmx.local for a QMX (Mark N8MH). Only an
+             * identified radio renames; an unplug leaves the name alone, so
+             * the QDX re-plug does not flicker it. */
+            if (s_radio_type != CAT_RADIO_UNKNOWN)
+                mdns_svc_set_radio(s_radio_type == CAT_RADIO_QDX);
         }
         ESP_LOGI(TAG, "%s firmware: %s", s_radio_type == CAT_RADIO_QDX ? "QDX" : "QMX",
                  s_qmx_fw);
