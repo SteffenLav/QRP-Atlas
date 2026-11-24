@@ -820,6 +820,41 @@ static float s_qdx_floor = 1.0f;
  * measurement. Plain floats: a torn read costs one wrong log value, nothing. */
 static float s_qdx_dbg_gain = 0.0f;
 static float s_qdx_dbg_cap  = 0.0f;
+
+/* ⛔ A STEADY CARRIER MUST NOT BECOME THE NOISE FLOOR, AND OFF MUST NOT MOVE.
+ *
+ * MEASURED on QDX test build 3 (Mark, "diag: QDX AGC" lines in /api/log): the
+ * gain was AT cap in every sample, Fast/Slow/Off alike, with envelope/floor
+ * 0.95-2.16 - while the AGC only regulates above 1/QDX_AGC_NOISE_REL = 3.3.
+ * Cause: the floor rises toward the envelope over QDX_FLOOR_UP_S (8 s), so a
+ * carrier that stays on simply BECOMES the floor, the cap drops to match it,
+ * and the AGC never takes hold. Off (= cap) followed the floor too, so Off
+ * was an AGC of its own with an 8 s time constant.
+ *
+ * Fix 1 - the floor may RISE only while the input looks like noise. The test
+ * is the spread of |z| of the complex baseband (before the pitch NCO, so the
+ * audio pitch does not matter) over QDX_STEADY_BLOCK_S blocks: band noise has
+ * a Rayleigh envelope, std/mean ~0.52 whatever the filter width; a carrier of
+ * amplitude A in noise sigma has std/mean ~sigma/A, so below QDX_STEADY_CV
+ * (0.25) = a carrier ~9 dB or more above the noise the floor holds. Falling
+ * is always allowed (fast down, as before). Keyed CW and speech swing far
+ * over 0.25 per block, so they behave exactly as before. Not in AM: the AM
+ * carrier is steady by nature and would freeze the floor for good.
+ *
+ * Fix 2 - Off is a FIXED gain: the noise cap latched when Off is selected
+ * (after QDX_OFF_SETTLE_S of floor tracking on this link, so a boot with Off
+ * saved does not latch the 1.0 start value), then held until the AGC is
+ * switched back on or the QDX link ends. The AGC Ceiling still bounds it. */
+#define QDX_STEADY_BLOCK_S  0.1f
+#define QDX_STEADY_CV       0.25f
+#define QDX_OFF_SETTLE_S    2.0f
+static float    s_qdx_st_sum   = 0.0f;
+static float    s_qdx_st_sq    = 0.0f;
+static int      s_qdx_st_n     = 0;
+static bool     s_qdx_rise_ok  = true;
+static uint32_t s_qdx_settle_n = 0;
+static float    s_qdx_off_gain = 0.0f;     /* 0 = not latched */
+static float    s_qdx_dbg_cv   = 0.0f;     /* last block's std/mean, diag only */
 // Linear-interpolation upsample state, one per ear - the value each
 // channel's ramp ended on, carried forward so the next frame's ramp starts
 // from where the last one left off instead of jumping. In plain mono these
@@ -2130,6 +2165,19 @@ static void rx_audio_task(void *arg)
         const float qdx_fl_down = alpha_from_seconds(QDX_FLOOR_DOWN_S, s_decim_d);
         const float qdx_fl_up   = alpha_from_seconds(QDX_FLOOR_UP_S,   s_decim_d);
         if (qdx_agc) agc_target *= QDX_AGC_TARGET_REL;
+        const float qdx_fs_dec    = (float)DSP_SAMPLE_RATE_HZ / (float)s_decim_d;
+        const int   qdx_block_n   = (int)(qdx_fs_dec * QDX_STEADY_BLOCK_S);
+        const uint32_t qdx_settle = (uint32_t)(qdx_fs_dec * QDX_OFF_SETTLE_S);
+        if (!qdx_agc) {
+            /* No QDX on the link: the next link starts unsettled, unlatched. */
+            s_qdx_settle_n = 0;
+            s_qdx_off_gain = 0.0f;
+            s_qdx_rise_ok  = true;
+            s_qdx_st_sum = s_qdx_st_sq = 0.0f;
+            s_qdx_st_n   = 0;
+        } else if (!agc_off) {
+            s_qdx_off_gain = 0.0f;   /* re-latch on the next Off */
+        }
         bool  panoramic_now = (mode == RXAUD_MODE_CW) && s_binaural_en;
         bool  am_now        = (mode == RXAUD_MODE_AM);
 
@@ -2250,14 +2298,40 @@ static void rx_audio_task(void *arg)
              * ~1, so it would halve the gain - a much smaller guard there. */
             float env_guard = 1.0f;
             if (qdx_agc) {
+                /* Steadiness gate - see QDX_STEADY_CV. */
+                if (am_now) {
+                    s_qdx_rise_ok = true;
+                } else {
+                    float zr = s_narrow_re[i], zi = s_narrow_im[i];
+                    float zm = sqrtf(zr * zr + zi * zi);
+                    s_qdx_st_sum += zm;
+                    s_qdx_st_sq  += zm * zm;
+                    if (++s_qdx_st_n >= qdx_block_n) {
+                        float m   = s_qdx_st_sum / (float)s_qdx_st_n;
+                        float var = s_qdx_st_sq / (float)s_qdx_st_n - m * m;
+                        float cv  = (m > 1e-6f) ? sqrtf(var > 0.0f ? var : 0.0f) / m : 1.0f;
+                        s_qdx_dbg_cv  = cv;
+                        s_qdx_rise_ok = (cv >= QDX_STEADY_CV);
+                        s_qdx_st_sum = s_qdx_st_sq = 0.0f;
+                        s_qdx_st_n   = 0;
+                    }
+                }
                 float d = s_agc_env - s_qdx_floor;
-                s_qdx_floor += d * (d < 0.0f ? qdx_fl_down : qdx_fl_up);
+                if (d < 0.0f)           s_qdx_floor += d * qdx_fl_down;
+                else if (s_qdx_rise_ok) s_qdx_floor += d * qdx_fl_up;
                 if (s_qdx_floor < 0.01f) s_qdx_floor = 0.01f;
                 float nref = agc_target * QDX_AGC_NOISE_REL / s_qdx_floor;
                 if (nref < cap) cap = nref;
                 env_guard = 0.01f;
+                if (s_qdx_settle_n < qdx_settle) s_qdx_settle_n++;
             }
-            if (agc_off) {
+            if (agc_off && qdx_agc) {
+                /* Fixed gain - see QDX_OFF_SETTLE_S. Until the floor has
+                 * settled on this link, the live cap (as before). */
+                if (s_qdx_off_gain <= 0.0f && s_qdx_settle_n >= qdx_settle)
+                    s_qdx_off_gain = cap;
+                gain = (s_qdx_off_gain > 0.0f) ? fminf(s_qdx_off_gain, agc_gain_max) : cap;
+            } else if (agc_off) {
                 gain = cap;
             } else {
                 gain = agc_target / (s_agc_env + env_guard);
@@ -2911,12 +2985,15 @@ static void rx_audio_task(void *arg)
                  * Fast/Slow/Off cannot sound different. See s_qdx_dbg_gain. */
                 if (cat_is_qdx()) {
                     ESP_LOGI(TAG, "diag: QDX AGC %s release %.2fs  env %.3f  floor %.3f  "
-                             "cap %.0f  gain %.0f  bound %.0f%s",
+                             "cap %.0f  gain %.0f  bound %.0f%s  "
+                             "cv %.2f floor-rise %s  off-hold %.0f",
                              s_agc_off ? "OFF" : "on", (double)s_agc_release_s,
                              (double)s_agc_env, (double)s_qdx_floor,
                              (double)s_qdx_dbg_cap, (double)s_qdx_dbg_gain,
                              (double)s_agc_gain_max,
-                             (s_qdx_dbg_gain >= s_qdx_dbg_cap * 0.999f) ? "  (gain AT cap)" : "");
+                             (s_qdx_dbg_gain >= s_qdx_dbg_cap * 0.999f) ? "  (gain AT cap)" : "",
+                             (double)s_qdx_dbg_cv, s_qdx_rise_ok ? "ok" : "HELD(steady)",
+                             (double)s_qdx_off_gain);
                 }
                 {
                     uint32_t drop = 0, fmin = 0;
