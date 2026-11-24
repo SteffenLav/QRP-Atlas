@@ -814,6 +814,12 @@ static float s_noise   = 1.0f;     // slow noise-floor estimate (for squelch)
 #define QDX_FLOOR_DOWN_S    0.2f
 #define QDX_FLOOR_UP_S      8.0f
 static float s_qdx_floor = 1.0f;
+/* Last per-sample gain and cap, read only by the 10 s diag line below. QDX
+ * test build 2 (Mark, 2026-11-23): "I can't hear any difference between
+ * Fast/Slow/OFF" with no numbers to tell why - these make the next report a
+ * measurement. Plain floats: a torn read costs one wrong log value, nothing. */
+static float s_qdx_dbg_gain = 0.0f;
+static float s_qdx_dbg_cap  = 0.0f;
 // Linear-interpolation upsample state, one per ear - the value each
 // channel's ramp ended on, carried forward so the next frame's ramp starts
 // from where the last one left off instead of jumping. In plain mono these
@@ -2257,6 +2263,7 @@ static void rx_audio_task(void *arg)
                 gain = agc_target / (s_agc_env + env_guard);
                 if (gain > cap) gain = cap;
             }
+            if (qdx_agc) { s_qdx_dbg_gain = gain; s_qdx_dbg_cap = cap; }
 
             float snr = s_agc_env / s_noise;
             float sq  = (snr - SQ_LO) / (SQ_HI - SQ_LO);
@@ -2898,6 +2905,18 @@ static void rx_audio_task(void *arg)
                              (unsigned long)s_out_sq_n,
                              (rl > 4 * (rr + 1) || rr > 4 * (rl + 1))
                                  ? "  <-- CHANNELS LOPSIDED" : "");
+                }
+                /* QDX only: what the AGC is doing. gain == cap means the AGC is
+                 * NOT regulating (pinned at the noise cap or the bound); then
+                 * Fast/Slow/Off cannot sound different. See s_qdx_dbg_gain. */
+                if (cat_is_qdx()) {
+                    ESP_LOGI(TAG, "diag: QDX AGC %s release %.2fs  env %.3f  floor %.3f  "
+                             "cap %.0f  gain %.0f  bound %.0f%s",
+                             s_agc_off ? "OFF" : "on", (double)s_agc_release_s,
+                             (double)s_agc_env, (double)s_qdx_floor,
+                             (double)s_qdx_dbg_cap, (double)s_qdx_dbg_gain,
+                             (double)s_agc_gain_max,
+                             (s_qdx_dbg_gain >= s_qdx_dbg_cap * 0.999f) ? "  (gain AT cap)" : "");
                 }
                 {
                     uint32_t drop = 0, fmin = 0;

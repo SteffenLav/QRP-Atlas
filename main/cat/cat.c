@@ -27,6 +27,7 @@
 
 #include "wspr_rx.h"   // wspr_pa_guard_release_pending - see the VN; handler
 #include "ui.h"
+#include "ui_mode.h"          // QDX: DiGi label on the FT8/WSPR screens
 #include "cw_screen_view.h"   // cw_screen_feed_decoded() (TB; RX path)
 #include "diag_log.h"
 #include "cw_decode.h"   // TB; - the QMX decodes CW itself, we just read it
@@ -1457,10 +1458,25 @@ static void process_cat_message(const char *msg, size_t len)
             ESP_LOGW(TAG, "Bad mode digit in MD response: '%c'", d);
             return;
         }
+        /* QDX firmware before 1.08 answers MD3 (CW) for its USB mode - QRP
+         * Labs 1_08: "CAT MD; correctly returns 2 for USB, 1 for LSB (was 3
+         * = CW)". A QDX has no CW receive mode, so read 3 as 2. Without this a
+         * QDX on fw 1.06 showed "CW" on the WSPR page (QDX test build 2, Mark
+         * 2026-11-23), and everything keyed on CW mode followed the label.
+         * Ported from Mark Hammond N8MH (9ff42918). */
+        if (s_radio_type == CAT_RADIO_QDX && d == '3') d = '2';
         static const char *kw_modes[] = {
             "?", "LSB", "USB", "CW", "FM", "AM", "DiGi", "CW-R", "TUNE", "DiGi-R"
         };
         const char *mode_str = kw_modes[d - '0'];
+        /* A QDX cannot be SET to a mode (MD writes are not on its allowlist)
+         * and carries digital audio as USB, so on the FT8/WSPR screens show
+         * DiGi rather than repainting "USB" over the screen's own label.
+         * Every other screen shows what the radio says. (Mark, 9ff42918.) */
+        if (s_radio_type == CAT_RADIO_QDX && d == '2') {
+            const ui_mode_t um = ui_mode_get();
+            if (um == UI_MODE_FT8 || um == UI_MODE_WSPR) mode_str = "DiGi";
+        }
         if (d != s_last_mode_digit) {
             const bool was_cw = (s_last_mode_digit == '3' || s_last_mode_digit == '7');
             const bool is_cw  = (d == '3' || d == '7');
