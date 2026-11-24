@@ -1517,6 +1517,14 @@ static char s_rx_mode_before[12] = { 0 };
 
 static void wspr_claim_mode(void)
 {
+    /* QDX: there is no mode to claim. It cannot be SET to a mode (MD writes
+     * are not on its allowlist), and in IQ mode its I/Q is the same whatever
+     * it reports - Mark decoded WSPR with the label on USB (test build 3,
+     * 2026-11-24). What he saw was the LABEL stuck on USB after entering the
+     * page from the web: cat.c shows DiGi on this page only when the radio's
+     * mode digit changes, and a QDX in USB never changes it. So set the label
+     * here, and queue nothing. */
+    if (cat_is_qdx()) { ui_update_mode("DiGi"); return; }
     const char *now = cat_get_mode_str();
     if (!now || !now[0]) return;                  /* CAT has not answered yet */
     if (strstr(now, "DiGi") || strstr(now, "DIG")) return;   /* already there */
@@ -1529,6 +1537,12 @@ static void wspr_claim_mode(void)
 
 static void wspr_release_mode(void)
 {
+    /* QDX: give the label back to what the radio says (see wspr_claim_mode). */
+    if (cat_is_qdx()) {
+        const char *now = cat_get_mode_str();
+        if (now && now[0]) ui_update_mode(now);
+        return;
+    }
     if (!s_rx_mode_before[0]) return;
     char want[sizeof(s_rx_mode_before)];
     snprintf(want, sizeof(want), "%s", s_rx_mode_before);
