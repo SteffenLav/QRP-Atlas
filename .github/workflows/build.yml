@@ -1,7 +1,13 @@
 # QDX testing branch only - removed when the QDX work merges to main.
 #
-# Every push and every pull request builds the Tab5 firmware in the cloud, so
-# a fix can be flashed with tools/flash_ci.ps1 minutes after it is pushed.
+# Every push to a branch builds the Tab5 firmware in the cloud, so a fix can
+# be flashed with tools/flash_ci.ps1 minutes after it is pushed.
+#
+# Actions minutes are Mark's (private repo, 2,000 free a month). Measured
+# 2026-11-24, ~10 billed min per run. So: no pull_request trigger - fix
+# branches live in this repo, so the push run already checks the PR's head
+# commit and shows on the PR; the second run was a duplicate. No tag builds -
+# qdx-iq-test.N tags point at a commit feat/qdx-iq already built.
 # Adapted from Mark Hammond N8MH's build.yml in mlhammond/qmx-qdx-panadapter.
 #
 # COMPILE ONLY. Nothing here flashes a board or talks to a radio.
@@ -17,7 +23,7 @@ name: Build
 
 on:
   push:
-  pull_request:
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
