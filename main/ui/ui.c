@@ -1527,16 +1527,22 @@ static void bw_popup_close(void)
 /* QDX: the Tab5's own speaker filter in CW and SSB. A QDX's I/Q carries no
  * radio filter, so the width is chosen here and NOTHING is sent to the radio.
  * Read by ui_get_passband_width_hz(), so rx_audio, the passband overlay and
- * the BW label all follow. RAM only in this test build: a restart goes back
- * to these defaults. Design after Mark Hammond N8MH (b527e996, M10). */
+ * the BW label all follow. Saved (settings qdx_bw_cw_hz / qdx_bw_ssb_h100,
+ * Mark's NVS key names). Design after Mark Hammond N8MH (b527e996, M10). */
 static uint32_t pb_radio_width_hz(void);   /* beside s_passband_width_hz */
 static void recompute_zoom_pan(void);
-static uint32_t s_qdx_bw_cw_hz  = 500;
-static uint32_t s_qdx_bw_ssb_hz = 2700;
+/* Cached: rx_audio_task reads the width through ui_get_passband_width_hz(),
+ * and the audio task must not wait on the settings mutex. 0 = not loaded. */
+static volatile uint32_t s_qdx_bw_cw_hz  = 0;
+static volatile uint32_t s_qdx_bw_ssb_hz = 0;
 static uint32_t qdx_tab5_width_hz(void)
 {
     if (!cat_is_qdx()) return 0;
     const char *m = ui_get_mode_str();
+    if (!s_qdx_bw_cw_hz) {          /* first use on a QDX link - load once */
+        s_qdx_bw_ssb_hz = (uint32_t)settings_get_qdx_bw_ssb_h100() * 100u;
+        s_qdx_bw_cw_hz  = settings_get_qdx_bw_cw_hz();   /* last: it is the "loaded" flag */
+    }
     if (strstr(m, "CW")) return s_qdx_bw_cw_hz;
     if (strcmp(m, "USB") == 0 || strcmp(m, "LSB") == 0) return s_qdx_bw_ssb_hz;
     return 0;
@@ -1548,8 +1554,8 @@ static void bw_preset_cb(lv_event_t *e)
     bw_popup_close();
     const char *mode = ui_demod_mode_str();
     if (cat_is_qdx() && (strstr(mode, "CW") || strcmp(mode, "USB") == 0 || strcmp(mode, "LSB") == 0)) {
-        if (strstr(mode, "CW")) s_qdx_bw_cw_hz = hz;
-        else                    s_qdx_bw_ssb_hz = hz;
+        if (strstr(mode, "CW")) { s_qdx_bw_cw_hz  = hz; settings_set_qdx_bw_cw_hz((uint16_t)hz); }
+        else                    { s_qdx_bw_ssb_hz = hz; settings_set_qdx_bw_ssb_h100((uint8_t)(hz / 100)); }
         ESP_LOGI(TAG, "QDX: Tab5 %s filter -> %lu Hz", mode, (unsigned long)hz);
         /* Re-render the label and the overlay from the radio's figure, which
          * is unchanged; ui_get_passband_width_hz() supplies the Tab5 width. */

@@ -126,6 +126,9 @@ char *config_io_export(size_t *out_len)
      * path - see RX_AUDIO_AM_HALF_BW_HZ in audio/rx_audio.h. */
     APP("rxaud_am_half_bw_h100 = %u\n", (unsigned)c.rxaud_am_half_bw_h100);
     APP("rxaud_agc_off        = %s\n", yn(c.rxaud_agc_off));            // AGC bypass: fixed gain at the ceiling
+    APP("rxaud_agc_hang       = %s\n", yn(c.rxaud_agc_hang));           // Hang AGC on CW
+    APP("qdx_bw_ssb_h100      = %u\n", (unsigned)c.qdx_bw_ssb_h100);    // QDX: Tab5 SSB width, 100 Hz units
+    APP("qdx_bw_cw_hz         = %u\n", (unsigned)c.qdx_bw_cw_hz);       // QDX: Tab5 CW width, Hz
     APP("hp_mute            = %s\n", yn(c.hp_mute_en));            // mute speaker when headphones are in
     APP("psk_rx_en          = %d\n", c.psk_rx_en ? 1 : 0);       // propagation feedback (who hears me)
     APP("bt_mouse_en        = %d\n", c.bt_mouse_en ? 1 : 0);     // BLE mouse
@@ -535,6 +538,9 @@ int config_io_import(char *text)
             else if (!strcasecmp(key, "rxaud_agc_release_ms")) settings_set_rxaud_agc_release_ms((uint16_t)atoi(val));
             else if (!strcasecmp(key, "rxaud_am_half_bw_h100")) settings_set_rxaud_am_half_bw_h100((uint8_t)atoi(val));
             else if (!strcasecmp(key, "rxaud_agc_off"))        settings_set_rxaud_agc_off(to_bool(val));
+            else if (!strcasecmp(key, "rxaud_agc_hang"))       settings_set_rxaud_agc_hang(to_bool(val));
+            else if (!strcasecmp(key, "qdx_bw_ssb_h100"))      settings_set_qdx_bw_ssb_h100((uint8_t)atoi(val));
+            else if (!strcasecmp(key, "qdx_bw_cw_hz"))         settings_set_qdx_bw_cw_hz((uint16_t)atoi(val));
             else if (!strcasecmp(key, "hp_mute"))             settings_set_hp_mute_en(to_bool(val));
             else if (!strcasecmp(key, "psk_rx_en"))         settings_set_psk_rx_en(atoi(val) != 0);
             else if (!strcasecmp(key, "bt_mouse_en"))       settings_set_bt_mouse_en(atoi(val) != 0);

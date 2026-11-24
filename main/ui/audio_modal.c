@@ -367,7 +367,7 @@ static void agc_cb(lv_event_t *e)
     rx_audio_set_agc_off(p->off);
     settings_set_rxaud_agc_off(p->off);
     rx_audio_set_agc_hang(p->hang);
-    /* RAM only in the QDX test builds - not saved, a restart clears it. */
+    settings_set_rxaud_agc_hang(p->hang);
     if (!p->off) {
         rx_audio_set_agc_attack_ms(p->attack_ms);
         rx_audio_set_agc_release_ms(p->release_ms);

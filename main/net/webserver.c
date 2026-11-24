@@ -7388,6 +7388,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
                                     settings_get_rxaud_am_half_bw_h100() * 200);
             cJSON_AddNumberToObject(ra, "agc_release_ms", settings_get_rxaud_agc_release_ms());
             cJSON_AddBoolToObject  (ra, "agc_off",        settings_get_rxaud_agc_off());
+            cJSON_AddBoolToObject  (ra, "agc_hang",       settings_get_rxaud_agc_hang());
             /* ⛔ THE ENABLE AND THE VOLUME WERE TAB5-ONLY until 2026-10-17.
                Every knob around them was reachable - gain, pan, AGC, AM
                bandwidth - but not the switch that decides whether any of it
@@ -8325,6 +8326,11 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
                 bool off = cJSON_IsTrue(v);
                 settings_set_rxaud_agc_off(off);
                 rx_audio_set_agc_off(off);
+            }
+            if (cJSON_IsBool(v = cJSON_GetObjectItem(ra, "agc_hang"))) {
+                bool hang = cJSON_IsTrue(v);
+                settings_set_rxaud_agc_hang(hang);
+                rx_audio_set_agc_hang(hang);
             }
             /* ⛔ AN ESCAPE HATCH, NOT A PREFERENCE - two operators lost all
              * audio to the headphone auto-mute after v1.16.4. It is on the

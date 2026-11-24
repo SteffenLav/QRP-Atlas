@@ -354,7 +354,7 @@ static volatile bool  s_agc_off      = false;
 /* Hang AGC on CW (Mark Hammond N8MH, 78ec44c4). The hold has to outlast the
  * gaps INSIDE a word - a character gap is 3 dits, 360 ms at 10 WPM - and end
  * within a word gap at normal speeds, so the band comes back up between
- * overs. RAM only on this branch (not saved). */
+ * overs. Saved: settings rxaud_agc_hang (NVS rxa_agchang). */
 static volatile bool  s_agc_hang     = false;
 #define AGC_HANG_S          0.40f
 #define AGC_HANG_RELEASE_S  0.06f
@@ -3086,6 +3086,7 @@ void rx_audio_apply_settings(void)
     rx_audio_set_am_half_bw_hz ((int)settings_get_rxaud_am_half_bw_h100() * 100);
     rx_audio_set_agc_release_ms(settings_get_rxaud_agc_release_ms());
     rx_audio_set_agc_off       (settings_get_rxaud_agc_off());
+    rx_audio_set_agc_hang      (settings_get_rxaud_agc_hang());
     /* The toggle, not just the shape. Without this the stored value was
      * loaded and never reached the DSP, which is the same defect one layer
      * down from the one being fixed. */
