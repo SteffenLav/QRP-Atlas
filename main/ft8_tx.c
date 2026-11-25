@@ -1506,7 +1506,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
                                ftx_protocol_name(req->protocol),
                                band_err, sizeof band_err);
     /* A QDX keys through qdx_ft8_burst(), and only with its playback claimed. */
-    const bool qdx_burst = !sim && cat_is_qdx();
+    const bool qdx_burst = cat_is_qdx() && !sim_s.sim_mode_en;
     if (!band_ok) {
         ESP_LOGE(TAG, "TX aborted before key-up: %s", band_err);
         ui_toast_alert_ms(band_err, 15000);
