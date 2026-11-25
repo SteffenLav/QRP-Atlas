@@ -16394,6 +16394,26 @@ static int build_wspr_dbm_options(const char *band, char *opts, size_t opts_sz)
 {
     size_t off = 0;
     s_wspr_dbm_achievable_n = 0;
+    /* QDX: every standard step, nominal labels - the same list the web page
+     * offers. A QDX cannot be calibrated (no PA-voltage register, no power
+     * reading), so the calibrated filter below returned 0 steps and the
+     * drawer hid the dropdown behind "Not calibrated" + a Calibrate button
+     * that cannot work - while wspr_tx.c told the operator to set Declared
+     * power. Mark N8MH, build 7 (2026-11-25). Its power follows its supply
+     * (about 3 W at 12 V), so he declares what his radio makes. */
+    if (cat_is_qdx()) {
+        static const char *const nom[WSPR_STD_DBM_N] = {
+            "1 mW", "2 mW", "5 mW", "10 mW", "20 mW", "50 mW",
+            "100 mW", "200 mW", "500 mW", "1 W", "2 W", "5 W" };
+        for (int k = 0; k < N_WSPR_DBM; k++) {
+            int n = snprintf(opts + off, opts_sz - off, "%s%d dBm (%s)",
+                             k ? "\n" : "", kWsprDbm[k], nom[k]);
+            if (n < 0 || (size_t)n >= opts_sz - off) break;
+            off += (size_t)n;
+            s_wspr_dbm_achievable[s_wspr_dbm_achievable_n++] = kWsprDbm[k];
+        }
+        return s_wspr_dbm_achievable_n;
+    }
     if (!band || !band[0]) return 0;
     for (int k = 0; k < N_WSPR_DBM; k++) {
         uint16_t v_x10, w_x100;
@@ -16616,6 +16636,16 @@ static void wspr_dbm_area_refresh(void)
     }
 
     wspr_pa_cal_apply_and_show(ws.wspr_tx_dbm);
+    /* QDX: no calibration to redo, no PA voltage to report, no measured watts,
+     * and its finals are not the QMX's - the 1 W warning is about a QMX's
+     * Max. PA voltage. The dropdown alone stays (Mark N8MH, 2026-11-25). */
+    if (cat_is_qdx()) {
+        lv_obj_t *qmx_only[] = { s_wspr_dbm_nc_lbl, s_wspr_dbm_cal_btn, s_wspr_dbm_recal_btn,
+                                 s_wspr_pa_cal_hint, s_wspr_dbm_adv_hint, s_wspr_dbm_warn_lbl };
+        for (size_t i = 0; i < sizeof qmx_only / sizeof qmx_only[0]; i++)
+            if (qmx_only[i] && lv_obj_is_valid(qmx_only[i]))
+                lv_obj_add_flag(qmx_only[i], LV_OBJ_FLAG_HIDDEN);
+    }
     wspr_dbm_relayout();   /* AFTER every text and hidden-flag above is final */
 }
 

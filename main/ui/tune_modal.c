@@ -41,7 +41,12 @@ static uint32_t    s_enter_ms   = 0;         // esp_timer_get_time()/1000 at ent
 
 static void status_reset_label(void)
 {
-    if (s_status_lbl) lv_label_set_text(s_status_lbl, "SWR --    -- W");
+    /* A QDX reports neither SWR nor power, so its idle line must not promise
+     * them (Mark N8MH, build 7, 2026-11-25). 48 pt in a 620 px panel holds
+     * about 23 characters - the running line is "QDX Tune: 1500 Hz   15s". */
+    if (s_status_lbl) lv_label_set_text(s_status_lbl,
+                                        cat_is_qdx() ? "QDX Tune: 1500 Hz"
+                                                     : "SWR --    -- W");
 }
 
 // Stops the Tune session's UI/poll state. Does NOT send any CAT command -

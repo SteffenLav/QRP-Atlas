@@ -568,7 +568,8 @@ static void run_burst(const wspr_tx_request_t *req)
              pa_x10 > 0 ? pa_x10 / 10 : 0, pa_x10 > 0 ? pa_x10 % 10 : 0, wbuf,
              s_burst_sim      ? "  [SIMULATION - radio not keyed]"
              : WSPR_TX_SEND_LIVE ? "" : "  [DRY RUN - logging only, radio not keyed]");
-    if (pa_x10 <= 0) ESP_LOGW(TAG, "  ...PA voltage UNKNOWN - this burst cannot be attributed");
+    if (pa_x10 <= 0 && !cat_is_qdx())   /* a QDX has no PA-voltage register */
+        ESP_LOGW(TAG, "  ...PA voltage UNKNOWN - this burst cannot be attributed");
 
     // Exclusive use of the CDC-ACM link for the whole burst - see
     // ft8_tx.c's identical reasoning. Cooperative flag only, never
