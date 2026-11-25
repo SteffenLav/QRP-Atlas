@@ -115,7 +115,7 @@ bool cat_is_qdx(void);
  *   enter:    Q9 0 + the true dial, both read back from the radio
  *   key_down: QDX model bands and tx_band_guard_allows() on rf_lo..rf_hi,
  *             then TX; - only on the dial enter confirmed. `what` names the
- *             mode in a refusal ("FT8", "WSPR", "RTTY", "Antenna Tune").
+ *             mode in a refusal ("FT8", "WSPR", "RTTY", "CW", "Antenna Tune").
  *   key_up:   RX;, three tries
  *   exit:     IQ mode back on, VFO back under the dial
  * exit must run after every enter, whatever happened in between. */

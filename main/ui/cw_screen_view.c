@@ -35,6 +35,7 @@
 #include "ui.h"
 #include "settings.h"
 #include "cat.h"
+#include "audio/qdx_usb_tx.h"   // qdx_usb_tx_ready() - why a QDX refused a send
 #include "cw_qso.h"
 #include "cw_decode.h"   // cw_squelch_push() - the SHARED noise filter
 #include "util/dxcc.h"
@@ -1155,7 +1156,11 @@ static bool send_cw_text(const char *raw)
     } else {
         if (!cat_is_ready()) { ui_toast("No QMX connected"); return false; }
         if (!cat_request_cw_send(exp)) {
-            ui_toast("CW queue full - wait for it to drain");
+            /* A QDX also refuses when its USB audio output is not open -
+             * "queue full" would send the operator to wait for nothing. */
+            ui_toast(cat_is_qdx() && !qdx_usb_tx_ready()
+                     ? "QDX audio output not open - CW not sent"
+                     : "CW queue full - wait for it to drain");
             return false;
         }
         // {SERIAL} advances only on a real send that actually keys the radio -

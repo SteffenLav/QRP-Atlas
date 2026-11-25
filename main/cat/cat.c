@@ -3,6 +3,7 @@
 #include "tx_band_guard.h"
 #include "tx_subnet.h"      /* T206 - the TX interlock, consulted before the band guard */
 #include "cw_txq.h"
+#include "qdx_cw_tx.h"   /* QDX CW: the Tab5 is the keyer (no KY, no KS, no TB) */
 #include "util/cat_restore.h"   // what the band scan sends to undo itself
 #include "net/mdns_svc.h"       // QDX: qdx.local follows the identified radio
 
@@ -765,15 +766,19 @@ void cat_request_keyer_wpm(uint16_t wpm)
      * would be invented, and an invented ceiling silently refusing a speed
      * the radio would have accepted is worse than letting the radio answer
      * for itself. The read-back below is what the surfaces then show. */
+    /* QDX: no KS - the Tab5 keys a QDX itself (qdx_cw_tx.c) and keeps the
+     * speed. Not saved: a reboot is back to QDX_CW_TX_WPM_DEF. */
+    if (cat_is_qdx()) { qdx_cw_tx_set_wpm((int)wpm); return; }
     s_pending_keyer_p1 = (uint32_t)wpm + 1;
 }
 
 void cat_query_keyer_wpm(void)
 {
+    if (cat_is_qdx()) return;   /* a QDX has no KS; the speed is the Tab5's */
     s_keyer_query_pending = true;
 }
 
-int cat_get_keyer_wpm(void) { return s_keyer_wpm; }
+int cat_get_keyer_wpm(void) { return cat_is_qdx() ? qdx_cw_tx_wpm() : s_keyer_wpm; }
 
 void cat_query_af_gain(void)
 {
@@ -897,6 +902,9 @@ static volatile bool    s_cw_poll_active = false;     // TB; poll while CW page 
 bool cat_request_cw_send(const char *text)
 {
     if (!text || !text[0]) return true;
+    /* QDX: no KY - the text is keyed as audio Morse by qdx_cw_tx.c, which
+     * keys through cat_qdx_key_down() (QDX model bands + band guard). */
+    if (cat_is_qdx()) return qdx_cw_tx_push(text);
     portENTER_CRITICAL(&s_cw_send_mux);
     bool ok = cw_txq_push(&s_cw_txq, text);
     portEXIT_CRITICAL(&s_cw_send_mux);
@@ -906,6 +914,7 @@ bool cat_request_cw_send(const char *text)
 
 int cat_cw_send_cancel(void)
 {
+    if (cat_is_qdx()) return qdx_cw_tx_cancel();   /* stops the element too, unlike KY */
     portENTER_CRITICAL(&s_cw_send_mux);
     int n = cw_txq_cancel(&s_cw_txq);
     portEXIT_CRITICAL(&s_cw_send_mux);
@@ -915,13 +924,23 @@ int cat_cw_send_cancel(void)
 
 int cat_cw_send_queued(void)
 {
+    if (cat_is_qdx()) return qdx_cw_tx_queued();
     portENTER_CRITICAL(&s_cw_send_mux);
     int n = cw_txq_queued(&s_cw_txq);
     portEXIT_CRITICAL(&s_cw_send_mux);
     return n;
 }
 
-int  cat_get_cw_tx_remaining(void) { return s_cw_tx_remaining; }
+int  cat_get_cw_tx_remaining(void)
+{
+    /* QDX: no TB - report "still sending" from the Tab5's own keyer. */
+    if (cat_is_qdx()) {
+        if (!qdx_cw_tx_keyed()) return 0;
+        int q = qdx_cw_tx_queued();
+        return q > 9 ? 9 : (q < 1 ? 1 : q);
+    }
+    return s_cw_tx_remaining;
+}
 
 bool cat_cw_page_active(void) { return s_cw_poll_active; }
 

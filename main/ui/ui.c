@@ -4352,13 +4352,16 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
         switch (id) {
         case DRAWER_SEC_QMXVOL:  case DRAWER_SEC_QMXRF:
         case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
-        case DRAWER_SEC_KEYER:   case DRAWER_SEC_CW:
+        case DRAWER_SEC_CW:
         case DRAWER_SEC_CWPROF:  case DRAWER_SEC_RITPILL:
         case DRAWER_SEC_SWRLIM:
         case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
         case DRAWER_SEC_TERM:    case DRAWER_SEC_GPSSTATS:
             return false;
         case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
+        /* Keyer speed: on a QDX the Tab5 is the CW keyer (qdx_cw_tx.c), so
+         * the speed is the Tab5's own and the slider acts. */
+        case DRAWER_SEC_KEYER:
             if (!qdx_usb_tx_ready()) return false;
             break;
         default: break;

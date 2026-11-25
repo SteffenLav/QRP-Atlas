@@ -13,6 +13,7 @@ idf_component_register(
         "rtty_qso.c"
         "rtty_log.c"
         "cw_txq.c"
+        "qdx_cw_tx.c"
         "display/display.c"
         "ui/ui.c"
         "ui/ui_clock.c"
