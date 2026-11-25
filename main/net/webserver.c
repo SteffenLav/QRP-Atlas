@@ -135,6 +135,7 @@ extern uint32_t qmx_lv_event_chain_bad;
 #include <time.h>
 #include <sys/stat.h>
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
+#include "cat/qdx_model.h"    // the QDX band set - settings GET/POST
 
 static const char *TAG = "webserver";
 
@@ -7291,6 +7292,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
      * that reason alone - the write path was already there. */
     cJSON_AddStringToObject(root, "rx_source",       rx_source_str(c.rx_source));
     cJSON_AddNumberToObject(root, "line_in_gain_db", c.line_in_gain_db);
+    cJSON_AddStringToObject(root, "qdx_model",       qdx_model_str(c.qdx_model));
     cJSON_AddBoolToObject(root, "sota_en",           c.sota_en);
     cJSON_AddBoolToObject(root, "wspr_en",           c.wspr_en);
     cJSON_AddBoolToObject(root, "wspr_net_en",       c.wspr_net_en);
@@ -7680,6 +7682,16 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
             return ESP_FAIL;
         }
     }
+    /* Same rule for the QDX band set: a typo must not store half a body. */
+    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "qdx_model")))) {
+        uint8_t m;
+        if (!qdx_model_parse(s, &m)) {
+            cJSON_Delete(root);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                "qdx_model: use low, high, m80, m60, m40, m30, m20, m17, m15, m12 or m10");
+            return ESP_FAIL;
+        }
+    }
 
     /* PORT.A mode. This is the sequencer, not a plain store: it hands the pins
      * between the relay and the Unit GPS UART, and it can REFUSE (a pulse in
@@ -7789,6 +7801,11 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
              * has taken effect by the time the reply is sent. */
             if (line_in_running()) line_in_set_gain_db(db);
         }
+    }
+    /* QDX band set (cat/qdx_model.h) - the QDX TX limit. Validated above. */
+    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "qdx_model")))) {
+        uint8_t m;
+        if (qdx_model_parse(s, &m)) settings_set_qdx_model(m);
     }
 
     // #221 API AUDIT: the settings below had NO route at all - not here, not via

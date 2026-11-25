@@ -37,6 +37,8 @@
 #include "cat_rx_policy.h"        // which replies a QDX may deliver
 #include "cat_transport_policy.h" // what a QDX may be sent
 #include "rx_audio.h"              // QDX AGC ceiling
+#include "audio.h"                 // QDX TX: monitor, floor re-seed after a burst
+#include "qdx_model.h"             // QDX TX: the operator-set model's bands
 
 static const char *TAG = "cat";
 
@@ -97,6 +99,25 @@ static volatile uint32_t s_qdx_align_dial_hz = 0;  /* display held here until th
 static volatile uint32_t s_qdx_tune_target_hz   = 0;  /* raw VFO value sent */
 static volatile uint32_t s_qdx_tune_dial_hz     = 0;
 static volatile int64_t  s_qdx_tune_deadline_us = 0;
+/* QDX transmit (Mark Hammond N8MH's QDX TX, 2026-11-18). While a burst holds
+ * the link the QDX is switched out of IQ mode (Q9 0) and tuned to the TRUE
+ * dial:
+ *   s_qdx_native      true from "Q9 0;" until IQ mode and the offset VFO are
+ *                     restored - the FA parser then hands raw replies to
+ *                     s_qdx_native_fa instead of adding the VFO offset;
+ *   s_qdx_native_fa   the last raw FA reply seen in that state;
+ *   s_qdx_tx_dial_ok  the dial the radio CONFIRMED (Q90 + FA readback) - the
+ *                     only dial cat_qdx_key_down() will key on;
+ *   s_qdx_key_permit  true only for the one "TX;" write in cat_qdx_key_down(),
+ *                     after its band checks passed (cat_tx's key window);
+ *   s_qdx_keyed       from an accepted TX; to its RX; - render and the CW
+ *                     decoder pause on it (cat_qdx_keyed). */
+static volatile bool     s_qdx_native     = false;
+static volatile uint32_t s_qdx_native_fa  = 0;
+static volatile uint32_t s_qdx_tx_dial_ok = 0;
+static volatile bool     s_qdx_key_permit = false;
+static volatile bool     s_qdx_keyed      = false;
+bool cat_qdx_keyed(void) { return s_qdx_keyed; }
 
 /* ⭐ THE ONE PLACE A CAT COMMAND LEAVES THIS FIRMWARE (T46).
  *
@@ -137,9 +158,12 @@ static esp_err_t cat_tx(const void *data, size_t len, uint32_t timeout_ms)
 {
     cdc_acm_dev_hdl_t dev = s_cdc_dev;
     if (!dev) return ESP_ERR_INVALID_STATE;
-    /* ⛔ An identified QDX may be sent ONLY the receive allowlist. A QMX and an
-     * unidentified radio are not checked here - their path is unchanged. */
-    if (s_radio_type == CAT_RADIO_QDX && !cat_transport_policy_qdx_allows(data, len)) {
+    /* ⛔ An identified QDX may be sent ONLY its allowlist, plus "TX;" while
+     * cat_qdx_key_down() holds the key window open (after its band checks).
+     * A QMX and an unidentified radio are not checked here - their path is
+     * unchanged. */
+    if (s_radio_type == CAT_RADIO_QDX && !cat_transport_policy_qdx_allows(data, len) &&
+        !cat_transport_policy_qdx_allows_key(data, len, s_qdx_key_permit)) {
         ESP_LOGW(TAG, "QDX: refused CAT write '%.*s'", (int)(len > 24 ? 24 : len),
                  (const char *)data);
         return ESP_ERR_NOT_ALLOWED;
@@ -1403,6 +1427,13 @@ static void process_cat_message(const char *msg, size_t len)
                 return;
             }
             freq_hz = freq_hz * 10 + (d - '0');
+        }
+        if (s_radio_type == CAT_RADIO_QDX && s_qdx_native) {
+            /* QDX TX: out of IQ mode the VFO IS the dial. Hand the raw reply
+             * to cat_qdx_tx_enter() and leave the display alone - the burst
+             * is short and the dial is unchanged. */
+            s_qdx_native_fa = freq_hz;
+            return;
         }
         if (s_radio_type == CAT_RADIO_QDX) {
             /* QDX: the reply is the raw VFO, kept QDX_VFO_OFFSET_HZ below the
@@ -3605,6 +3636,10 @@ static void qdx_link_run(void)
     rx_audio_wake();
     s_qdx_tune_target_hz = 0;
     s_qdx_align_dial_hz  = 0;
+    s_qdx_native     = false;   /* a new link starts in the receive state */
+    s_qdx_tx_dial_ok = 0;
+    s_qdx_key_permit = false;
+    s_qdx_keyed      = false;
 
     /* AGC ceiling. A QDX's I/Q is weak (peaks ~30-150 of 32767), so at the QMX
      * default of 200x the AGC sits at its cap and the speaker is quiet. Only
@@ -3662,7 +3697,10 @@ static void qdx_link_run(void)
         EventBits_t gone = xEventGroupWaitBits(s_evt_group, EVT_DEV_GONE,
                                                pdTRUE, pdFALSE, pdMS_TO_TICKS(150));
         if ((gone & EVT_DEV_GONE) || s_cdc_dev == NULL) break;
-        if (s_pending_iq_reassert) {
+        /* ⛔ Not while a QDX transmit holds the link: Q9 1; there would put
+         * the radio back in IQ mode in the middle of a burst. The request
+         * stays set and is served when the burst releases the link. */
+        if (s_pending_iq_reassert && !s_poll_paused && !s_qdx_native) {
             s_pending_iq_reassert = false;
             ESP_LOGI(TAG, "re-asserting QDX IQ mode");
             iq_mode_handshake(2);
@@ -3679,6 +3717,158 @@ static void qdx_link_run(void)
             (void)cat_tx(c, strlen(c), 200);
         }
     }
+}
+
+/* ── QDX transmit switch-over ────────────────────────────────────────────
+ * Ported from Mark Hammond N8MH's QDX TX (cat_qdx.inc, 2026-11-18), on the
+ * Mini-FT8 recipe (AG6AQ, N6HAN) plus our IQ receive. Called only by a TX
+ * task (ft8_tx.c, wspr_tx.c, rtty_tx.c, the QDX Tune) while it holds
+ * CAT_HOLD_TX_BURST, so the QDX poll loop above is not writing. Every write is
+ * on the QDX allowlist except the one "TX;", which cat_qdx_key_down() lets
+ * through cat_tx()'s key window after its own band checks. Order:
+ *   enter:  Q9 0; (verify Q90)  FR0; FT0;  FA<true dial>; (verify FA readback)
+ *   key:    QDX model bands, band guard, TX;
+ *   unkey:  RX; (three tries)
+ *   exit:   Q9 1; (verify Q91)  FA<dial - vfo offset>;
+ * exit must run after every enter, whatever happened in between. */
+static bool qdx_wait_q9(char want, int ms)
+{
+    vTaskDelay(pdMS_TO_TICKS(150));        /* let any write echo clear */
+    s_q9_resp_len = 0;
+    if (cat_tx("Q9;", 3, 200) != ESP_OK) return false;
+    for (int w = 0; w < ms / 20 && s_q9_resp_len == 0; w++) vTaskDelay(pdMS_TO_TICKS(20));
+    return s_q9_resp_len >= 3 && s_q9_resp[2] == want;
+}
+
+esp_err_t cat_qdx_tx_enter(uint32_t dial_hz)
+{
+    s_qdx_tx_dial_ok = 0;
+    if (!cat_is_qdx() || dial_hz < 1000000u || dial_hz > 60000000u)
+        return ESP_ERR_INVALID_STATE;
+    s_qdx_native = true;
+
+    bool off = false;
+    for (int a = 1; a <= 3 && !off; a++) {
+        (void)cat_tx("Q9 0;", 5, 200);
+        off = qdx_wait_q9('0', 400);
+        if (!off) ESP_LOGW(TAG, "QDX TX: Q9 0 not confirmed (attempt %d/3, '%s')",
+                           a, s_q9_resp_len ? s_q9_resp : "no reply");
+    }
+    if (!off) return ESP_FAIL;
+
+    /* VFO A for receive and transmit, no split: the transmit frequency must
+     * be the FA dial below, never a VFO B the radio was left on. */
+    (void)cat_tx("FR0;", 4, 200);
+    vTaskDelay(pdMS_TO_TICKS(30));
+    (void)cat_tx("FT0;", 4, 200);
+    vTaskDelay(pdMS_TO_TICKS(30));
+
+    char cmd[16];
+    snprintf(cmd, sizeof cmd, "FA%011lu;", (unsigned long)dial_hz);
+    for (int a = 1; a <= 3; a++) {
+        (void)cat_tx(cmd, 14, 200);
+        vTaskDelay(pdMS_TO_TICKS(120));    /* let any write echo clear */
+        s_qdx_native_fa = 0;
+        if (cat_tx("FA;", 3, 200) == ESP_OK) {
+            for (int w = 0; w < 20 && s_qdx_native_fa == 0; w++) vTaskDelay(pdMS_TO_TICKS(20));
+        }
+        if (s_qdx_native_fa == dial_hz) {
+            s_qdx_tx_dial_ok = dial_hz;
+            ESP_LOGI(TAG, "QDX TX: native audio mode, dial %lu Hz confirmed",
+                     (unsigned long)dial_hz);
+            return ESP_OK;
+        }
+        ESP_LOGW(TAG, "QDX TX: dial readback %lu Hz, wanted %lu (attempt %d/3)",
+                 (unsigned long)s_qdx_native_fa, (unsigned long)dial_hz, a);
+    }
+    return ESP_FAIL;
+}
+
+/* QDX model bands. VN; cannot tell a low-band QDX (80-20 m) from a
+ * high-band one (20-10 m) or a QDX-M, and a QDX will accept and key a dial
+ * outside its own output filters (Mark's bench, 2026-11-18: 18.100 MHz on a
+ * low-band QDX). So the operator sets the model (default low band), and
+ * transmit is allowed only inside that model's bands (cat/qdx_model.h).
+ * Receive is never restricted. */
+bool cat_qdx_tx_band_ok(uint32_t lo_hz, uint32_t hi_hz)
+{
+    return qdx_model_tx_band_ok(settings_get_qdx_model(), lo_hz, hi_hz);
+}
+
+const char *cat_qdx_model_label(void)
+{
+    return qdx_model_label(settings_get_qdx_model());
+}
+
+esp_err_t cat_qdx_key_down(uint32_t dial_hz, uint32_t rf_lo_hz, uint32_t rf_hi_hz,
+                           const char *what, char *err, size_t err_len)
+{
+    if (err && err_len) err[0] = '\0';
+    if (!what) what = "QDX TX";
+    /* Key only on the dial the radio itself confirmed, out of IQ mode. In IQ
+     * mode the VFO sits QDX_VFO_OFFSET_HZ below the dial, so a TX; there
+     * would land 12 kHz away from what the guard approved. */
+    if (!cat_is_qdx() || !s_qdx_native || s_qdx_tx_dial_ok == 0 ||
+        s_qdx_tx_dial_ok != dial_hz) {
+        if (err && err_len) snprintf(err, err_len, "%s: QDX not confirmed on the TX dial", what);
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (!cat_qdx_tx_band_ok(rf_lo_hz, rf_hi_hz)) {
+        if (err && err_len)
+            snprintf(err, err_len, "%s refused: %lu kHz is outside the bands of a %s "
+                     "(set QDX model)", what, (unsigned long)(rf_lo_hz / 1000),
+                     cat_qdx_model_label());
+        return ESP_ERR_NOT_ALLOWED;
+    }
+    /* ⛔ BAND GUARD at the keying site itself, on the RF this emits. */
+    if (!tx_band_guard_allows(rf_lo_hz, rf_hi_hz, what, err, err_len))
+        return ESP_ERR_NOT_ALLOWED;
+    s_qdx_key_permit = true;
+    esp_err_t e = cat_tx("TX;", 3, 200);
+    s_qdx_key_permit = false;
+    if (e == ESP_OK) {
+        s_qdx_keyed = true;          /* render pauses the panadapter */
+        audio_tx_monitor_start();    /* zero-% line at key-up */
+    }
+    return e;
+}
+
+esp_err_t cat_qdx_key_up(void)
+{
+    audio_tx_monitor_stop_log("key-down");   /* before RX; - un-muting is not TX */
+    s_qdx_keyed = false;
+    esp_err_t e = ESP_FAIL;
+    for (int a = 1; a <= 3; a++) {
+        e = cat_tx("RX;", 3, 300);
+        if (e == ESP_OK) break;
+        ESP_LOGE(TAG, "QDX TX: RX; failed (0x%x), attempt %d/3", e, a);
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    return e;
+}
+
+void cat_qdx_tx_exit(uint32_t dial_hz)
+{
+    s_qdx_keyed = false;   /* never leave the panadapter paused */
+    if (!cat_is_qdx()) { s_qdx_native = false; return; }
+    s_qdx_tx_dial_ok = 0;
+    bool iq = iq_mode_handshake(3);
+    const uint32_t vfo_off = radio_vfo_offset_hz();
+    if (dial_hz > vfo_off) {
+        char cmd[16];
+        snprintf(cmd, sizeof cmd, "FA%011lu;", (unsigned long)(dial_hz - vfo_off));
+        (void)cat_tx(cmd, 14, 200);
+        vTaskDelay(pdMS_TO_TICKS(150));    /* the echo is a raw VFO; skip it */
+    }
+    s_qdx_native = false;
+    /* Re-seed the flat-spectrum and waterfall floors from the first IQ that
+     * follows: what the QDX sends while it transmits drags the floor down at
+     * the fast rate, and it then climbs back slowly - minutes of an all-green
+     * spectrum (Mark's bench, 2026-11-19). */
+    audio_request_reset();
+    ESP_LOGI(TAG, "QDX TX: back to IQ receive (%s), VFO %lu Hz under dial %lu Hz",
+             iq ? "Q91 confirmed" : "IQ mode NOT confirmed",
+             (unsigned long)(dial_hz - vfo_off), (unsigned long)dial_hz);
 }
 
 static void link_task(void *arg)
@@ -4265,6 +4455,10 @@ link_gone:
                 s_qdx_align_pending  = false;
                 s_qdx_align_dial_hz  = 0;
                 s_qdx_tune_target_hz = 0;
+                s_qdx_native         = false;
+                s_qdx_tx_dial_ok     = 0;
+                s_qdx_key_permit     = false;
+                s_qdx_keyed          = false;   /* never leave render paused */
                 rx_audio_set_agc_gain_max((float)settings_get_rxaud_gain_d10() * 10.0f);
             }
             s_radio_type = CAT_RADIO_UNKNOWN;

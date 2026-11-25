@@ -82,6 +82,7 @@ esp_err_t cat_set_mode(const char *mode);
 esp_err_t cat_set_passband_hz(uint32_t hz);
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /**
  * @brief Returns true once the QMX has fully booted on the CAT link.
@@ -104,10 +105,33 @@ typedef enum {
     CAT_RADIO_QDX,
 } cat_radio_type_t;
 cat_radio_type_t cat_radio_type(void);
-/* True for a QRP Labs QDX. Receive only in this build: cat_tx() refuses every
- * command off the QDX allowlist (cat_transport_policy.c), and
- * tx_band_guard_allows() refuses every transmit request. */
+/* True for a QRP Labs QDX. cat_tx() refuses every command off the QDX
+ * allowlist (cat_transport_policy.c); "TX;" passes only inside
+ * cat_qdx_key_down() below. */
 bool cat_is_qdx(void);
+
+/* QDX transmit switch-over (Mark Hammond N8MH's QDX TX). TX tasks only, while
+ * they hold CAT_HOLD_TX_BURST.
+ *   enter:    Q9 0 + the true dial, both read back from the radio
+ *   key_down: QDX model bands and tx_band_guard_allows() on rf_lo..rf_hi,
+ *             then TX; - only on the dial enter confirmed. `what` names the
+ *             mode in a refusal ("FT8", "WSPR", "RTTY", "Antenna Tune").
+ *   key_up:   RX;, three tries
+ *   exit:     IQ mode back on, VFO back under the dial
+ * exit must run after every enter, whatever happened in between. */
+esp_err_t   cat_qdx_tx_enter(uint32_t dial_hz);
+esp_err_t   cat_qdx_key_down(uint32_t dial_hz, uint32_t rf_lo_hz, uint32_t rf_hi_hz,
+                             const char *what, char *err, size_t err_len);
+esp_err_t   cat_qdx_key_up(void);
+void        cat_qdx_tx_exit(uint32_t dial_hz);
+/* True if lo..hi lies inside one band of the configured QDX model
+ * (settings_get_qdx_model(), cat/qdx_model.h). */
+bool        cat_qdx_tx_band_ok(uint32_t lo_hz, uint32_t hi_hz);
+/* "QDX 80-20 m", "QDX 20-10 m", "QDX-M 40 m" ... - for refusal messages. */
+const char *cat_qdx_model_label(void);
+/* True from a QDX TX; that was accepted until its RX;. Render pauses the
+ * panadapter and the CW decoder holds off for that time. */
+bool        cat_qdx_keyed(void);
 
 /* True once cat_init() has opened the CDC host, i.e. once the Tab5 is actually
  * capable of seeing a QMX. Before this, cat_is_ready() being false says nothing

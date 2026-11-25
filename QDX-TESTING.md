@@ -76,9 +76,13 @@ fix is in the next "QDX test build". For the next fix, start again at step 1.
 ## Rules for a change (also for an AI assistant working in this folder)
 
 - QDX only. A QMX must behave exactly as before.
-- No transmit on a QDX in this phase. Do not add keying commands (`TX;`,
-  `TQ`, `TA`, `KY`, `Q3 1;`) to `main/cat/cat_transport_policy.c`, and do not
-  weaken `tx_band_guard_allows()`. Transmit comes in a later slice.
+- A QDX keys in ONE place: `cat_qdx_key_down()` in `main/cat/cat.c`. It
+  checks the QDX model bands and `tx_band_guard_allows()`, then sends `TX;`
+  through the allowlist's key window. Every QDX transmit (FT8, FT4, JS8, WSPR,
+  RTTY, Antenna Tune) goes through it. Do not add a second keying path, do not
+  add `TX;`, `TQ`, `TA`, `KY` or `Q3 1;` to the allowlist table in
+  `main/cat/cat_transport_policy.c`, and do not weaken `tx_band_guard_allows()`.
+- No CW transmit on a QDX yet: its key clicks are not measured.
 - Do not change `.github/`, `tools/patches/` or `partitions.csv`.
 - The cloud build runs the CAT harnesses and the TX safety checkers. A pull
   request that fails them is not reviewed until it passes.

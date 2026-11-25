@@ -21,12 +21,13 @@ int main(void)
         {"IF query", "IF;", true}, {"FW query", "FW;", true},
         {"FA set", "FA00014062000;", true},
         {"FA set zero", "FA00000000000;", true},
+        {"FR0", "FR0;", true}, {"FT0", "FT0;", true},
 
         /* transmit: refused */
         {"TX", "TX;", false}, {"TX0", "TX0;", false}, {"TQ1", "TQ1;", false},
         {"TA0", "TA0;", false}, {"TA tone", "TA1500;", false},
         {"KY", "KY CQ;", false}, {"VOX on", "Q3 1;", false},
-        {"FR0", "FR0;", false}, {"FT0", "FT0;", false},
+        {"FR1", "FR1;", false}, {"FT1", "FT1;", false},
 
         /* QMX-only: refused */
         {"MM", "MMCW|CW offset;", false}, {"MU", "MU;", false},
@@ -58,6 +59,14 @@ int main(void)
     /* "RX;" as a 3-byte prefix of a longer buffer must still be judged on len */
     if (cat_transport_policy_qdx_allows("RX;TX;", 6)) { printf("FAIL len 6\n"); fail++; }
     if (!cat_transport_policy_qdx_allows("RX;TX;", 3)) { printf("FAIL len 3\n"); fail++; }
+    /* The key window: "TX;" only, and only while it is open. */
+    if (!cat_transport_policy_qdx_allows_key("TX;", 3, true))   { printf("FAIL key open\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key("TX;", 3, false))   { printf("FAIL key closed\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key("TX1;", 4, true))   { printf("FAIL TX1\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key("TQ1;", 4, true))   { printf("FAIL TQ1\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key("TX;RX;", 6, true)) { printf("FAIL TX;RX;\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key("RX;", 3, true))    { printf("FAIL RX via key\n"); fail++; }
+    if (cat_transport_policy_qdx_allows_key(NULL, 3, true))     { printf("FAIL key NULL\n"); fail++; }
 
     printf("%s: %zu cases, %d failed\n", fail ? "FAIL" : "PASS",
            sizeof cases / sizeof cases[0] + 4, fail);

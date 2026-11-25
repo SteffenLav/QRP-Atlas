@@ -13,6 +13,7 @@
 #include "rtty_rx.h"           // R019: rtty_rx_defaults() for the rtty_* keys
 #include "audio/rx_audio.h"     // rx_audio_apply_settings() - an import must be audible
 #include "adif/lotw_upload.h"   // lotw_read/store_cert/key_b64 for full backup
+#include "cat/qdx_model.h"       // qdx_model_str/parse - the QDX band set line
 
 static const char *TAG = "config_io";
 
@@ -154,6 +155,9 @@ char *config_io_export(size_t *out_len)
        logs that rather than leaving it to be discovered. */
     APP("rx_source          = %s\n", rx_source_str(c.rx_source));
     APP("line_in_gain_db    = %u\n", (unsigned)c.line_in_gain_db);
+    /* QDX band set - limits QDX TRANSMIT to its bands (cat/qdx_model.h):
+       low | high | m80 m60 m40 m30 m20 m17 m15 m12 m10 */
+    APP("qdx_model          = %s\n", qdx_model_str(c.qdx_model));
     /* #302: 0 = 14.074.000, 1 = 14,074,000 */
     APP("freq_sep_style     = %u\n", (unsigned)c.freq_sep_style);
     APP("qmx_gps            = %s\n", yn(c.qmx_gps));
@@ -584,6 +588,13 @@ int config_io_import(char *text)
             }
             else if (!strcasecmp(key, "line_in_gain_db"))
                 settings_set_line_in_gain_db((uint8_t)atoi(val));
+            else if (!strcasecmp(key, "qdx_model")) {
+                /* An unknown value changes nothing: a typo must never move
+                 * which bands a QDX can key on. */
+                uint8_t m;
+                if (qdx_model_parse(val, &m)) settings_set_qdx_model(m);
+                else ESP_LOGW(TAG, "qdx_model '%s' not recognised - unchanged", val);
+            }
             else if (!strcasecmp(key, "freq_sep_style"))    settings_set_freq_sep_style((uint8_t)atoi(val));
             else if (!strcasecmp(key, "qmx_gps"))           settings_set_qmx_gps(to_bool(val));
             else if (!strcasecmp(key, "freq_keypad_10key")) settings_set_freq_kp_calc(to_bool(val));

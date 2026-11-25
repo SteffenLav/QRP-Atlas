@@ -160,6 +160,15 @@ bool ft8_tx_arm(const ft8_tx_request_t *req, char *out_err, size_t out_err_len);
 // or a burst is already ACTIVE (can't un-arm something already on-air).
 void ft8_tx_disarm(void);
 
+/* QDX Antenna Tune (Mark Hammond N8MH): one steady 1500 Hz tone through the
+ * QDX transmit path for up to 15 s. start() checks the QDX model bands and
+ * returns false with the reason in err; the band guard runs again at
+ * key-down. stop() ends it early; left_s() is the countdown. */
+bool ft8_tx_qdx_tune_start(char *err, size_t err_len);
+void ft8_tx_qdx_tune_stop(void);
+bool ft8_tx_qdx_tune_active(void);
+int  ft8_tx_qdx_tune_left_s(void);
+
 // Ask an ACTIVE burst to wind down early: stop sending tone symbols at the
 // next opportunity (checked once per ~160 ms symbol) and jump straight to
 // the TA0; / settle / RX; tail - so the radio is never left keyed up. No-op

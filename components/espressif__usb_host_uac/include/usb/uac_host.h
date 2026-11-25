@@ -419,6 +419,19 @@ esp_err_t uac_host_device_read(uac_host_device_handle_t uac_dev_handle, uint8_t 
 esp_err_t uac_host_device_write(uac_host_device_handle_t uac_dev_handle, uint8_t *data, uint32_t size,
                                 uint32_t timeout);
 
+/* MODIFIED (qmx-panadapter, QDX TX, Mark Hammond N8MH 2026-11-18): TX gap
+ * counters, reset per frame. starved: an OUT transfer completed and could not
+ * be resubmitted because the ring held less than one transfer. max_gap_us:
+ * the longest time between two OUT completions. gap_events: each starved
+ * completion and each completion gap over 20 ms since the reset (at_ms after
+ * the reset, gap_ms 0 for starved); copies up to max (24 kept) and returns
+ * how many happened in all. */
+typedef struct { uint32_t at_ms; uint16_t gap_ms; uint8_t starved; } uac_host_tx_gap_evt_t;
+void     uac_host_tx_gap_reset(void);
+uint32_t uac_host_tx_starved(void);
+uint32_t uac_host_tx_max_gap_us(void);
+uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max);
+
 /**
  * @brief Mute or unmute the UAC device.
  *

@@ -104,10 +104,10 @@ void cw_rx_fe_run(const int16_t *iq, int pairs)
     if (pairs <= 0 || !fe_init()) return;
     int64_t now = esp_timer_get_time();
 
-    /* Our own transmission: the QDX sends exact zeros while keyed.
-     * ⛔ This branch has no QDX transmit (cat.c refuses it), so nothing keys
-     * it yet. When the TX slice lands, this is Mark's cat_qdx_keyed(). */
-    if (cat_radio_transmitting()) {
+    /* Our own transmission: the QDX sends exact zeros while keyed
+     * (cat_qdx_keyed, Mark's QDX TX). cat_radio_transmitting() stays for a
+     * radio keyed by anything else. */
+    if (cat_qdx_keyed() || cat_radio_transmitting()) {
         s_was_keyed = true;
         s_hold_until_us = now + TX_HOLDOFF_US;
         return;

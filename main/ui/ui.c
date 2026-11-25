@@ -52,6 +52,8 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include "wifi_config.h"
 #include "wifi.h"
 #include "tune_modal.h"
+#include "cat/qdx_model.h"      /* the QDX model dropdown */
+#include "audio/qdx_usb_tx.h"   /* qdx_usb_tx_ready: QDX Tune and WSPR TX sections */
 #include "power_cal_modal.h"   // power_cal_voltage_for_dbm() - filters "Declared power" to achievable levels
 #include "ft8_cq_modal.h"       // Ctrl/Alt shortcut targets (#233)
 #include "ft8_filter_modal.h"
@@ -3940,7 +3942,8 @@ static bool s_drawer_swipe_vertical = false;  /* this drag went vertical */
  * its own group and is visible everywhere. */
 #define DRAWER_SEC_WEBRADIO   54
 #define DRAWER_SEC_CWQSK      56  // T144: Semi QSK mode + delay
-#define N_DRAWER_SECTIONS     57   /* ids 0..56; 24 retired (no section built), 56 is CWQSK (T144) */
+#define DRAWER_SEC_QDXMODEL   57  // QDX only: which band set (the QDX TX limit), cat/qdx_model.h
+#define N_DRAWER_SECTIONS     58   /* ids 0..57; 24 retired (no section built), 57 is QDXMODEL */
 
 /* Catches the mistake above at COMPILE time instead of as a crash minutes into
  * a session. Every id must be a valid index; raise N_DRAWER_SECTIONS when you
@@ -3951,6 +3954,7 @@ _Static_assert(DRAWER_SEC_OUTPWR  < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS"
 _Static_assert(DRAWER_SEC_PORTA   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_KEYER   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_JS8SUB  < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
+_Static_assert(DRAWER_SEC_QDXMODEL < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_SERVER < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_WEBRADIO < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_CWSIM   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
@@ -4023,6 +4027,10 @@ static const drawer_item_t GRP_RADIO[] = {
     { DRAWER_SEC_RITPILL, "Show RIT button", false },
     { DRAWER_SEC_SWRLIM, "SWR protection", true },
     { DRAWER_SEC_TUNE2, "Antenna Tune", true },
+    /* QDX only, under Antenna Tune: the band set decides where Tune and the
+     * digital modes may key at all. Basic - without it a high-band QDX
+     * cannot transmit. */
+    { DRAWER_SEC_QDXMODEL, "QDX model", true },
     { DRAWER_SEC_OUTPWR, "Output power", true },
     { DRAWER_SEC_PAUSE, "Release radio", false },
     { DRAWER_SEC_TERM, "Radio menus", false },
@@ -4335,20 +4343,24 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
 
     if (id == DRAWER_SEC_RESMON)  return false;   // dev-only, driven by /api/cmd
     /* QDX: sections only a QMX can act on. Their CAT writes are refused on a
-     * QDX, and this branch has no QDX transmit, so each would be a control
-     * that does nothing. Receive-side sections stay. Mark Hammond N8MH,
-     * c3d085d6 (M8b). */
+     * QDX, so each would be a control that does nothing. Receive-side
+     * sections stay. Mark Hammond N8MH, c3d085d6 (M8b). Antenna Tune and the
+     * WSPR transmit sections come back once the QDX's USB audio output is
+     * claimed (tune_ok below, and the case here), the QDX TX build. */
+    if (id == DRAWER_SEC_QDXMODEL) return cat_is_qdx();
     if (cat_is_qdx()) {
         switch (id) {
         case DRAWER_SEC_QMXVOL:  case DRAWER_SEC_QMXRF:
         case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
         case DRAWER_SEC_KEYER:   case DRAWER_SEC_CW:
         case DRAWER_SEC_CWPROF:  case DRAWER_SEC_RITPILL:
-        case DRAWER_SEC_SWRLIM:  case DRAWER_SEC_TUNE2:
+        case DRAWER_SEC_SWRLIM:
         case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
         case DRAWER_SEC_TERM:    case DRAWER_SEC_GPSSTATS:
-        case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
             return false;
+        case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
+            if (!qdx_usb_tx_ready()) return false;
+            break;
         default: break;
         }
     }
@@ -4478,6 +4490,8 @@ static lv_obj_t *s_lbl_cwpitch = NULL;
 static lv_obj_t *s_dropdown_cmap = NULL;
 static lv_obj_t *s_dropdown_bpregion = NULL;  // band-plan region picker
 static lv_obj_t *s_dropdown_porta    = NULL;  // PORT.A owner: relay / Unit GPS
+static lv_obj_t *s_dropdown_qdxmodel = NULL;  // QDX band set (cat/qdx_model.h)
+static void drawer_dropdown_qdxmodel_cb(lv_event_t *e);
 static lv_obj_t *s_lbl_porta_warn    = NULL;  // the electrical warning under it
 static lv_obj_t *s_dropdown_swrlim   = NULL;  // SWR protection limit picker
 static lv_obj_t *s_cb_bt             = NULL;  // Bluetooth mouse enable
@@ -16215,6 +16229,24 @@ static void wspr_sched_desc_refresh(void)
     lv_label_set_text(s_wspr_sched_desc, buf);
 }
 
+/* QDX model dropdown: index -> model by the same walk over valid models that
+ * built the option list, so the two can never disagree. */
+static void drawer_dropdown_qdxmodel_cb(lv_event_t *e)
+{
+    uint16_t want_idx = lv_dropdown_get_selected(lv_event_get_target(e));
+    uint16_t idx = 0;
+    for (unsigned m = 0; m <= QDX_MODEL_MAX; m++) {
+        if (!qdx_model_valid((uint8_t)m)) continue;
+        if (idx++ != want_idx) continue;
+        settings_set_qdx_model((uint8_t)m);
+        char t[64];
+        snprintf(t, sizeof t, "%s - transmit only on its bands",
+                 qdx_model_label((uint8_t)m));
+        ui_toast(t);
+        return;
+    }
+}
+
 static void drawer_dropdown_wspr_tx_cycles_cb(lv_event_t *e)
 {
     uint16_t i = lv_dropdown_get_selected(lv_event_get_target(e));
@@ -18038,6 +18070,45 @@ static void drawer_build(void)
         lv_obj_center(tune_entry_lbl);
 
         y += DRAWER_TUNE2_H;
+    }
+
+    /* QDX model (Mark N8MH, 2026-11-19). VN; cannot tell the QDX variants
+     * apart, so the operator says which one is connected, and a QDX keys
+     * only inside that model's bands (cat_qdx_tx_band_ok). The options are
+     * every VALID model in value order; the callback maps the index back
+     * through the same walk. Shown only with a QDX (drawer_sec_visible). */
+    {
+        lv_obj_t *sec = drawer_section(DRAWER_SEC_QDXMODEL, y, 100);
+        lv_obj_t *hdr = lv_label_create(sec);
+        lv_label_set_text(hdr, "QDX model (transmit bands)");
+        lv_obj_set_style_text_color(hdr, lv_color_hex(0xA0E0A0), 0);
+        lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
+        lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+        char opts[256] = "";
+        size_t used = 0;
+        uint16_t sel = 0, idx = 0;
+        const uint8_t cur = settings_get_qdx_model();
+        for (unsigned m = 0; m <= QDX_MODEL_MAX; m++) {
+            if (!qdx_model_valid((uint8_t)m)) continue;
+            int n = snprintf(opts + used, sizeof opts - used, "%s%s",
+                             used ? "\n" : "", qdx_model_label((uint8_t)m));
+            if (n < 0 || (size_t)n >= sizeof opts - used) break;
+            used += (size_t)n;
+            if (m == cur) sel = idx;
+            idx++;
+        }
+        s_dropdown_qdxmodel = lv_dropdown_create(sec);
+        lv_dropdown_set_options(s_dropdown_qdxmodel, opts);
+        lv_obj_set_size(s_dropdown_qdxmodel, DRAWER_W - 32, 50);
+        lv_obj_align(s_dropdown_qdxmodel, LV_ALIGN_TOP_LEFT, 0, 40);
+        lv_obj_set_style_text_font(s_dropdown_qdxmodel, &lv_font_montserrat_28, 0);
+        lv_dropdown_set_selected(s_dropdown_qdxmodel, sel);
+        lv_obj_add_event_cb(s_dropdown_qdxmodel, drawer_dropdown_qdxmodel_cb,
+                            LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_add_event_cb(s_dropdown_qdxmodel, drawer_dropdown_cmap_open_cb,
+                            LV_EVENT_CLICKED, NULL);
+        y += 100;
     }
 
     // General "Output power" - NOT 1_04+-gated (the DiGi TX;/TA;/RX; primitives
@@ -20236,7 +20307,10 @@ static void drawer_set_mode(ui_mode_t mode)
     // firmware. Its section sits right above WiFi setup; when hidden, the
     // panadapter layout below closes its slot so no button-sized hole is
     // left (and reopens it in place when the firmware qualifies).
-    bool tune_ok = !ft8 && cat_qmx_fw_at_least(1, 4, 0);
+    /* QDX: Antenna Tune is the QDX Tune once its USB audio output is
+     * claimed - a steady 1500 Hz tone through the QDX TX path (ft8_tx.c). */
+    bool tune_ok = !ft8 && (cat_qmx_fw_at_least(1, 4, 0) ||
+                            (cat_is_qdx() && qdx_usb_tx_ready()));
     if (s_tune_entry_btn) {
         if (tune_ok) lv_obj_clear_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);

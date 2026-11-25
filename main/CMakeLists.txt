@@ -119,6 +119,7 @@ idf_component_register(
         "qmx_term_tx_rows.c"     # T65 which radio-menu rows key? host-tested
         "audio/audio.c"
         "audio/rx_audio.c"
+        "audio/qdx_usb_tx.c"
         "audio/line_in.c"
         "dsp/dsp.c"
     "dsp/sb_tune.c"

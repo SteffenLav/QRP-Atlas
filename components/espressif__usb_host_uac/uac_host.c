@@ -2,6 +2,11 @@
  * SPDX-FileCopyrightText: 2024-2026 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * MODIFIED (Apache-2.0 section 4(b)): changed in 2026 for qmx-panadapter,
+ * QDX transmit (ported from Mark Hammond N8MH's QDX fork): TX transfer
+ * sizing in uac_host_device_start() and TX gap counters around the OUT
+ * stream. The original Espressif code remains Apache-2.0.
  */
 
 #include <stdbool.h>
@@ -26,6 +31,7 @@
 #include "usb/usb_host.h"
 #include "usb/uac_host.h"
 #include "usb/usb_types_ch9.h"
+#include "esp_timer.h"   /* MODIFIED (qmx-panadapter): QDX TX gap counter timestamps */
 
 // UAC spinlock
 static portMUX_TYPE uac_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -1304,6 +1310,48 @@ static void stream_rx_xfer_done(usb_transfer_t *in_xfer)
     uac_host_user_interface_callback(iface, UAC_HOST_DEVICE_EVENT_TRANSFER_ERROR);
 }
 
+/* MODIFIED (qmx-panadapter, QDX TX - Mark Hammond N8MH, 2026-11-18/19): TX
+ * gap counters, read by qdx_usb_tx.c after each frame. starved: an OUT
+ * transfer completed and could not be resubmitted because the ring held less
+ * than one transfer. max_gap_us: the longest time between two completions.
+ * Each starved completion, and each gap over UAC_TX_GAP_LOG_US, is kept with
+ * its time since the reset, so a dropout can be matched to the QDX's LED or a
+ * power meter. Written from the USB host callback, read after the frame. */
+static volatile uint32_t s_tx_starved = 0;
+static volatile uint32_t s_tx_max_gap_us = 0;
+static volatile int64_t  s_tx_last_done_us = 0;
+#define UAC_TX_GAP_LOG_US 20000
+#define UAC_TX_GAP_EVT_MAX 24
+static volatile int64_t  s_tx_gap_t0_us = 0;
+static volatile uint32_t s_tx_gap_evt_n = 0;
+static uac_host_tx_gap_evt_t s_tx_gap_evt[UAC_TX_GAP_EVT_MAX];
+static void tx_gap_note(int64_t now, uint32_t gap_us, bool starved)
+{
+    /* The first ~20 completions after a resume always find the ring short
+     * (bench: all within 2-6 ms) - the stream starting, not a dropout. */
+    if (starved && now - s_tx_gap_t0_us < 50000) return;
+    uint32_t i = s_tx_gap_evt_n++;
+    if (i >= UAC_TX_GAP_EVT_MAX) return;
+    s_tx_gap_evt[i].at_ms   = (uint32_t)((now - s_tx_gap_t0_us) / 1000);
+    s_tx_gap_evt[i].gap_ms  = (uint16_t)(gap_us / 1000 > 65535 ? 65535 : gap_us / 1000);
+    s_tx_gap_evt[i].starved = starved ? 1 : 0;
+}
+void uac_host_tx_gap_reset(void)
+{
+    s_tx_starved = 0; s_tx_max_gap_us = 0; s_tx_last_done_us = 0;
+    s_tx_gap_evt_n = 0; s_tx_gap_t0_us = esp_timer_get_time();
+}
+uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max)
+{
+    uint32_t n = s_tx_gap_evt_n;
+    uint32_t k = n < UAC_TX_GAP_EVT_MAX ? n : UAC_TX_GAP_EVT_MAX;
+    if (k > max) k = max;
+    for (uint32_t i = 0; i < k; i++) out[i] = s_tx_gap_evt[i];
+    return n;
+}
+uint32_t uac_host_tx_starved(void) { return s_tx_starved; }
+uint32_t uac_host_tx_max_gap_us(void) { return s_tx_max_gap_us; }
+
 static void stream_tx_xfer_submit(usb_transfer_t *out_xfer)
 {
     uac_iface_t *iface = out_xfer->context;
@@ -1332,6 +1380,10 @@ static void stream_tx_xfer_submit(usb_transfer_t *out_xfer)
         }
     } else {
         xSemaphoreGive(iface->ringbuf_mutex);
+        if (iface->state == UAC_INTERFACE_STATE_ACTIVE) {
+            s_tx_starved++;
+            tx_gap_note(esp_timer_get_time(), 0, true);
+        }
         // add the transfer to free list
         UAC_ENTER_CRITICAL();
         for (int i = 0; i < iface->xfer_num; i++) {
@@ -1366,6 +1418,15 @@ static void stream_tx_xfer_done(usb_transfer_t *out_xfer)
 
     switch (out_xfer->status) {
     case USB_TRANSFER_STATUS_COMPLETED: {
+        {
+            const int64_t now = esp_timer_get_time();
+            if (s_tx_last_done_us) {
+                const int64_t gap = now - s_tx_last_done_us;
+                if (gap > (int64_t)s_tx_max_gap_us) s_tx_max_gap_us = (uint32_t)gap;
+                if (gap > UAC_TX_GAP_LOG_US) tx_gap_note(now, (uint32_t)gap, false);
+            }
+            s_tx_last_done_us = now;
+        }
         // Submit the next transfer
         stream_tx_xfer_submit(out_xfer);
         return;
@@ -2438,6 +2499,18 @@ esp_err_t uac_host_device_start(uac_host_device_handle_t uac_dev_handle, const u
     // enqueue multiple transfers to make sure the data is not lost
     iface->xfer_num = CONFIG_UAC_NUM_ISOC_URBS;
     iface->packet_num = CONFIG_UAC_NUM_PACKETS_PER_URB;
+    /* MODIFIED (qmx-panadapter, QDX TX - Mark Hammond N8MH, 2026-11-18): the
+     * deep 8 x 40-packet pipeline is for RECEIVE (#51). On a TX (playback)
+     * interface it cannot work: a transfer is submitted only once the ring
+     * holds a WHOLE transfer (stream_tx_xfer_submit), and 40 packets of
+     * 48 kHz 24-bit stereo is 11,520 B, so short tone writes were never sent
+     * and every write timed out. 8 x 4 packets = 32 ms in flight: with
+     * 4 x 2 (8 ms) a WiFi/USB-task stall still left gaps and the QDX's power
+     * dipped with them. Only a QDX opens a TX interface (qdx_usb_tx.c). */
+    if (iface->dev_info.type == UAC_STREAM_TX) {
+        iface->xfer_num   = 8;
+        iface->packet_num = 4;
+    }
     // Use 64-bit intermediate to prevent overflow in packet size calculation
     const uint64_t packet_size_calc = (uint64_t)iface->iface_alt[iface->cur_alt].cur_sampling_freq
                                       * stream_config->channels
