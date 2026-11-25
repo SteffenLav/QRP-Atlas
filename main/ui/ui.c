@@ -9741,7 +9741,14 @@ void ui_init(lv_display_t *disp)
         // to a large wrapped label without confirming render cost on hardware
         // first. An earlier version also duplicated this as two offset
         // labels for a poor-man's-bold effect; dropped as visually messy.
-        const char *txt = "Now turn on or reboot your QMX/+";
+        /* Names the QDX (asked by Mark Hammond N8MH, 2026-11-25). Widths at
+         * Montserrat 48 from the font's glyph + kern tables: this text 862 px.
+         * Limits: 980 px in FT8/CW/RTTY (box centred 150 px right of centre),
+         * 892 px in WSPR (one line on the waterfall). Rejected: "...your
+         * QMX/+ or QDX" 1026 px runs off the right edge in both; "...your
+         * QMX or QDX" 987 px. "Now" stays: it says start-up has finished
+         * (qmx_prompt_gate.h). The old "...your QMX/+" was 839 px. */
+        const char *txt = "Now turn on or reboot QMX or QDX";
         lv_obj_t *lbl = lv_label_create(s_qmx_wait_overlay);
         // The HEADLINE IS NOT TAPPABLE. It was, briefly, and that was a bug worth
         // recording: this label's box is 1040 px wide and gets shifted +150 px in
