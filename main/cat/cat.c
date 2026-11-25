@@ -3569,7 +3569,7 @@ void cat_band_scan_restore_test(uint32_t pre_freq, char pre_mode_digit)
     band_scan_restore(pre_freq, pre_mode_digit);
 }
 
-/* ── QDX link (receive only) ─────────────────────────────────────────────
+/* ── QDX link ───────────────────────────────────────────────────────────
  * Ported from Mark Hammond N8MH's QDX port (cat_qdx.inc: qdx_link_init,
  * qdx_link_reset_state, qdx_link_run), receive part only. Runs on link_task
  * for an identified QDX in place of the whole QMX start-up and poll_task.
@@ -3627,8 +3627,11 @@ static void qdx_fill_band_list(void)
 
 static void qdx_link_run(void)
 {
-    ESP_LOGI(TAG, "QDX identified (VN %s): receive only, transmit refused, no QMX start-up",
-             s_qmx_fw);
+    /* Said "receive only, transmit refused" until build 7 (2026-11-25), when
+     * QDX transmit arrived; Mark's build-7 log still carried it next to his
+     * first QSOs, and a stale line in a log misleads whoever reads it. */
+    ESP_LOGI(TAG, "QDX identified (VN %s): transmit through cat_qdx_key_down() only, "
+             "no QMX start-up", s_qmx_fw);
     qdx_drop_qmx_queue();
     qdx_fill_band_list();
     /* The CW page may already be open: its decoder (cw_rx.c) only becomes
