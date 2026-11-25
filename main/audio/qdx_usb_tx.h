@@ -71,7 +71,11 @@ int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
  *   abort_flag  polled every block (6 ms); true stops early
  * Returns the samples played; *out_err gets the first write error. Keys
  * nothing: TX;/RX; and the band guard are the caller's. */
-typedef struct { float hz; uint32_t samples; } qdx_tx_seg_t;
+/* ramp: samples of raised-cosine amplitude at EACH end of a tone segment,
+ * 0 = hard on/off (FSK - RTTY leaves it 0). Capped at half the segment.
+ * Added 2026-11-25 for QDX CW key clicks; whether the QDX passes the audio
+ * amplitude to its RF at all is what the test build is for. */
+typedef struct { float hz; uint32_t samples; uint32_t ramp; } qdx_tx_seg_t;
 typedef bool (*qdx_tx_seg_fn)(void *ctx, qdx_tx_seg_t *seg);
 uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms,
                                   volatile bool *abort_flag, esp_err_t *out_err);

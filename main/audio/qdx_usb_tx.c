@@ -401,6 +401,8 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
     uint64_t played = 0;          /* samples of real segments */
     uint32_t left = 0;            /* samples left in the current segment */
     uint32_t inc = 0;             /* phase increment, 0 = silence */
+    uint32_t seg_len = 0;         /* samples in the current segment */
+    uint32_t ramp = 0;            /* its raised-cosine edge, samples, 0 = hard */
     uint32_t phase = 0;
     bool done = false;
     uint32_t flush = SPK_BLOCK_FRAMES;   /* silence after the last segment */
@@ -422,6 +424,8 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
                 if (!next(ctx, &seg)) { done = true; break; }
                 segs++;
                 left = seg.samples;
+                seg_len = seg.samples;
+                ramp = seg.ramp < seg.samples / 2 ? seg.ramp : seg.samples / 2;
                 inc = seg.hz > 0.0f
                     ? (uint32_t)llround((double)seg.hz / (double)QDX_USB_TX_RATE_HZ * 4294967296.0)
                     : 0u;
@@ -434,6 +438,17 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
                     const int32_t  a  = s_sine[ix], b = s_sine[ix + 1];
                     v = a + (int32_t)(((int64_t)(b - a) * fr) >> 16);
                     phase += inc;
+                    if (ramp) {
+                        /* Raised cosine over the first and the last `ramp`
+                         * samples; only those samples pay for the cosf. */
+                        const uint32_t pos  = seg_len - left;
+                        const uint32_t tail = left - 1;
+                        const uint32_t e = pos < tail ? pos : tail;
+                        if (e < ramp) {
+                            const float gn = 0.5f - 0.5f * cosf((float)M_PI * ((float)e + 0.5f) / (float)ramp);
+                            v = (int32_t)lroundf((float)v * gn);
+                        }
+                    }
                 }
                 left--;
                 played++;

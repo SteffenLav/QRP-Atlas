@@ -1,3 +1,4 @@
+#include "qdx_cw_tx.h"   // qdx_cw_shape - QDX CW keying shape test knob
 #include "adif_log.h"     // ADIF_BENCH_FILL
 #if ADIF_BENCH_FILL
 #include "esp_spiffs.h"
@@ -4682,6 +4683,24 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         char buf[96];
         snprintf(buf, sizeof(buf), "{\"ok\":true,\"wspr_en\":%s}",
                  want ? "true" : "false");
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, buf);
+        cJSON_Delete(root);
+        return ESP_OK;
+    } else if (action && strcmp(action, "qdx_cw_shape") == 0) {
+        /* QDX CW keying shape, a TEST knob (2026-11-25): weight and audio
+         * ramp for the next transmission, not saved, so an A/B on the air
+         * needs no reflash. Keys nothing - the CW page's send does that.
+         *   {"action":"qdx_cw_shape","weight_ms":10,"ramp_ms":5}
+         * A field left out keeps its current value. */
+        cJSON *wj = cJSON_GetObjectItem(root, "weight_ms");
+        cJSON *rj = cJSON_GetObjectItem(root, "ramp_ms");
+        int w = cJSON_IsNumber(wj) ? wj->valueint : qdx_cw_tx_weight_ms();
+        int r = cJSON_IsNumber(rj) ? rj->valueint : qdx_cw_tx_ramp_ms();
+        qdx_cw_tx_set_shape(w, r);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"weight_ms\":%d,\"ramp_ms\":%d}",
+                 qdx_cw_tx_weight_ms(), qdx_cw_tx_ramp_ms());
         httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req, buf);
         cJSON_Delete(root);

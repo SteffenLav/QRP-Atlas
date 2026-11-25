@@ -24,6 +24,14 @@
 #define QDX_CW_TX_MAX_S     120    /* hard key-down limit per transmission */
 #define QDX_CW_TX_HANG_MS   1000   /* stay keyed this long for type-ahead */
 #define QDX_CW_TX_WPM_DEF   20     /* when no speed was set */
+/* Shape (2026-11-25, from Mark N8MH's IC-7300 recording of build 8):
+ * weight = ms added to each element and taken from the next gap (measured
+ * 7-11 ms short); ramp = raised-cosine edge in the AUDIO, for key clicks
+ * (measured rise 1.4-2 ms). The ramp is a TEST: the QDX may not pass audio
+ * amplitude to its RF. Both set at run time, not saved:
+ *   {"action":"qdx_cw_shape","weight_ms":10,"ramp_ms":5} */
+#define QDX_CW_TX_WEIGHT_MS_DEF 10
+#define QDX_CW_TX_RAMP_MS_DEF   5
 
 /* Append text; starts a transmission when idle. False when refused (queue
  * full, or the QDX cannot transmit) - the whole text, never half. */
@@ -35,3 +43,6 @@ bool qdx_cw_tx_keyed(void);
 /* Keyer speed for the QDX (the QMX's lives in the radio, KS). */
 void qdx_cw_tx_set_wpm(int wpm);
 int  qdx_cw_tx_wpm(void);
+void qdx_cw_tx_set_shape(int weight_ms, int ramp_ms);   /* clamped 0-30, 0-10 */
+int  qdx_cw_tx_weight_ms(void);
+int  qdx_cw_tx_ramp_ms(void);

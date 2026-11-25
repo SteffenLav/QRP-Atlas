@@ -22,6 +22,22 @@ static int      s_head, s_len;
 static volatile bool s_keyed;          /* the task owns the radio */
 static volatile bool s_stop;
 static volatile int  s_wpm = QDX_CW_TX_WPM_DEF;
+static volatile int  s_weight_ms = QDX_CW_TX_WEIGHT_MS_DEF;
+static volatile int  s_ramp_ms   = QDX_CW_TX_RAMP_MS_DEF;
+
+void qdx_cw_tx_set_shape(int weight_ms, int ramp_ms)
+{
+    if (weight_ms < 0) weight_ms = 0;
+    if (weight_ms > 30) weight_ms = 30;
+    if (ramp_ms < 0) ramp_ms = 0;
+    if (ramp_ms > 10) ramp_ms = 10;
+    s_weight_ms = weight_ms;
+    s_ramp_ms = ramp_ms;
+    ESP_LOGI(TAG, "QDX CW shape: weight +%d ms, ramp %d ms (next transmission, not saved)",
+             weight_ms, ramp_ms);
+}
+int qdx_cw_tx_weight_ms(void) { return s_weight_ms; }
+int qdx_cw_tx_ramp_ms(void)   { return s_ramp_ms; }
 
 void qdx_cw_tx_set_wpm(int wpm)
 {
@@ -88,6 +104,9 @@ typedef struct {
     double max_dits;
     float pitch;
     int   hang_left;       /* 50 ms silence chunks left while the queue is empty */
+    uint32_t weight;       /* samples added to each tone, taken from the next gap */
+    uint32_t owed;         /* weight the next gap still has to give back */
+    uint32_t ramp;         /* raised-cosine edge per tone, samples */
     bool  sent_any;
     const char *why;
 } cw_gen_t;
@@ -96,9 +115,25 @@ static bool emit(cw_gen_t *g, qdx_tx_seg_t *seg, double ndits, bool tone)
 {
     g->dits += ndits;
     const uint64_t target = (uint64_t)llround(g->dits * g->dit_samples);
-    seg->samples = (uint32_t)(target - g->samples);
+    uint32_t n = (uint32_t)(target - g->samples);
     g->samples = target;
+    /* Weight (2026-11-25, Mark N8MH's IC-7300 recording of build 8): every
+     * element arrived 7-11 ms short and every gap as much longer, at 20 and
+     * at 10 WPM alike - a constant, so a constant fixes it. The tone is
+     * lengthened and the following gap shortened by the same samples; the
+     * dit clock (g->samples) is untouched, so nothing accumulates. Cause is
+     * a hypothesis: the QDX's tone detector needs some audio before it keys. */
+    if (tone) {
+        n += g->weight;
+        g->owed = g->weight;
+    } else {
+        const uint32_t o = g->owed < n ? g->owed : n;
+        n -= o;
+        g->owed = 0;
+    }
+    seg->samples = n;
     seg->hz = tone ? g->pitch : 0.0f;
+    seg->ramp = tone ? g->ramp : 0;
     return true;
 }
 
@@ -165,6 +200,13 @@ static void cw_task(void *arg)
     g.pitch = tone;
     g.hang_left = QDX_CW_TX_HANG_MS / 50;
     g.why = "queue empty";
+    /* Weight capped at half a dit, so the shortest gap keeps half its length. */
+    {
+        uint32_t w = (uint32_t)s_weight_ms * (QDX_USB_TX_RATE_HZ / 1000u);
+        const uint32_t half_dit = (uint32_t)(g.dit_samples / 2.0);
+        g.weight = w < half_dit ? w : half_dit;
+        g.ramp = (uint32_t)s_ramp_ms * (QDX_USB_TX_RATE_HZ / 1000u);
+    }
 
     if (dial < 1000000u) { snprintf(err, sizeof err, "no dial reading from the radio"); goto out; }
     if (cat_poll_held_by_other(CAT_HOLD_TX_BURST)) {
@@ -179,9 +221,11 @@ static void cw_task(void *arg)
     } else {
         keyed = true;
         ESP_LOGI(TAG, "QDX CW KEYING: %d WPM, tone %.2f Hz (%lu samples/cycle, pitch set %d), "
-                      "RF %lu Hz (QDX dial %lu)",
+                      "RF %lu Hz (QDX dial %lu), weight +%lu ms, ramp %lu ms",
                  wpm, (double)tone, (unsigned long)period, pitch_set,
-                 (unsigned long)dial, (unsigned long)tx_dial);
+                 (unsigned long)dial, (unsigned long)tx_dial,
+                 (unsigned long)(g.weight / (QDX_USB_TX_RATE_HZ / 1000u)),
+                 (unsigned long)(g.ramp / (QDX_USB_TX_RATE_HZ / 1000u)));
         esp_err_t perr = ESP_OK;
         (void)qdx_usb_tx_play_segments(cw_seg, &g, (QDX_CW_TX_MAX_S + 2) * 1000u,
                                        &s_stop, &perr);
