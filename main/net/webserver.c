@@ -4691,7 +4691,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         /* QDX CW keying shape, a TEST knob (2026-11-25): weight and audio
          * ramp for the next transmission, not saved, so an A/B on the air
          * needs no reflash. Keys nothing - the CW page's send does that.
-         *   {"action":"qdx_cw_shape","weight_ms":10,"ramp_ms":5}
+         *   {"action":"qdx_cw_shape","weight_ms":10,"ramp_ms":0}
          * A field left out keeps its current value. */
         cJSON *wj = cJSON_GetObjectItem(root, "weight_ms");
         cJSON *rj = cJSON_GetObjectItem(root, "ramp_ms");

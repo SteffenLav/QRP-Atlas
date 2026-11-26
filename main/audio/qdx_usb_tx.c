@@ -227,6 +227,40 @@ bool qdx_usb_tx_ready(void)
     return s.ready && s.dev && cat_is_qdx();
 }
 
+/* The USB side of a transmission, logged after the FSK frame and after the
+ * tone stream (CW). A few starved completions at the very end are the stream
+ * draining; starved events during the stream are real gaps at the QDX.
+ * Every gap is listed with its time into the tone (2026-11-19), so a dropout
+ * can be matched to the QDX LED, a power meter or a recording. Times are from
+ * the stream resume; anything after "tone end" is the stream draining.
+ * The tone stream logged only the longest gap until 2026-11-26: Mark N8MH's
+ * build-9 CW recording showed 16-47 ms timing steps, 3-10 per CQ, and that
+ * one number could not say whether they were starved writes or stalls of the
+ * USB host. */
+static void log_tx_gaps(uint64_t played)
+{
+    ESP_LOGI(TAG, "TX USB: %u starved transfer(s), longest gap between "
+                  "completions %u us (4 ms = normal)",
+             (unsigned)uac_host_tx_starved(), (unsigned)uac_host_tx_max_gap_us());
+    /* Kept short: the device log cuts a line at about 250 characters and
+     * the cut swallowed the next line (the TX monitor) - so at most 10
+     * entries, and the count of the rest. */
+    static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[10];
+    static EXT_RAM_BSS_ATTR char line[200];
+    const uint32_t all = uac_host_tx_gap_events(ev, 10);
+    const uint32_t k = all < 10 ? all : 10;
+    int o = 0;
+    for (uint32_t i = 0; i < k && o < (int)sizeof line - 24; i++)
+        o += ev[i].starved
+            ? snprintf(line + o, sizeof line - o, "%s%lu starved", i ? ", " : "",
+                       (unsigned long)ev[i].at_ms)
+            : snprintf(line + o, sizeof line - o, "%s%lu gap %u", i ? ", " : "",
+                       (unsigned long)ev[i].at_ms, (unsigned)ev[i].gap_ms);
+    ESP_LOGI(TAG, "TX gaps, ms in (tone end %llu): %s%s",
+             (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ),
+             k ? line : "none", all > k ? " +more" : "");
+}
+
 int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
                         float spacing_hz, uint32_t samples_per_sym,
                         volatile bool *abort_flag, esp_err_t *out_err)
@@ -335,34 +369,7 @@ int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
              (unsigned long long)(total * 1000ULL / QDX_USB_TX_RATE_HZ),
              el_us > 0 ? (double)played * 1e6 / (double)el_us : 0.0,
              (double)base_hz, (unsigned)xfer_errs);
-    /* A few starved completions at the very end are the stream draining;
-     * starved events during the frame are real gaps at the QDX. */
-    ESP_LOGI(TAG, "FSK frame USB: %u starved transfer(s), longest gap between "
-                  "completions %u us (4 ms = normal)",
-             (unsigned)uac_host_tx_starved(), (unsigned)uac_host_tx_max_gap_us());
-    /* Every gap, with its time into the tone (2026-11-19), so a dropout can be
-     * matched to the QDX LED or the power meter. Times are from the stream
-     * resume; anything after "tone end" is the stream draining, not a gap. */
-    {
-        /* Kept short: the device log cuts a line at about 250 characters and
-         * the cut swallowed the next line (the TX monitor) - so at most 10
-         * entries, and the count of the rest. */
-        static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[10];
-        static EXT_RAM_BSS_ATTR char line[200];
-        const uint32_t all = uac_host_tx_gap_events(ev, 10);
-        const uint32_t k = all < 10 ? all : 10;
-        int o = 0;
-        for (uint32_t i = 0; i < k && o < (int)sizeof line - 24; i++)
-            o += ev[i].starved
-                ? snprintf(line + o, sizeof line - o, "%s%lu starved", i ? ", " : "",
-                           (unsigned long)ev[i].at_ms)
-                : snprintf(line + o, sizeof line - o, "%s%lu gap %u", i ? ", " : "",
-                           (unsigned long)ev[i].at_ms, (unsigned)ev[i].gap_ms);
-        ESP_LOGI(TAG, "TX gaps, ms in (tone end %llu): %s%s",
-                 (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ),
-                 k ? line : "none",
-                 all > k ? " +more" : "");
-    }
+    log_tx_gaps(played);
     if (overran)
         ESP_LOGE(TAG, "FSK frame cut at its time limit - the USB audio ran slow; "
                       "the transmission was stopped so it cannot run into the next slot");
@@ -488,6 +495,7 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
              el_us > 0 ? (double)played * 1e6 / (double)el_us : 0.0,
              (unsigned)xfer_errs, (unsigned)uac_host_tx_max_gap_us(),
              aborted ? " (stopped)" : "", overran ? " (CUT AT TIME LIMIT)" : "");
+    log_tx_gaps(played);
     return played;
 }
 
