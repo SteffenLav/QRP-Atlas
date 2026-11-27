@@ -19,7 +19,9 @@
 // QDX port (2026-11-19, user request): the name follows the radio. "qmx" from
 // boot and while a QMX is identified; "qdx" once a QDX is identified. An unplug
 // keeps the last name (the QDX re-plug must not flicker it); only a DIFFERENT
-// radio changes it. Not remembered across a Tab5 restart - boot is "qmx".
+// radio changes it. Since 2026-11-27 the last identified radio IS remembered
+// across a restart (NVS), so a QDX user is qdx.local from boot, before the
+// radio is even plugged in. First boot ever, or a never-identified radio: "qmx".
 #define MDNS_SVC_HOSTNAME     "qmx"
 #define MDNS_SVC_HOSTNAME_QDX "qdx"
 

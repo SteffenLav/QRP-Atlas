@@ -14,6 +14,7 @@
 #include "esp_app_desc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "nvs.h"
 
 #include <string.h>
 
@@ -37,6 +38,39 @@ static void lock(void)
 }
 static void unlock(void) { xSemaphoreGive(s_lock); }
 
+/* The last identified radio, kept across a restart (2026-11-27, Mark N8MH:
+ * "http://qdx.local sometimes cannot resolve"). His QDX opened on USB 135 s
+ * after the Tab5 booted, and until then the name was qmx.local - a download
+ * right after a restart found nothing. One byte in NVS, written only when the
+ * radio type CHANGES, so a QDX user is qdx.local from boot. s_identified: a
+ * radio identified this boot wins over the stored value. Caller holds s_lock. */
+#define MDNS_NVS_NS  "mdns_svc"
+#define MDNS_NVS_KEY "qdx"
+static bool s_identified = false;
+static bool s_loaded = false;
+static void load_last_radio(void)
+{
+    if (s_loaded) return;
+    s_loaded = true;
+    if (s_identified) return;
+    nvs_handle_t h;
+    uint8_t v = 0;
+    if (nvs_open(MDNS_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u8(h, MDNS_NVS_KEY, &v) == ESP_OK) s_qdx = v != 0;
+        nvs_close(h);
+    }
+}
+static void save_last_radio(bool qdx)
+{
+    nvs_handle_t h;
+    if (nvs_open(MDNS_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    uint8_t v = 0xFF;
+    if (nvs_get_u8(h, MDNS_NVS_KEY, &v) != ESP_OK || v != (qdx ? 1 : 0)) {
+        if (nvs_set_u8(h, MDNS_NVS_KEY, qdx ? 1 : 0) == ESP_OK) nvs_commit(h);
+    }
+    nvs_close(h);
+}
+
 static const char *host_name(void)     { return s_qdx ? MDNS_SVC_HOSTNAME_QDX : MDNS_SVC_HOSTNAME; }
 static const char *instance_name(void) { return s_qdx ? "QDX Panadapter" : "QMX Panadapter"; }
 
@@ -53,6 +87,7 @@ void mdns_svc_start(void)
         return;
     }
 
+    load_last_radio();
     esp_err_t err = mdns_init();
     if (err != ESP_OK) {
         // Not fatal, and deliberately not retried in a loop: the web server is
@@ -99,6 +134,8 @@ bool mdns_svc_is_up(void)
 void mdns_svc_set_radio(bool qdx)
 {
     lock();
+    s_identified = true;
+    save_last_radio(qdx);          /* writes only when the type changed */
     if (qdx == s_qdx) { unlock(); return; }
     s_qdx = qdx;
     if (!s_up) {
