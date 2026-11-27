@@ -361,12 +361,17 @@ static esp_err_t _ring_buffer_pop(RingbufHandle_t ringbuf_hdl, uint8_t *buf, siz
  * @brief UAC Host driver event handler internal task
  *
  */
+/* The driver task and its installed priority, for uac_host_tx_task_boost(). */
+static TaskHandle_t s_uac_task;
+static UBaseType_t  s_uac_task_prio;
+
 static void event_handler_task(void *arg)
 {
     ESP_LOGD(TAG, "USB UAC handling start");
     while (uac_host_handle_events(portMAX_DELAY) == ESP_OK) {
     }
     ESP_LOGD(TAG, "USB UAC handling stop");
+    s_uac_task = NULL;   /* boost must not touch a deleted task */
     vTaskDelete(NULL);
 }
 
@@ -2230,6 +2235,20 @@ static esp_err_t uac_cs_request_get_mute(uac_iface_t *iface, bool *mute)
     return ret;
 }
 
+/* MODIFIED (qmx-panadapter, 2026-11-27, QDX build 13): the OUT completions
+ * run in this task. Mark N8MH's build-12 log: in the stalls core 0 ran
+ * taskLVGL at an INHERITED priority 7 (base 4) and audio_task at 6, both
+ * above this task's 5, for whole LVGL frames (30-70 ms) - longer than the
+ * 32 ms in flight, so the QDX tone stretched and RTTY bits broke. FreeRTOS
+ * keeps an inherited priority until the holder releases ALL its mutexes, and
+ * taskLVGL holds the LVGL mutex for the frame. uac_host_tx_task_boost()
+ * lifts this task above that while a TX stream plays; 0 restores it. */
+void uac_host_tx_task_boost(UBaseType_t prio)
+{
+    if (!s_uac_task) return;
+    vTaskPrioritySet(s_uac_task, prio ? prio : s_uac_task_prio);
+}
+
 esp_err_t uac_host_install(const uac_host_driver_config_t *config)
 {
     esp_err_t ret;
@@ -2268,7 +2287,8 @@ esp_err_t uac_host_install(const uac_host_driver_config_t *config)
 
     if (config->create_background_task) {
         BaseType_t task_created = xTaskCreatePinnedToCore(event_handler_task, "USB UAC Host", config->stack_size,
-                                                          NULL, config->task_priority, NULL, config->core_id);
+                                                          NULL, config->task_priority, &s_uac_task, config->core_id);
+        s_uac_task_prio = config->task_priority;
         UAC_GOTO_ON_FALSE(task_created, ESP_ERR_NO_MEM, "Unable to create USB UAC Host task");
     }
     ESP_LOGI(TAG, "Install Succeed, Version: %d.%d.%d", USB_HOST_UAC_VER_MAJOR, USB_HOST_UAC_VER_MINOR, USB_HOST_UAC_VER_PATCH);

@@ -26,6 +26,10 @@ static const char *TAG = "qdx_usb_tx";
  * runs dry and the QDX gets gaps: on the bench at the FT8 task's priority 1
  * a 12.64 s frame took 16.24 s (2026-11-18). Mini-FT8's writer runs at 5. */
 #define SPK_WRITER_PRIORITY      5
+/* The USB UAC Host task while a TX stream plays (build 13). Above the
+ * priority 6-7 that taskLVGL and audio_task were measured at in the stalls,
+ * below usb_lib's 10. See uac_host_tx_task_boost(). */
+#define SPK_UAC_TASK_TX_PRIORITY 8
 /* Hard stop: nominal frame length plus this, so a slow stream can never run
  * the transmission into the next slot. */
 #define SPK_OVERRUN_LIMIT_MS   700
@@ -340,9 +344,11 @@ int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
         incs[i] = (uint32_t)llround(f / (double)QDX_USB_TX_RATE_HZ * 4294967296.0);
     }
 
+    uac_host_tx_task_boost(SPK_UAC_TASK_TX_PRIORITY);
     uac_host_tx_gap_reset();
     esp_err_t err = uac_host_device_resume(s.dev);
     if (err != ESP_OK) {
+        uac_host_tx_task_boost(0);
         ESP_LOGE(TAG, "playback resume failed: %s", esp_err_to_name(err));
         xSemaphoreGive(s.lock);
         if (out_err) *out_err = err;
@@ -408,6 +414,7 @@ int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
      * out before suspending, or the last tone is cut. */
     vTaskDelay(pdMS_TO_TICKS(150));
     (void)uac_host_device_suspend(s.dev);
+    uac_host_tx_task_boost(0);
     const uint32_t xfer_errs = s.errors - err0;
     xSemaphoreGive(s.lock);
 
@@ -447,9 +454,11 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
     build_sine();
     apply_volume(s.dev, "stream", false);
 
+    uac_host_tx_task_boost(SPK_UAC_TASK_TX_PRIORITY);
     uac_host_tx_gap_reset();
     esp_err_t err = uac_host_device_resume(s.dev);
     if (err != ESP_OK) {
+        uac_host_tx_task_boost(0);
         ESP_LOGE(TAG, "playback resume failed: %s", esp_err_to_name(err));
         xSemaphoreGive(s.lock);
         if (out_err) *out_err = err;
@@ -536,6 +545,7 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
     if (prio0 < SPK_WRITER_PRIORITY) vTaskPrioritySet(NULL, prio0);
     vTaskDelay(pdMS_TO_TICKS(aborted ? 20 : 150));   /* let the ring play out */
     (void)uac_host_device_suspend(s.dev);
+    uac_host_tx_task_boost(0);
     const uint32_t xfer_errs = s.errors - err0;
     xSemaphoreGive(s.lock);
 

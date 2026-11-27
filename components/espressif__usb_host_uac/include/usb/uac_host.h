@@ -452,6 +452,9 @@ void     uac_host_tx_tick_info(int cpu, uint32_t *ticks, uint32_t *stall_ticks, 
 typedef struct { uint32_t susp, wait; uint8_t wait_prio; void *wait_task; const char *wait_site; } uac_host_tx_stall_why_t;
 void     uac_host_tx_stall_why(int cpu, uac_host_tx_stall_why_t *out);
 void     uac_host_dbg_lock_wait(const char *site, bool begin);
+/* Build 13: run the driver task at prio while a TX stream plays; 0 = back to
+ * the installed priority. See uac_host.c. */
+void     uac_host_tx_task_boost(UBaseType_t prio);
 
 /**
  * @brief Mute or unmute the UAC device.
