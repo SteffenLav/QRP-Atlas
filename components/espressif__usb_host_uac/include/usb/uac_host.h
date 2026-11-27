@@ -439,10 +439,19 @@ uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max);
  * spacing 4 ms). ticks/max_tick_gap_us show interrupts-off windows: a core
  * that missed ticks was not taking interrupts. Diagnostic for the QDX CW
  * timing jumps (Mark N8MH, build 10). */
-typedef struct { void *task; uint32_t ticks; } uac_host_tx_task_ticks_t;
+/* max_prio (2026-11-27, build 12): the highest EFFECTIVE priority the task
+ * had in a sampled tick, so an inherited priority shows above its base. */
+typedef struct { void *task; uint32_t ticks; uint8_t max_prio; } uac_host_tx_task_ticks_t;
 void     uac_host_tx_tick_stop(void);
 uint32_t uac_host_tx_task_ticks(int cpu, bool stall, uac_host_tx_task_ticks_t *out, uint32_t max);
 void     uac_host_tx_tick_info(int cpu, uint32_t *ticks, uint32_t *stall_ticks, uint32_t *max_tick_gap_us);
+/* Build 12: why the stall ticks ran. susp = scheduler suspended on that core;
+ * wait = some task was waiting in display_lock(), the highest-priority one
+ * named by wait_task/wait_site/wait_prio. display.c reports its waits with
+ * uac_host_dbg_lock_wait(). */
+typedef struct { uint32_t susp, wait; uint8_t wait_prio; void *wait_task; const char *wait_site; } uac_host_tx_stall_why_t;
+void     uac_host_tx_stall_why(int cpu, uac_host_tx_stall_why_t *out);
+void     uac_host_dbg_lock_wait(const char *site, bool begin);
 
 /**
  * @brief Mute or unmute the UAC device.

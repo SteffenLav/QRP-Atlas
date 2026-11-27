@@ -284,18 +284,29 @@ static void log_tx_gaps(uint64_t played)
             static EXT_RAM_BSS_ATTR uac_host_tx_task_ticks_t t[16];
             uint32_t n = uac_host_tx_task_ticks(cpu, stall, t, 16);
             int o = 0;
-            for (int r = 0; r < 7 && o < (int)sizeof line - 30; r++) {
+            for (int r = 0; r < 7 && o < 150; r++) {   /* 150+24: under the 255 B cut */
                 uint32_t b = n;
                 for (uint32_t i = 0; i < n; i++)
                     if (t[i].ticks && (b == n || t[i].ticks > t[b].ticks)) b = i;
                 if (b == n) break;
                 const char *nm = t[b].task ? pcTaskGetName((TaskHandle_t)t[b].task) : "other";
-                o += snprintf(line + o, sizeof line - o, "%s%.12s %lu", r ? ", " : "",
-                              nm ? nm : "?", (unsigned long)t[b].ticks);
+                o += snprintf(line + o, sizeof line - o, "%s%.12s %lu p%u", r ? ", " : "",
+                              nm ? nm : "?", (unsigned long)t[b].ticks,
+                              (unsigned)t[b].max_prio);
                 t[b].ticks = 0;
             }
             ESP_LOGI(TAG, "TX core%d %s: %s", cpu, stall ? "in stalls" : "all", o ? line : "none");
         }
+        /* Build 12: pN above is the highest EFFECTIVE priority seen. A task
+         * over its base priority in the stalls ran on an inherited priority;
+         * the waiter below is who it inherited it from. */
+        uac_host_tx_stall_why_t why = {0};
+        uac_host_tx_stall_why(cpu, &why);
+        const char *wn = why.wait_task ? pcTaskGetName((TaskHandle_t)why.wait_task) : NULL;
+        ESP_LOGI(TAG, "TX core%d stall why: sched suspended %lu, display_lock waited %lu "
+                 "(top p%u %.12s in %.40s)", cpu, (unsigned long)why.susp,
+                 (unsigned long)why.wait, (unsigned)why.wait_prio, wn ? wn : "-",
+                 why.wait_site ? why.wait_site : "-");
     }
     if (lp0 > 1) vTaskPrioritySet(NULL, lp0);
 }

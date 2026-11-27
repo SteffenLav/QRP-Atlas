@@ -1761,7 +1761,7 @@
     <div class="bot-menu-wrap">
       <button type="button" class="bot-btn" id="files-group-btn">Files &#9650;</button>
       <div class="bot-menu" id="files-menu">
-        <a href="/api/config" id="cfg-dl-link" download="qmx-config.txt" title="Download all settings + memory channels as an editable text file.&#10;&#10;!CONTAINS SECRETS IN CLEAR TEXT! - your WiFi password, QRZ key, eQSL password and your LoTW PRIVATE KEY. Treat the file like a password list.">Config download &#8595;</a>
+        <a href="/api/config" id="cfg-dl-link" download title="Download all settings + memory channels as an editable text file.&#10;&#10;!CONTAINS SECRETS IN CLEAR TEXT! - your WiFi password, QRZ key, eQSL password and your LoTW PRIVATE KEY. Treat the file like a password list.">Config download &#8595;</a>
         <a href="#" id="cfg-up-link" title="Upload an edited config file (merges; restart to apply)">Config upload &#8593;</a>
         <a href="#" id="diag-both-link" title="Download BOTH diagnostic logs: live (RAM, full session) + saved (flash/SD copy that survives power-off, e.g. POTA)">Diagnostic download &#8595;</a>
         <a href="/files" target="_blank" title="Browse the microSD card in your browser: download, upload and delete files. Works on any OS, no setup.">SD Files &#128193;</a>
@@ -3429,7 +3429,7 @@ document.getElementById("lotw-import").addEventListener("click", async () => {
          come back as 0 - which has to be said plainly, with the likely causes. */
       if (!j.applied) {
         alert("Nothing in that file was recognised, so no settings were changed.\n\n"
-            + "Check that it is a qmx-config.txt saved with \"Config download\", "
+            + "Check that it is a config file saved with \"Config download\", "
             + "that it was saved as plain text, and that the setting names on the "
             + "left of each \"=\" have not been altered.\n\n"
             + "Nothing on the Tab5 has been touched - it is safe to edit the file "
@@ -12135,9 +12135,12 @@ document.addEventListener("keypress", (e) => {
         pauseWs();
         try {
           const files = [];
-          for (const [url, name] of jobs) {
+          for (let [url, name] of jobs) {
             const r = await fetch(url, { cache: "no-store" });
             if (!r.ok) throw new Error(name + ": HTTP " + r.status);
+            /* The server names the file (qdx-log.txt on a QDX), so take it. */
+            const cd = /filename=([^;]+)/.exec(r.headers.get("Content-Disposition") || "");
+            if (cd) name = cd[1].trim();
             const u8 = new Uint8Array(await r.arrayBuffer());
             if (!u8.length) throw new Error(name + ": empty");
             files.push([name, u8]);
@@ -12145,7 +12148,7 @@ document.addEventListener("keypress", (e) => {
           const zip = await makeZip(files);
           const u = URL.createObjectURL(zip);
           const a = document.createElement("a");
-          a.href = u; a.download = "qmx-diag-" + stamp + ".zip";
+          a.href = u; a.download = (files[0][0].startsWith("qdx") ? "qdx" : "qmx") + "-diag-" + stamp + ".zip";
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(u), 10000);
         } catch (err) {

@@ -1350,15 +1350,37 @@ static void tx_gap_note(int64_t now, uint32_t gap_us, bool starved)
  * is off. Up to 15 tasks per table; the rest count in the last slot, task NULL. */
 #define TXT_SLOTS 16
 typedef struct { uac_host_tx_task_ticks_t all[TXT_SLOTS], stall[TXT_SLOTS];
-                 uint32_t ticks, stall_ticks, max_gap_us; int64_t last_us; } tx_tick_core_t;
+                 uint32_t ticks, stall_ticks, max_gap_us; int64_t last_us;
+                 uac_host_tx_stall_why_t why; } tx_tick_core_t;
 static DRAM_ATTR tx_tick_core_t s_txt[2];
-static IRAM_ATTR void txt_add(uac_host_tx_task_ticks_t *t, void *task)
+/* display_lock() waiter (build 12). Written in task context by display.c,
+ * read by the tick hook. Only the highest-priority waiter is kept; it is
+ * cleared when that task gets the lock. Racy by design - a diagnostic. */
+static DRAM_ATTR void *volatile s_lw_task;
+static DRAM_ATTR const char *volatile s_lw_site;
+static DRAM_ATTR volatile uint8_t s_lw_prio;
+void uac_host_dbg_lock_wait(const char *site, bool begin)
+{
+    void *me = (void *)xTaskGetCurrentTaskHandle();
+    if (begin) {
+        uint8_t p = (uint8_t)uxTaskPriorityGet(NULL);
+        if (!s_lw_task || p > s_lw_prio) { s_lw_task = NULL; s_lw_site = site; s_lw_prio = p; s_lw_task = me; }
+    } else if (s_lw_task == me) {
+        s_lw_task = NULL;
+    }
+}
+static IRAM_ATTR void txt_add(uac_host_tx_task_ticks_t *t, void *task, uint8_t prio)
 {
     for (int i = 0; i < TXT_SLOTS - 1; i++) {
-        if (t[i].task == task) { t[i].ticks++; return; }
-        if (t[i].task == NULL) { t[i].task = task; t[i].ticks = 1; return; }
+        if (t[i].task == task || t[i].task == NULL) {
+            if (t[i].task == NULL) { t[i].task = task; t[i].ticks = 0; t[i].max_prio = 0; }
+            t[i].ticks++;
+            if (prio > t[i].max_prio) t[i].max_prio = prio;
+            return;
+        }
     }
     t[TXT_SLOTS - 1].ticks++;                  /* full: the last slot, task NULL */
+    if (prio > t[TXT_SLOTS - 1].max_prio) t[TXT_SLOTS - 1].max_prio = prio;
 }
 static IRAM_ATTR void txt_hook(int cpu)
 {
@@ -1372,9 +1394,21 @@ static IRAM_ATTR void txt_hook(int cpu)
     c->last_us = now;
     c->ticks++;
     void *task = (void *)xTaskGetCurrentTaskHandle();
-    txt_add(c->all, task);
+    const uint8_t prio = (uint8_t)uxTaskPriorityGetFromISR(NULL);   /* effective */
+    txt_add(c->all, task, prio);
     const int64_t last = s_tx_last_done_us;
-    if (last && now - last > 8000) { c->stall_ticks++; txt_add(c->stall, task); }
+    if (last && now - last > 8000) {
+        c->stall_ticks++;
+        txt_add(c->stall, task, prio);
+        if (xTaskGetSchedulerState() == taskSCHEDULER_SUSPENDED) c->why.susp++;
+        void *w = (void *)s_lw_task;
+        if (w) {
+            c->why.wait++;
+            if (s_lw_prio >= c->why.wait_prio) {
+                c->why.wait_prio = s_lw_prio; c->why.wait_task = w; c->why.wait_site = s_lw_site;
+            }
+        }
+    }
 }
 static IRAM_ATTR void txt_hook0(void) { txt_hook(0); }
 static IRAM_ATTR void txt_hook1(void) { txt_hook(1); }
@@ -1394,6 +1428,12 @@ void uac_host_tx_tick_info(int cpu, uint32_t *ticks, uint32_t *stall_ticks, uint
     if (ticks) *ticks = s_txt[cpu].ticks;
     if (stall_ticks) *stall_ticks = s_txt[cpu].stall_ticks;
     if (max_tick_gap_us) *max_tick_gap_us = s_txt[cpu].max_gap_us;
+}
+
+void uac_host_tx_stall_why(int cpu, uac_host_tx_stall_why_t *out)
+{
+    if (cpu < 0 || cpu > 1 || !out) return;
+    *out = s_txt[cpu].why;
 }
 
 void uac_host_tx_gap_reset(void)

@@ -5143,7 +5143,9 @@ static esp_err_t log_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-log.txt");
+    /* qdx-log.txt on a QDX (Mark N8MH, 2026-11-27): the name says which radio. */
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-log.txt" : "attachment; filename=qmx-log.txt");
 
     // Pause the spectrum stream so this download has the WiFi TX path to itself.
     webserver_ws_set_paused(true);
@@ -5209,7 +5211,8 @@ static esp_err_t saved_log_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-log-saved.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-log-saved.txt" : "attachment; filename=qmx-log-saved.txt");
 
     // Always serve the FLASH-persisted copy (rotated older generation first,
     // then the current file) - it is written every 30 s regardless of WiFi
@@ -6616,7 +6619,8 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     char *body = config_io_export(&len);
     if (!body) return httpd_resp_send_500(req);
     httpd_resp_set_type(req, "text/plain");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-config.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-config.txt" : "attachment; filename=qmx-config.txt");
     esp_err_t err = httpd_resp_send(req, body, len);
     free(body);
     return err;
