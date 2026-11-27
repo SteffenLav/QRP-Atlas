@@ -240,28 +240,35 @@ bool qdx_usb_tx_ready(void)
  * during the stalls (tick-hook sampler in the UAC fork, uac_host.h). */
 static void log_tx_gaps(uint64_t played)
 {
+    /* Up to ~25 lines here, and the console UART (115200, no driver) busy-
+     * waits ~17 ms per line in the CALLING task. CW and RTTY call at priority
+     * 7 on core 1, which would hold rx_audio off for ~0.4 s; so log at
+     * priority 1 and let everything else run. */
+    const UBaseType_t lp0 = uxTaskPriorityGet(NULL);
+    if (lp0 > 1) vTaskPrioritySet(NULL, 1);
     ESP_LOGI(TAG, "TX USB: %u starved transfer(s), longest gap between "
                   "completions %u us (4 ms = normal)",
              (unsigned)uac_host_tx_starved(), (unsigned)uac_host_tx_max_gap_us());
-    /* All gaps (up to 64 kept), 10 per line: the device log cuts a line at
-     * about 250 characters and the cut swallowed the next line. */
-    static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[64];
+    /* All gaps (up to 128 kept), 8 per line: the device log keeps 255 bytes
+     * of a line and the cut swallows the next line; 10 per line was 261 B at
+     * WSPR length. Each line costs ~17 ms (console UART 115200, no driver). */
+    static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[128];
     static EXT_RAM_BSS_ATTR char line[200];
-    const uint32_t all = uac_host_tx_gap_events(ev, 64);
-    const uint32_t k = all < 64 ? all : 64;
+    const uint32_t all = uac_host_tx_gap_events(ev, 128);
+    const uint32_t k = all < 128 ? all : 128;
     if (!k)
         ESP_LOGI(TAG, "TX gaps, ms in (tone end %llu): none",
                  (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ));
-    for (uint32_t i0 = 0; i0 < k; i0 += 10) {
+    for (uint32_t i0 = 0; i0 < k; i0 += 8) {
         int o = 0;
-        for (uint32_t i = i0; i < k && i < i0 + 10 && o < (int)sizeof line - 24; i++)
+        for (uint32_t i = i0; i < k && i < i0 + 8 && o < (int)sizeof line - 24; i++)
             o += ev[i].starved
                 ? snprintf(line + o, sizeof line - o, "%s%lu starved", i > i0 ? ", " : "",
                            (unsigned long)ev[i].at_ms)
                 : snprintf(line + o, sizeof line - o, "%s%lu gap %u", i > i0 ? ", " : "",
                            (unsigned long)ev[i].at_ms, (unsigned)ev[i].gap_ms);
         ESP_LOGI(TAG, "TX gaps %lu-%lu of %lu, ms in (tone end %llu): %s",
-                 (unsigned long)i0 + 1, (unsigned long)(i0 + 10 < k ? i0 + 10 : k),
+                 (unsigned long)i0 + 1, (unsigned long)(i0 + 8 < k ? i0 + 8 : k),
                  (unsigned long)all,
                  (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ), line);
     }
@@ -290,6 +297,7 @@ static void log_tx_gaps(uint64_t played)
             ESP_LOGI(TAG, "TX core%d %s: %s", cpu, stall ? "in stalls" : "all", o ? line : "none");
         }
     }
+    if (lp0 > 1) vTaskPrioritySet(NULL, lp0);
 }
 
 int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,

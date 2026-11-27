@@ -1323,12 +1323,18 @@ static volatile uint32_t s_tx_starved = 0;
 static volatile uint32_t s_tx_max_gap_us = 0;
 static volatile int64_t  s_tx_last_done_us = 0;
 #define UAC_TX_GAP_LOG_US 20000
-#define UAC_TX_GAP_EVT_MAX 64
+#define UAC_TX_GAP_EVT_MAX 128
 static volatile int64_t  s_tx_gap_t0_us = 0;
 static volatile uint32_t s_tx_gap_evt_n = 0;
-static uac_host_tx_gap_evt_t s_tx_gap_evt[UAC_TX_GAP_EVT_MAX];
+/* PSRAM (2026-11-27): written only from the client callback (task context,
+ * never with the cache off), and 128 x 8 B is too much internal RAM. */
+static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t s_tx_gap_evt[UAC_TX_GAP_EVT_MAX];
+static volatile bool s_txt_on;   /* stall sampler running = stream playing */
 static void tx_gap_note(int64_t now, uint32_t gap_us, bool starved)
 {
+    /* Only while the stream plays (2026-11-27): the ~20 starved completions
+     * of the drain after it filled a third of the list on every CW CQ. */
+    if (!s_txt_on) return;
     /* The first ~20 completions after a resume always find the ring short
      * (bench: all within 2-6 ms) - the stream starting, not a dropout. */
     if (starved && now - s_tx_gap_t0_us < 50000) return;
@@ -1346,7 +1352,6 @@ static void tx_gap_note(int64_t now, uint32_t gap_us, bool starved)
 typedef struct { uac_host_tx_task_ticks_t all[TXT_SLOTS], stall[TXT_SLOTS];
                  uint32_t ticks, stall_ticks, max_gap_us; int64_t last_us; } tx_tick_core_t;
 static DRAM_ATTR tx_tick_core_t s_txt[2];
-static volatile DRAM_ATTR bool s_txt_on;
 static IRAM_ATTR void txt_add(uac_host_tx_task_ticks_t *t, void *task)
 {
     for (int i = 0; i < TXT_SLOTS - 1; i++) {
@@ -1403,7 +1408,7 @@ void uac_host_tx_gap_reset(void)
                  esp_register_freertos_tick_hook_for_cpu(txt_hook1, 1) == ESP_OK;
         if (!hooked) ESP_LOGW(TAG, "TX stall sampler: tick hook not registered");
     }
-    s_txt_on = hooked;
+    s_txt_on = true;   /* also gates the gap list; harmless if no hook runs */
 }
 uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max)
 {

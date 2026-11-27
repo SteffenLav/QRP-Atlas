@@ -425,7 +425,7 @@ esp_err_t uac_host_device_write(uac_host_device_handle_t uac_dev_handle, uint8_t
  * the longest time between two OUT completions. gap_events: each starved
  * completion and each completion gap over 20 ms since the reset (at_ms after
  * the reset, gap_ms 0 for starved); copies up to max (24 kept) and returns
- * how many happened in all (64 kept since 2026-11-27). */
+ * how many happened in all (128 kept, stream only, since 2026-11-27). */
 typedef struct { uint32_t at_ms; uint16_t gap_ms; uint8_t starved; } uac_host_tx_gap_evt_t;
 void     uac_host_tx_gap_reset(void);
 uint32_t uac_host_tx_starved(void);
