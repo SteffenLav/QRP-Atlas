@@ -227,58 +227,6 @@ bool qdx_usb_tx_ready(void)
     return s.ready && s.dev && cat_is_qdx();
 }
 
-/* WHO HELD CORE 0 during a tone stream (2026-11-27, diagnostic).
- * Mark N8MH's build-10 log: the OUT completions stalled 25-71 ms, 10+ times
- * per CQ, with no starved write - the writer kept the ring full, but the
- * "USB UAC Host" task (priority 5, core 0) that resubmits transfers did not
- * run. Only 32 ms is in flight (8 x 4 packets), so each stall past 32 ms is a
- * pause on air. The first CQ after a restart had few stalls, later ones many.
- * This names the tasks that used the CPU over the stream: busy time per task,
- * as % of one core, with priority and core.
- * ⛔ uxTaskGetSystemState() walks every stack in a critical section (the
- * cyan-flash cause, cpu_stats.c). So it runs only twice per tone stream,
- * before the resume and after the suspend - never while audio flows, and
- * never on the FT8/WSPR frame path. Remove once the stall is found. */
-#define TXT_MAX 64
-static EXT_RAM_BSS_ATTR TaskStatus_t s_txt0[TXT_MAX], s_txt1[TXT_MAX];
-static UBaseType_t s_txt0_n;
-static void tx_tasks_begin(void)
-{
-    s_txt0_n = uxTaskGetSystemState(s_txt0, TXT_MAX, NULL);
-}
-static void tx_tasks_end(void)
-{
-    const UBaseType_t n1 = uxTaskGetSystemState(s_txt1, TXT_MAX, NULL);
-    if (!s_txt0_n || !n1) return;
-    static EXT_RAM_BSS_ATTR uint32_t d[TXT_MAX];
-    uint64_t sum = 0;
-    for (UBaseType_t i = 0; i < n1; i++) {
-        d[i] = 0;
-        for (UBaseType_t j = 0; j < s_txt0_n; j++)
-            if (s_txt0[j].xHandle == s_txt1[i].xHandle) {
-                d[i] = s_txt1[i].ulRunTimeCounter - s_txt0[j].ulRunTimeCounter;
-                break;
-            }
-        sum += d[i];
-    }
-    if (!sum) return;
-    /* sum covers both cores, so one core = sum / 2 */
-    static EXT_RAM_BSS_ATTR char line[200];
-    int o = 0;
-    for (int k = 0; k < 7 && o < (int)sizeof line - 40; k++) {
-        UBaseType_t b = n1;
-        for (UBaseType_t i = 0; i < n1; i++)
-            if (d[i] && (b == n1 || d[i] > d[b])) b = i;
-        if (b == n1) break;
-        const int c = s_txt1[b].xCoreID > 1 ? -1 : (int)s_txt1[b].xCoreID;
-        o += snprintf(line + o, sizeof line - o, "%s%.12s %u%% p%u c%d", k ? ", " : "",
-                      s_txt1[b].pcTaskName, (unsigned)(d[b] * 200ULL / sum),
-                      (unsigned)s_txt1[b].uxBasePriority, c);
-        d[b] = 0;
-    }
-    ESP_LOGI(TAG, "TX tasks (%% of one core, base prio, core): %s", line);
-}
-
 /* The USB side of a transmission, logged after the FSK frame and after the
  * tone stream (CW). A few starved completions at the very end are the stream
  * draining; starved events during the stream are real gaps at the QDX.
@@ -288,29 +236,60 @@ static void tx_tasks_end(void)
  * The tone stream logged only the longest gap until 2026-11-26: Mark N8MH's
  * build-9 CW recording showed 16-47 ms timing steps, 3-10 per CQ, and that
  * one number could not say whether they were starved writes or stalls of the
- * USB host. */
+ * USB host. Since 2026-11-27 it also names the task that ran on each core
+ * during the stalls (tick-hook sampler in the UAC fork, uac_host.h). */
 static void log_tx_gaps(uint64_t played)
 {
     ESP_LOGI(TAG, "TX USB: %u starved transfer(s), longest gap between "
                   "completions %u us (4 ms = normal)",
              (unsigned)uac_host_tx_starved(), (unsigned)uac_host_tx_max_gap_us());
-    /* Kept short: the device log cuts a line at about 250 characters and
-     * the cut swallowed the next line (the TX monitor) - so at most 10
-     * entries, and the count of the rest. */
-    static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[10];
+    /* All gaps (up to 64 kept), 10 per line: the device log cuts a line at
+     * about 250 characters and the cut swallowed the next line. */
+    static EXT_RAM_BSS_ATTR uac_host_tx_gap_evt_t ev[64];
     static EXT_RAM_BSS_ATTR char line[200];
-    const uint32_t all = uac_host_tx_gap_events(ev, 10);
-    const uint32_t k = all < 10 ? all : 10;
-    int o = 0;
-    for (uint32_t i = 0; i < k && o < (int)sizeof line - 24; i++)
-        o += ev[i].starved
-            ? snprintf(line + o, sizeof line - o, "%s%lu starved", i ? ", " : "",
-                       (unsigned long)ev[i].at_ms)
-            : snprintf(line + o, sizeof line - o, "%s%lu gap %u", i ? ", " : "",
-                       (unsigned long)ev[i].at_ms, (unsigned)ev[i].gap_ms);
-    ESP_LOGI(TAG, "TX gaps, ms in (tone end %llu): %s%s",
-             (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ),
-             k ? line : "none", all > k ? " +more" : "");
+    const uint32_t all = uac_host_tx_gap_events(ev, 64);
+    const uint32_t k = all < 64 ? all : 64;
+    if (!k)
+        ESP_LOGI(TAG, "TX gaps, ms in (tone end %llu): none",
+                 (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ));
+    for (uint32_t i0 = 0; i0 < k; i0 += 10) {
+        int o = 0;
+        for (uint32_t i = i0; i < k && i < i0 + 10 && o < (int)sizeof line - 24; i++)
+            o += ev[i].starved
+                ? snprintf(line + o, sizeof line - o, "%s%lu starved", i > i0 ? ", " : "",
+                           (unsigned long)ev[i].at_ms)
+                : snprintf(line + o, sizeof line - o, "%s%lu gap %u", i > i0 ? ", " : "",
+                           (unsigned long)ev[i].at_ms, (unsigned)ev[i].gap_ms);
+        ESP_LOGI(TAG, "TX gaps %lu-%lu of %lu, ms in (tone end %llu): %s",
+                 (unsigned long)i0 + 1, (unsigned long)(i0 + 10 < k ? i0 + 10 : k),
+                 (unsigned long)all,
+                 (unsigned long long)(played * 1000ULL / QDX_USB_TX_RATE_HZ), line);
+    }
+    /* Who ran on each core: during the stalls, and over the whole stream.
+     * Ticks are 1 ms. A core whose tick count falls short of the stream time,
+     * or with a max tick gap far over 1000 us, had interrupts off. */
+    for (int cpu = 0; cpu < 2; cpu++) {
+        uint32_t ticks = 0, st = 0, mg = 0;
+        uac_host_tx_tick_info(cpu, &ticks, &st, &mg);
+        ESP_LOGI(TAG, "TX core%d: %lu ticks, max tick gap %lu us, %lu ticks in stalls",
+                 cpu, (unsigned long)ticks, (unsigned long)mg, (unsigned long)st);
+        for (int stall = 1; stall >= 0; stall--) {
+            static EXT_RAM_BSS_ATTR uac_host_tx_task_ticks_t t[16];
+            uint32_t n = uac_host_tx_task_ticks(cpu, stall, t, 16);
+            int o = 0;
+            for (int r = 0; r < 7 && o < (int)sizeof line - 30; r++) {
+                uint32_t b = n;
+                for (uint32_t i = 0; i < n; i++)
+                    if (t[i].ticks && (b == n || t[i].ticks > t[b].ticks)) b = i;
+                if (b == n) break;
+                const char *nm = t[b].task ? pcTaskGetName((TaskHandle_t)t[b].task) : "other";
+                o += snprintf(line + o, sizeof line - o, "%s%.12s %lu", r ? ", " : "",
+                              nm ? nm : "?", (unsigned long)t[b].ticks);
+                t[b].ticks = 0;
+            }
+            ESP_LOGI(TAG, "TX core%d %s: %s", cpu, stall ? "in stalls" : "all", o ? line : "none");
+        }
+    }
 }
 
 int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
@@ -404,6 +383,7 @@ int qdx_usb_tx_play_fsk(const uint8_t *tones, int n, float base_hz,
             fails = 0;
         }
     }
+    uac_host_tx_tick_stop();   /* sample the stream, not the drain below */
     if (prio0 < SPK_WRITER_PRIORITY) vTaskPrioritySet(NULL, prio0);
     /* Let the ring (up to ~83 ms) and the transfers in flight (32 ms) play
      * out before suspending, or the last tone is cut. */
@@ -448,7 +428,6 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
     build_sine();
     apply_volume(s.dev, "stream", false);
 
-    tx_tasks_begin();
     uac_host_tx_gap_reset();
     esp_err_t err = uac_host_device_resume(s.dev);
     if (err != ESP_OK) {
@@ -534,6 +513,7 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
             fails = 0;
         }
     }
+    uac_host_tx_tick_stop();   /* sample the stream, not the drain below */
     if (prio0 < SPK_WRITER_PRIORITY) vTaskPrioritySet(NULL, prio0);
     vTaskDelay(pdMS_TO_TICKS(aborted ? 20 : 150));   /* let the ring play out */
     (void)uac_host_device_suspend(s.dev);
@@ -549,7 +529,6 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
              (unsigned)xfer_errs, (unsigned)uac_host_tx_max_gap_us(),
              aborted ? " (stopped)" : "", overran ? " (CUT AT TIME LIMIT)" : "");
     log_tx_gaps(played);
-    tx_tasks_end();
     return played;
 }
 

@@ -32,6 +32,8 @@
 #include "usb/uac_host.h"
 #include "usb/usb_types_ch9.h"
 #include "esp_timer.h"   /* MODIFIED (qmx-panadapter): QDX TX gap counter timestamps */
+#include "esp_freertos_hooks.h"   /* MODIFIED (qmx-panadapter): TX stall sampler */
+#include "esp_attr.h"
 
 // UAC spinlock
 static portMUX_TYPE uac_lock = portMUX_INITIALIZER_UNLOCKED;
@@ -1321,7 +1323,7 @@ static volatile uint32_t s_tx_starved = 0;
 static volatile uint32_t s_tx_max_gap_us = 0;
 static volatile int64_t  s_tx_last_done_us = 0;
 #define UAC_TX_GAP_LOG_US 20000
-#define UAC_TX_GAP_EVT_MAX 24
+#define UAC_TX_GAP_EVT_MAX 64
 static volatile int64_t  s_tx_gap_t0_us = 0;
 static volatile uint32_t s_tx_gap_evt_n = 0;
 static uac_host_tx_gap_evt_t s_tx_gap_evt[UAC_TX_GAP_EVT_MAX];
@@ -1336,10 +1338,72 @@ static void tx_gap_note(int64_t now, uint32_t gap_us, bool starved)
     s_tx_gap_evt[i].gap_ms  = (uint16_t)(gap_us / 1000 > 65535 ? 65535 : gap_us / 1000);
     s_tx_gap_evt[i].starved = starved ? 1 : 0;
 }
+/* Stall sampler (2026-11-27), see uac_host.h. Each core's tables are written
+ * only by that core's tick ISR and read after uac_host_tx_tick_stop(), so no
+ * lock. IRAM code and DRAM data: the tick ISR also runs while the flash cache
+ * is off. Up to 15 tasks per table; the rest count in the last slot, task NULL. */
+#define TXT_SLOTS 16
+typedef struct { uac_host_tx_task_ticks_t all[TXT_SLOTS], stall[TXT_SLOTS];
+                 uint32_t ticks, stall_ticks, max_gap_us; int64_t last_us; } tx_tick_core_t;
+static DRAM_ATTR tx_tick_core_t s_txt[2];
+static volatile DRAM_ATTR bool s_txt_on;
+static IRAM_ATTR void txt_add(uac_host_tx_task_ticks_t *t, void *task)
+{
+    for (int i = 0; i < TXT_SLOTS - 1; i++) {
+        if (t[i].task == task) { t[i].ticks++; return; }
+        if (t[i].task == NULL) { t[i].task = task; t[i].ticks = 1; return; }
+    }
+    t[TXT_SLOTS - 1].ticks++;                  /* full: the last slot, task NULL */
+}
+static IRAM_ATTR void txt_hook(int cpu)
+{
+    if (!s_txt_on) return;
+    tx_tick_core_t *c = &s_txt[cpu];
+    const int64_t now = esp_timer_get_time();
+    if (c->last_us) {
+        const int64_t g = now - c->last_us;
+        if (g > (int64_t)c->max_gap_us) c->max_gap_us = (uint32_t)g;
+    }
+    c->last_us = now;
+    c->ticks++;
+    void *task = (void *)xTaskGetCurrentTaskHandle();
+    txt_add(c->all, task);
+    const int64_t last = s_tx_last_done_us;
+    if (last && now - last > 8000) { c->stall_ticks++; txt_add(c->stall, task); }
+}
+static IRAM_ATTR void txt_hook0(void) { txt_hook(0); }
+static IRAM_ATTR void txt_hook1(void) { txt_hook(1); }
+void uac_host_tx_tick_stop(void) { s_txt_on = false; }
+uint32_t uac_host_tx_task_ticks(int cpu, bool stall, uac_host_tx_task_ticks_t *out, uint32_t max)
+{
+    if (cpu < 0 || cpu > 1) return 0;
+    const uac_host_tx_task_ticks_t *t = stall ? s_txt[cpu].stall : s_txt[cpu].all;
+    uint32_t k = 0;
+    for (int i = 0; i < TXT_SLOTS && k < max; i++)
+        if (t[i].ticks) out[k++] = t[i];
+    return k;
+}
+void uac_host_tx_tick_info(int cpu, uint32_t *ticks, uint32_t *stall_ticks, uint32_t *max_tick_gap_us)
+{
+    if (cpu < 0 || cpu > 1) return;
+    if (ticks) *ticks = s_txt[cpu].ticks;
+    if (stall_ticks) *stall_ticks = s_txt[cpu].stall_ticks;
+    if (max_tick_gap_us) *max_tick_gap_us = s_txt[cpu].max_gap_us;
+}
+
 void uac_host_tx_gap_reset(void)
 {
+    static bool hooked;
+    s_txt_on = false;
     s_tx_starved = 0; s_tx_max_gap_us = 0; s_tx_last_done_us = 0;
     s_tx_gap_evt_n = 0; s_tx_gap_t0_us = esp_timer_get_time();
+    memset(s_txt, 0, sizeof s_txt);
+    if (!hooked) {
+        hooked = esp_register_freertos_tick_hook_for_cpu(txt_hook0, 0) == ESP_OK &&
+                 esp_register_freertos_tick_hook_for_cpu(txt_hook1, 1) == ESP_OK;
+        if (!hooked) ESP_LOGW(TAG, "TX stall sampler: tick hook not registered");
+    }
+    s_txt_on = hooked;
 }
 uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max)
 {

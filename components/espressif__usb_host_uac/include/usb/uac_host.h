@@ -425,12 +425,24 @@ esp_err_t uac_host_device_write(uac_host_device_handle_t uac_dev_handle, uint8_t
  * the longest time between two OUT completions. gap_events: each starved
  * completion and each completion gap over 20 ms since the reset (at_ms after
  * the reset, gap_ms 0 for starved); copies up to max (24 kept) and returns
- * how many happened in all. */
+ * how many happened in all (64 kept since 2026-11-27). */
 typedef struct { uint32_t at_ms; uint16_t gap_ms; uint8_t starved; } uac_host_tx_gap_evt_t;
 void     uac_host_tx_gap_reset(void);
 uint32_t uac_host_tx_starved(void);
 uint32_t uac_host_tx_max_gap_us(void);
 uint32_t uac_host_tx_gap_events(uac_host_tx_gap_evt_t *out, uint32_t max);
+
+/* MODIFIED (qmx-panadapter, 2026-11-27): WHO RAN while the OUT completions
+ * stalled. A FreeRTOS tick hook on each core samples the running task every
+ * 1 ms between uac_host_tx_gap_reset() and uac_host_tx_tick_stop(). A tick
+ * counts as "stall" when the last OUT completion is over 8 ms old (normal
+ * spacing 4 ms). ticks/max_tick_gap_us show interrupts-off windows: a core
+ * that missed ticks was not taking interrupts. Diagnostic for the QDX CW
+ * timing jumps (Mark N8MH, build 10). */
+typedef struct { void *task; uint32_t ticks; } uac_host_tx_task_ticks_t;
+void     uac_host_tx_tick_stop(void);
+uint32_t uac_host_tx_task_ticks(int cpu, bool stall, uac_host_tx_task_ticks_t *out, uint32_t max);
+void     uac_host_tx_tick_info(int cpu, uint32_t *ticks, uint32_t *stall_ticks, uint32_t *max_tick_gap_us);
 
 /**
  * @brief Mute or unmute the UAC device.
