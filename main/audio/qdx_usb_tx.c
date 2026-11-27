@@ -227,6 +227,58 @@ bool qdx_usb_tx_ready(void)
     return s.ready && s.dev && cat_is_qdx();
 }
 
+/* WHO HELD CORE 0 during a tone stream (2026-11-27, diagnostic).
+ * Mark N8MH's build-10 log: the OUT completions stalled 25-71 ms, 10+ times
+ * per CQ, with no starved write - the writer kept the ring full, but the
+ * "USB UAC Host" task (priority 5, core 0) that resubmits transfers did not
+ * run. Only 32 ms is in flight (8 x 4 packets), so each stall past 32 ms is a
+ * pause on air. The first CQ after a restart had few stalls, later ones many.
+ * This names the tasks that used the CPU over the stream: busy time per task,
+ * as % of one core, with priority and core.
+ * ⛔ uxTaskGetSystemState() walks every stack in a critical section (the
+ * cyan-flash cause, cpu_stats.c). So it runs only twice per tone stream,
+ * before the resume and after the suspend - never while audio flows, and
+ * never on the FT8/WSPR frame path. Remove once the stall is found. */
+#define TXT_MAX 64
+static EXT_RAM_BSS_ATTR TaskStatus_t s_txt0[TXT_MAX], s_txt1[TXT_MAX];
+static UBaseType_t s_txt0_n;
+static void tx_tasks_begin(void)
+{
+    s_txt0_n = uxTaskGetSystemState(s_txt0, TXT_MAX, NULL);
+}
+static void tx_tasks_end(void)
+{
+    const UBaseType_t n1 = uxTaskGetSystemState(s_txt1, TXT_MAX, NULL);
+    if (!s_txt0_n || !n1) return;
+    static EXT_RAM_BSS_ATTR uint32_t d[TXT_MAX];
+    uint64_t sum = 0;
+    for (UBaseType_t i = 0; i < n1; i++) {
+        d[i] = 0;
+        for (UBaseType_t j = 0; j < s_txt0_n; j++)
+            if (s_txt0[j].xHandle == s_txt1[i].xHandle) {
+                d[i] = s_txt1[i].ulRunTimeCounter - s_txt0[j].ulRunTimeCounter;
+                break;
+            }
+        sum += d[i];
+    }
+    if (!sum) return;
+    /* sum covers both cores, so one core = sum / 2 */
+    static EXT_RAM_BSS_ATTR char line[200];
+    int o = 0;
+    for (int k = 0; k < 7 && o < (int)sizeof line - 40; k++) {
+        UBaseType_t b = n1;
+        for (UBaseType_t i = 0; i < n1; i++)
+            if (d[i] && (b == n1 || d[i] > d[b])) b = i;
+        if (b == n1) break;
+        const int c = s_txt1[b].xCoreID > 1 ? -1 : (int)s_txt1[b].xCoreID;
+        o += snprintf(line + o, sizeof line - o, "%s%.12s %u%% p%u c%d", k ? ", " : "",
+                      s_txt1[b].pcTaskName, (unsigned)(d[b] * 200ULL / sum),
+                      (unsigned)s_txt1[b].uxBasePriority, c);
+        d[b] = 0;
+    }
+    ESP_LOGI(TAG, "TX tasks (%% of one core, base prio, core): %s", line);
+}
+
 /* The USB side of a transmission, logged after the FSK frame and after the
  * tone stream (CW). A few starved completions at the very end are the stream
  * draining; starved events during the stream are real gaps at the QDX.
@@ -396,6 +448,7 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
     build_sine();
     apply_volume(s.dev, "stream", false);
 
+    tx_tasks_begin();
     uac_host_tx_gap_reset();
     esp_err_t err = uac_host_device_resume(s.dev);
     if (err != ESP_OK) {
@@ -496,6 +549,7 @@ uint64_t qdx_usb_tx_play_segments(qdx_tx_seg_fn next, void *ctx, uint32_t max_ms
              (unsigned)xfer_errs, (unsigned)uac_host_tx_max_gap_us(),
              aborted ? " (stopped)" : "", overran ? " (CUT AT TIME LIMIT)" : "");
     log_tx_gaps(played);
+    tx_tasks_end();
     return played;
 }
 
