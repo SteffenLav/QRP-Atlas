@@ -144,6 +144,21 @@ static void refresh(void)
                                       lv_color_hex(muted ? 0xD04848 : 0x5a6169), 0);
     }
 
+    /* QDX: the radio's own AF and RF gain act on the radio's own audio
+     * output, which a QDX does not have, and AG/RG are refused on a QDX
+     * (cat.c). Hide both rows; the Tab5 speaker and AGC stay. From Mark
+     * Hammond N8MH's M8b (c3d085d6); he found the rows still showing on
+     * build 14 (2026-11-28). */
+    {
+        lv_obj_t *radio_rows[] = { s_lbl_af, s_sl_af, s_lbl_rf, s_sl_rf };
+        const bool qdx = cat_is_qdx();
+        for (size_t i = 0; i < sizeof radio_rows / sizeof radio_rows[0]; i++) {
+            if (!radio_rows[i]) continue;
+            if (qdx) lv_obj_add_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
+            else     lv_obj_clear_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
     uint8_t vol = rx_audio_get_volume();
     if (s_sl_vol && lv_slider_get_value(s_sl_vol) != vol)
         lv_slider_set_value(s_sl_vol, vol, LV_ANIM_OFF);

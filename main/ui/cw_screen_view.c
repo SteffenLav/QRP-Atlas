@@ -1940,6 +1940,14 @@ static void txoff_zero_cb(lv_event_t *e)
 
 static void txoff_popup_open(void)
 {
+    /* The offset is the QMX's split (SP/FB, cat.c cw_split_maintain), which a
+     * QDX refuses, and QDX CW (qdx_cw_tx.c) never reads it - so on a QDX this
+     * control would do nothing. Say so instead of opening it (sweep of Mark
+     * N8MH's build-14 QMX-only list, 2026-11-28). */
+    if (cat_is_qdx()) {
+        ui_toast("TX offset uses the QMX's split - not available on a QDX");
+        return;
+    }
     if (!s_txoff_panel) {
         s_txoff_panel = lv_obj_create(lv_scr_act());
         lv_obj_set_size(s_txoff_panel, LV_PCT(100), LV_PCT(100));

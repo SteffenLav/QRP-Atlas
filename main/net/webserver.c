@@ -810,6 +810,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     if (ui_mode_get() == UI_MODE_RTTY)
         cJSON_AddNumberToObject(root, "rtty_mark_off", rtty_screen_view_mark_offset_hz());
     cJSON_AddStringToObject(root, "qmx_fw",       cat_get_qmx_fw());
+    /* The page hides QMX-only controls on a QDX (body.radio-qdx). */
+    cJSON_AddStringToObject(root, "radio",        cat_is_qdx() ? "QDX" : "QMX");
     cJSON_AddStringToObject(root, "mode",         ui_get_mode_str());
     // Decoded CW, EXACTLY the line the Tab5 is drawing - same grid, same wrap
     // position, same two-column gap - because the operator asked for the two
@@ -7316,6 +7318,8 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
     cJSON_AddStringToObject(root, "rx_source",       rx_source_str(c.rx_source));
     cJSON_AddNumberToObject(root, "line_in_gain_db", c.line_in_gain_db);
     cJSON_AddStringToObject(root, "qdx_model",       qdx_model_str(c.qdx_model));
+    /* Settings form: QDX_HIDDEN_FIELDS are left out on a QDX. */
+    cJSON_AddStringToObject(root, "radio",           cat_is_qdx() ? "QDX" : "QMX");
     cJSON_AddBoolToObject(root, "sota_en",           c.sota_en);
     cJSON_AddBoolToObject(root, "wspr_en",           c.wspr_en);
     cJSON_AddBoolToObject(root, "wspr_net_en",       c.wspr_net_en);

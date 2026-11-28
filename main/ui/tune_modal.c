@@ -281,6 +281,10 @@ void tune_modal_init(void)
 void tune_modal_show(void)
 {
     modal_build();  // no-op if already built (idempotent via s_modal guard)
+    /* The idle line names the radio, but modal_build() runs at boot, before
+     * any radio is identified, so a QDX saw the QMX's "SWR -- -- W" (Mark
+     * N8MH, build 14). Set it again on every open while idle. */
+    if (!s_active) status_reset_label();
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
     ESP_LOGI(TAG, "Tune modal shown");

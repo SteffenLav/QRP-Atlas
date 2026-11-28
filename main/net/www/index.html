@@ -1232,6 +1232,12 @@
   @media (orientation: portrait) {
     html, body { overflow-y: auto; overflow-x: hidden; }
   }
+  /* QDX (Mark N8MH M8c, b527e996; missing here until his build-14 list,
+     2026-11-28): controls that drive the QMX's own menus or QMX-only CAT
+     commands. The 1 Hz status poll sets body.radio-qdx from /api/status
+     "radio". !important: some are shown and hidden by inline style. */
+  body.radio-qdx #pause-btn, body.radio-qdx #term-btn,
+  body.radio-qdx #pill-rit, body.radio-qdx #pill-ritpark { display: none !important; }
 </style>
 </head>
 <body>
@@ -5291,7 +5297,7 @@ const SET_FIELDS = [
      name - the rest of their own group was already here. */
   ["Radio & display", "rx_source", "sel", "Audio source",
      "Where the receiver takes its signal from. ⚠ A change is STORED but does not take effect until the Tab5 restarts - unlike the Tab5's own Audio Settings window, which restarts for you",
-     [["qmx_usb","QMX over USB"],["line_in","Line-in (3.5 mm jack)"]]],
+     [["qmx_usb","QMX / QDX over USB"],["line_in","Line-in (3.5 mm jack)"]]],
   ["Radio & display", "line_in_gain_db", "sel", "Line-in gain",
      "Analogue gain on the 3.5 mm input, in the 3 dB steps the ES7210 actually has. Takes effect immediately when line-in is running. 0 dB is the deliberate default - 30 dB on all channels is what made the first mic build unusable",
      [["0","0 dB"],["3","3 dB"],["6","6 dB"],["9","9 dB"],["12","12 dB"],["15","15 dB"],["18","18 dB"],["21","21 dB"],["24","24 dB"],["27","27 dB"],["30","30 dB"]]],
@@ -5906,12 +5912,22 @@ function setPut(obj, path, val) {
 // a screen that only applies to FT8 mode in the first place. ft8Opts selects
 // which world this call renders: true for the Options panel (only those
 // groups), false/omitted for the general Settings modal (everything else).
+/* QDX: settings only a QMX acts on - QMX CAT commands (refused on a QDX) or
+   QMX transmit protection that reads the QMX's own SWR/power. Left out of the
+   form on a QDX, so they are not posted either. Mark N8MH's M8c list.
+   cw_tx_offset_hz is the QMX split (SP/FB, cat.c cw_split_maintain); the QDX
+   CW path (qdx_cw_tx.c) never reads it. */
+const QDX_HIDDEN_FIELDS = new Set([
+  "swr_limit_x10", "qmx_vol_db", "qmx_rf_gain_db", "cw_tx_offset_hz",
+  "rit_pill_show", "wspr_pa_reduce",
+]);
 function setBuildForm(cfg, ft8Opts) {
   const body = document.getElementById("set-body");
   let html = "", group = null;
   for (const [grp, path, type, label, hint, opts] of SET_FIELDS) {
     const inFt8Opts = FT8_OPTS_GROUPS.includes(grp);
     if (ft8Opts ? !inFt8Opts : inFt8Opts) continue;
+    if (cfg.radio === "QDX" && QDX_HIDDEN_FIELDS.has(path)) continue;
     if (grp !== group) {
       if (group !== null) html += "</div>";
       html += '<div style="margin:14px 0 6px"><strong style="color:#ffa040">' + grp + "</strong></div><div>";
@@ -8948,6 +8964,7 @@ async function tick() {
        before anyone reads a stale wattage as a device fault. */
     updateOutPwrPill();
     lastQmxFw      = s.qmx_fw      || "";
+    document.body.classList.toggle("radio-qdx", s.radio === "QDX");
     lastCwPitchHz  = s.cw_pitch_hz || 700;
     lastIfCalHz    = s.if_cal_hz   || 0;
     lastZoom       = s.zoom        || 1.0;

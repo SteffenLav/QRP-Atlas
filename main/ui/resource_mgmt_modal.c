@@ -563,7 +563,7 @@ static lv_timer_t *s_level_timer = NULL;
 /* Dropdown order IS rx_source_t's numbering, so no mapping table can drift
  * out of step with the enum. */
 static const char *SRC_OPTIONS =
-    "QMX / QMX+  (USB)\n"
+    "QMX / QDX  (USB)\n"    /* QDX (Mark N8MH, build 14); a QMX+ is a QMX */
     "Generic IQ  (not yet)\n"
     "Line in  -  3.5 mm jack\n"
     "Internal mics  (not yet)";
