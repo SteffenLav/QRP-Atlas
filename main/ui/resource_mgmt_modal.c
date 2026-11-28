@@ -299,7 +299,7 @@ static void audio_cb(lv_event_t *e)
                   "RX audio is switched on, but it will not play until the Tab5 "
                   "is restarted. The audio hardware can only be started at boot, "
                   "before USB and WiFi claim the memory it needs.\n\n"
-                  "Your QMX will need a power cycle after that restart, as it "
+                  "Your radio will need a power cycle after that restart, as it "
                   "does after any Tab5 restart.");
     refresh_gating();
 }

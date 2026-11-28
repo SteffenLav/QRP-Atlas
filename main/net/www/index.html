@@ -1628,7 +1628,7 @@
     <div style="display:flex; gap:8px;">
       <input id="cw-tx-input" type="text" maxlength="80" placeholder="Free text - {MYCALL} {PARK} {CALL} {RST} {SERIAL} work here too"
              style="flex:1; min-width:0;">
-      <button id="cw-tx-send-btn" title="Key this text now, through the QMX's own keyer - same as a Tab5 tap">Send</button>
+      <button id="cw-tx-send-btn" title="Key this text now - same as a Tab5 tap">Send</button>
     </div>
     <!-- Type-ahead (Ralph DL1HR, 2026-11-10): each word is sent the moment it
          is finished (Space), so you can keep typing while the radio keys -
@@ -1783,7 +1783,7 @@
         <a href="#" id="poweroff-link" class="danger" title="Shut the Tab5 down. The radio is put back into receive FIRST, so a transmission in progress cannot be left keyed. It does NOT come back on its own - someone has to press the button, or cut and restore its power.">Power off the Tab5</a>
         <a href="#" id="reset-settings-link" class="danger" title="Reset all app settings + memory channels to defaults (keeps the QSO log and WiFi). Clears a stuck stored value without an esptool full-erase. Reboots.">Reset settings</a>
         <a href="#" id="reset-network-link" class="danger" title="Clear stored WiFi/network state (keeps app settings). Clears a stuck WiFi/link state a normal reflash leaves in place. Reboots.">Reset WiFi</a>
-        <a href="#" id="usb-shut-link" title="Close the USB host cleanly before you unplug the radio or flash the Tab5, so the QMX is not left in a half-open state that needs a power cycle to clear">Prepare for flashing</a>
+        <a href="#" id="usb-shut-link" title="Close the USB host cleanly before you unplug the radio or flash the Tab5, so the radio is not left in a half-open state that needs a power cycle to clear">Prepare for flashing</a>
         <a href="#" id="sc-btn" title="Assign Ctrl and Alt shortcuts on the Tab5's snap-on keyboard - which key opens the radio menus, the manual, the log, and so on">Keyboard shortcuts</a>
         <!-- QRZ.com Callbook (XML) lookup credentials - separate from the QRZ
              Logbook API key above (qrz-creds-link): this is username+password
@@ -2506,6 +2506,7 @@ let lastBandplan     = null;   // {lo, hi, segs:[{lo,hi,c,l}]} or null if off-ba
    device has no way of knowing. */
 let lastSpots        = [];
 let lastSpotsV       = -1;     // version we hold; sent back so the device can skip resending
+let lastRadio        = "";     // "QMX" / "QDX" from /api/status (QDX text and hiding)
 let lastTimeSrc      = "";     // what maintains the Tab5 clock: NTP/GPS/QMX/RTC/FT8
 let spotBoxes        = [];     // hit-test rects in CANVAS px: {x,y,w,h,hz,mode}
 let spotOffBoxes     = [];     // the two off-screen counters, same shape
@@ -3603,7 +3604,7 @@ function adifImportMessage(j) {
       e.preventDefault();
       if (!confirm("Close the USB host now?\n\n" +
                    "Do this before unplugging the radio or flashing the Tab5. " +
-                   "Audio and CAT stop until the QMX is re-plugged or the Tab5 restarts.")) return;
+                   "Audio and CAT stop until the radio is re-plugged or the Tab5 restarts.")) return;
       const prev = link.textContent;
       link.textContent = "Closing …";
       try {
@@ -3762,11 +3763,11 @@ function adifImportMessage(j) {
         out.textContent = "power-cycling…";
       } else if (pc === "ok") {
         btn.disabled = false; pcBtn.disabled = false;
-        out.textContent = "QMX responded";
+        out.textContent = "radio responded";
         setTimeout(() => { out.textContent = ""; }, 6000);
       } else if (pc === "failed") {
         btn.disabled = false; pcBtn.disabled = false;
-        out.textContent = "no response from QMX";
+        out.textContent = "no response from the radio";
         setTimeout(() => { out.textContent = ""; }, 6000);
       }
     };
@@ -5376,7 +5377,7 @@ const SET_FIELDS = [
      what was typed. Not stored here - the radio owns it, and its own encoder
      changes it behind the browser's back. */
   ["Radio & display", "keyer_wpm",          "num",  "CW keyer speed (WPM)",
-     "Sent to the radio over CAT and read back, so this shows what the QMX accepted. 0 selects Straight Key mode regardless of the keyer mode setting, which is the quick way to key down for a tune-up. Needs the CAT link up"],
+     "On a QMX: sent over CAT and read back, so this shows what the radio accepted. On a QDX the Tab5 keys CW itself at this speed. 0 selects Straight Key mode regardless of the keyer mode setting, which is the quick way to key down for a tune-up. Needs the CAT link up"],
 
   /* PORT.A shared between the relay and a Unit GPS - Randy N4OPI, 2026-10-20.
      Here rather than beside the Pulse button because it is a fact about how
@@ -8964,7 +8965,8 @@ async function tick() {
        before anyone reads a stale wattage as a device fault. */
     updateOutPwrPill();
     lastQmxFw      = s.qmx_fw      || "";
-    document.body.classList.toggle("radio-qdx", s.radio === "QDX");
+    lastRadio      = s.radio || "";
+    document.body.classList.toggle("radio-qdx", lastRadio === "QDX");
     lastCwPitchHz  = s.cw_pitch_hz || 700;
     lastIfCalHz    = s.if_cal_hz   || 0;
     lastZoom       = s.zoom        || 1.0;
@@ -11086,7 +11088,7 @@ function updateCwTx(s) {
     const btn = document.createElement("button");
     btn.textContent = raw && raw.length ? raw : "(empty)";
     btn.disabled = !raw || !raw.length;
-    btn.title = "Send this macro now - through the QMX's own keyer";
+    btn.title = "Send this macro now";
     btn.style.flex = "1";
     btn.style.minWidth = "0";
     btn.style.overflow = "hidden";
@@ -14276,7 +14278,8 @@ async function gpsPoll() {
     gpsShowGrid(false);
     gpsMsg("No GPS receiver is setting the clock, so there is nothing to show. "
          + "The clock is on NTP, the on-board RTC, FT8 or whatever you set by hand. "
-         + "Attach a Module GPS or a Unit GPS, or let the QMX's own receiver take over.");
+         + (lastRadio === "QDX" ? "Attach a Module GPS or a Unit GPS."
+            : "Attach a Module GPS or a Unit GPS, or let the QMX's own receiver take over."));
     return;
   }
 

@@ -5375,6 +5375,13 @@ void ui_set_iq_mode_warning(bool active)
     if (!s_iq_warn_banner) return;
     if (display_lock(20)) {
         if (active) {
+            /* Worded for the radio that is attached (the label is built at
+             * boot, before any radio is known). A QDX has no System Config
+             * menu. Sweep of Mark N8MH's build-14 list, 2026-11-28. */
+            lv_obj_t *lbl = lv_obj_get_child(s_iq_warn_banner, 0);
+            if (lbl && cat_is_qdx())
+                lv_label_set_text(lbl, LV_SYMBOL_WARNING " QDX IQ mode not confirmed - spectrum may be "
+                                  "mirrored/shifted. Power-cycle the QDX.  [tap for help]");
             lv_obj_clear_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(s_iq_warn_banner);
         } else {
@@ -16889,7 +16896,7 @@ static void still_notice_show(void)
         "The spectrum and waterfall stay where they are while you tune, and the "
         "amber VFO marker moves across them - so a signal keeps its place on "
         "screen instead of the whole display sliding under it.\n\n"
-        "The hatched area is frequency the QMX cannot send us, so nothing is "
+        "The hatched area is frequency the radio cannot send us, so nothing is "
         "ever drawn there.\n\n"
         "To go back to the display you had before, with the VFO fixed in the "
         "middle:\n      Settings  ->  Spectrum  ->  Still spectrum");
@@ -21660,8 +21667,10 @@ static void drawer_sdeject_btn_cb(lv_event_t *e)
 static void drawer_reboot_btn_cb(lv_event_t *e)
 {
     (void)e;
-    ui_toast_ms("Restarting - your QMX will need a power cycle afterwards, "
-                "as it does after any Tab5 restart.", 4000);
+    char rmsg[112];
+    snprintf(rmsg, sizeof rmsg, "Restarting - your %s will need a power cycle afterwards, "
+             "as it does after any Tab5 restart.", cat_radio_name());
+    ui_toast_ms(rmsg, 4000);
     lv_timer_handler();
     vTaskDelay(pdMS_TO_TICKS(1200));
     esp_restart();

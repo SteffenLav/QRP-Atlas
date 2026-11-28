@@ -909,7 +909,7 @@ static void hop_modal_open_cb(lv_event_t *e)
         lv_obj_t *none = lv_label_create(panel);
         lv_label_set_text(none, cat_is_ready()
             ? "The radio reported no bands."
-            : "Waiting for the radio - connect the QMX and reopen this.");
+            : "Waiting for the radio - connect it and reopen this.");
         lv_obj_set_style_text_font(none, &lv_font_montserrat_20, 0);
         lv_obj_set_style_text_color(none, lv_color_hex(UI_COLOR_TEXT), 0);
         lv_obj_align(none, LV_ALIGN_TOP_LEFT, 0, 238);

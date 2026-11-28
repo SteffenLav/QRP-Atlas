@@ -76,6 +76,15 @@ static volatile bool s_cat_ready = false;
 static volatile cat_radio_type_t s_radio_type = CAT_RADIO_UNKNOWN;
 cat_radio_type_t cat_radio_type(void) { return s_radio_type; }
 bool cat_is_qdx(void) { return s_radio_type == CAT_RADIO_QDX; }
+/* The attached radio's name for user-visible text: "QMX", "QDX", or "radio"
+ * before one is identified ("your radio will need a power cycle" reads right).
+ * From Mark Hammond N8MH's M5c (7fdfb9bd), 2026-11-28. Product names
+ * ("QMX-Panadapter") and text for QMX-only features keep "QMX". */
+const char *cat_radio_name(void)
+{
+    return s_radio_type == CAT_RADIO_QDX ? "QDX"
+         : s_radio_type == CAT_RADIO_QMX ? "QMX" : "radio";
+}
 
 /* ⭐ A QDX IN IQ MODE (Q9 1;) IS ZERO-IF: its LO sits on the VFO, so hum and LO
  * noise land on the dial. MEASURED by Mark against WWV, 2026-11-17 (WWV on

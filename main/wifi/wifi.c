@@ -1057,10 +1057,10 @@ static hosted_wd_t s_hosted_wd;
 static void hosted_relink(void)
 {
     ESP_LOGE(TAG, "the hosted WiFi link is not answering and cannot be revived "
-                  "in place - restart the Tab5 to bring WiFi back. (Your QMX "
+                  "in place - restart the Tab5 to bring WiFi back. (Your radio "
                   "will need a power cycle after the restart, as always.)");
     ui_toast_ms("WiFi has stopped answering and cannot be restarted on its own. "
-                "Restart the Tab5 to bring it back - your QMX will need a power "
+                "Restart the Tab5 to bring it back - your radio will need a power "
                 "cycle afterwards.", 15000);
 }
 

@@ -1168,7 +1168,7 @@ bool ft8_tx_arm(const ft8_tx_request_t *req, char *out_err, size_t out_err_len)
         if (!confirmed) {
             ESP_LOGW(TAG, "arm: QMX would not confirm Digi mode (still '%s')", cat_get_mode_str());
             if (out_err) snprintf(out_err, out_err_len,
-                                  "QMX won't switch to Digi mode - check the radio");
+                                  "%s won't switch to Digi mode - check the radio", cat_radio_name());
             return false;
         }
         ESP_LOGI(TAG, "arm: QMX confirmed Digi mode");

@@ -1154,7 +1154,7 @@ static bool send_cw_text(const char *raw)
         cw_qso_sim_arm();            // phantom answers by pre-advance state
         cw_screen_feed_decoded(" ", 1);   // keep the stream's token boundary honest
     } else {
-        if (!cat_is_ready()) { ui_toast("No QMX connected"); return false; }
+        if (!cat_is_ready()) { ui_toast("No radio connected"); return false; }
         if (!cat_request_cw_send(exp)) {
             /* A QDX also refuses when its USB audio output is not open -
              * "queue full" would send the operator to wait for nothing. */
@@ -2166,7 +2166,7 @@ static void tick_cb(lv_timer_t *t)
     }
     if (s_lbl_status) {
         if (!cat_is_ready()) {
-            lv_label_set_text(s_lbl_status, "No QMX connected");
+            lv_label_set_text(s_lbl_status, "No radio connected");
             lv_obj_set_style_text_color(s_lbl_status, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
         } else if (rem > 0) {
             lv_label_set_text_fmt(s_lbl_status, "Keying... %d%s chars left",

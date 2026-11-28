@@ -3149,7 +3149,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             /* Its own reason when it has one (the interlock writes one), rather
              * than the firmware-version sentence for every possible refusal. */
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, tune_err[0] ? tune_err :
-                "Tune needs QMX firmware 1.04+ and an idle transmitter");
+                cat_is_qdx() ? "Tune needs an idle transmitter"
+                             : "Tune needs QMX firmware 1.04+ and an idle transmitter");
             return ESP_FAIL;
         }
     } else if (action && strcmp(action, "tune_stop") == 0) {
@@ -4182,7 +4183,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         httpd_resp_sendstr(req,
             "{\"ok\":true,\"note\":\"rebooting into the ES7210 probe; it reboots "
             "again when done. Read the four per-channel RMS lines in the serial "
-            "log. The QMX will need a power cycle.\"}");
+            "log. The radio will need a power cycle.\"}");
         mic_probe_request();      /* does not return */
         return ESP_OK;
     } else if (action && strcmp(action, "webradio_play") == 0) {

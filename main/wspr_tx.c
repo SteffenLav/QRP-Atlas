@@ -998,7 +998,7 @@ bool wspr_tx_arm(const wspr_tx_request_t *req, char *out_err, size_t out_err_len
             }
             if (!confirmed) {
                 ESP_LOGW(TAG, "arm: QMX would not confirm Digi mode (still '%s')", cat_get_mode_str());
-                if (out_err) snprintf(out_err, out_err_len, "QMX won't switch to Digi mode - check the radio");
+                if (out_err) snprintf(out_err, out_err_len, "%s won't switch to Digi mode - check the radio", cat_radio_name());
                 release_mode_after_burst();   // put back whatever we disturbed
                 return false;
             }

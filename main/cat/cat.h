@@ -109,6 +109,8 @@ cat_radio_type_t cat_radio_type(void);
  * allowlist (cat_transport_policy.c); "TX;" passes only inside
  * cat_qdx_key_down() below. */
 bool cat_is_qdx(void);
+/* "QMX" / "QDX" / "radio" (none identified) for user-visible text. */
+const char *cat_radio_name(void);
 
 /* QDX transmit switch-over (Mark Hammond N8MH's QDX TX). TX tasks only, while
  * they hold CAT_HOLD_TX_BURST.
