@@ -60,7 +60,13 @@ $wordsFile = Join-Path $env:USERPROFILE ".qdx-leak-words.txt"
 if (-not (Test-Path $wordsFile)) { Fail "no leak word list at $wordsFile" }
 $words = Get-Content $wordsFile | Where-Object { $_ -and -not $_.StartsWith("#") }
 if (-not $words) { Fail "leak word list is empty" }
-$msgs  = git log --format=%B "$Base..HEAD"
+# Commits the operator cleared by hand (full SHA, one per line), in a file
+# outside the repository like the word list. Only their MESSAGES are skipped;
+# their added lines are still checked. First use 2026-12-01: four messages
+# naming the firmware's FT8 practice mode, already public in the user guide.
+$allowFile = Join-Path $env:USERPROFILE ".qdx-leak-allow.txt"
+$allow = @(); if (Test-Path $allowFile) { $allow = Get-Content $allowFile | Where-Object { $_ -match '^[0-9a-f]{40}$' } }
+$msgs = foreach ($c in (git rev-list "$Base..HEAD")) { if ($allow -notcontains $c) { git log -1 --format=%B $c } }
 $added = git diff "$Base..HEAD" | Where-Object { $_ -match '^\+' -and $_ -notmatch '^\+\+\+' }
 $hits = @()
 foreach ($w in $words) {
