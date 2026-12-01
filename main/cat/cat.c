@@ -3915,23 +3915,46 @@ static void qdx_drop_qmx_queue(void)
 }
 
 /* The QMX band list comes from its MM menu scan. A QDX has no menu over CAT,
- * so offer every HF band a QDX is built for at its FT8 frequency and let the
- * radio decide: a band it does not cover fails the FA readback check
- * ("QDX did not accept ..."). Mark's choice, "ask the radio". */
-static void qdx_fill_band_list(void)
+ * so the list is the bands of the QDX model the operator chose (Settings ->
+ * QDX model), at their FT8 frequencies.
+ *
+ * Until 2026-12-01 it offered all nine HF bands and let the FA readback refuse
+ * a band the radio could not tune (Mark's "ask the radio"). That was harmless
+ * while only the band buttons read it. The merge of main brought FT8/FT4 and
+ * WSPR band hopping, whose pickers offer exactly this list: a low-band QDX
+ * was offered 17-10 m, and a hop there wastes the slot on a band its filters
+ * cannot hear. TX was never at risk - cat_qdx_key_down() checks the model.
+ *
+ * 11 m is in the high-band QDX filters but is not an amateur band, so it is
+ * never offered (the region guard would refuse TX there anyway).
+ *
+ * The list is read without a lock, as on the QMX path. The count goes to 0
+ * first, so a reader in between sees "not known yet" (= allow all), never a
+ * half-written entry counted as valid. */
+static uint8_t s_qdx_band_model = 0xFF;    /* model the list was built for */
+
+static void qdx_fill_band_list(uint8_t model)
 {
-    static const struct { const char *name; uint32_t hz; } k_qdx_bands[] = {
+    static const struct { const char *name; uint32_t hz; } k_ft8[] = {
         { "80",  3573000 }, { "60",  5357000 }, { "40",  7074000 },
         { "30", 10136000 }, { "20", 14074000 }, { "17", 18100000 },
         { "15", 21074000 }, { "12", 24915000 }, { "10", 28074000 },
     };
+    s_band_count = 0;
     int n = 0;
-    for (size_t i = 0; i < sizeof k_qdx_bands / sizeof k_qdx_bands[0] &&
-                       n < CAT_MAX_BANDS; i++, n++) {
-        snprintf(s_band_list[n].name, sizeof s_band_list[n].name, "%s", k_qdx_bands[i].name);
-        s_band_list[n].center_hz = k_qdx_bands[i].hz;
+    for (size_t b = 0; b < QDX_BAND_COUNT && n < CAT_MAX_BANDS; b++) {
+        if (!qdx_model_has_band(model, b)) continue;
+        for (size_t k = 0; k < sizeof k_ft8 / sizeof k_ft8[0]; k++) {
+            if (strcmp(k_ft8[k].name, qdx_bands()[b].name) != 0) continue;
+            snprintf(s_band_list[n].name, sizeof s_band_list[n].name, "%s", k_ft8[k].name);
+            s_band_list[n].center_hz = k_ft8[k].hz;
+            n++;
+            break;
+        }
     }
     s_band_count = n;
+    s_qdx_band_model = model;
+    ESP_LOGI(TAG, "QDX band list: %d band(s) for model %s", n, qdx_model_label(model));
 }
 
 static void qdx_link_run(void)
@@ -3942,7 +3965,7 @@ static void qdx_link_run(void)
     ESP_LOGI(TAG, "QDX identified (VN %s): transmit through cat_qdx_key_down() only, "
              "no QMX start-up", s_qmx_fw);
     qdx_drop_qmx_queue();
-    qdx_fill_band_list();
+    qdx_fill_band_list(settings_get_qdx_model());
     /* The CW page may already be open: its decoder (cw_rx.c) only becomes
      * wanted now that the radio is a QDX, and rx_audio's chain may be asleep. */
     rx_audio_wake();
@@ -4009,6 +4032,9 @@ static void qdx_link_run(void)
         EventBits_t gone = xEventGroupWaitBits(s_evt_group, EVT_DEV_GONE,
                                                pdTRUE, pdFALSE, pdMS_TO_TICKS(150));
         if ((gone & EVT_DEV_GONE) || s_cdc_dev == NULL) break;
+        /* The operator changed the QDX model: rebuild the offered bands. */
+        uint8_t model = settings_get_qdx_model();
+        if (model != s_qdx_band_model) qdx_fill_band_list(model);
         /* ⛔ Not while a QDX transmit holds the link: Q9 1; there would put
          * the radio back in IQ mode in the middle of a burst. The request
          * stays set and is served when the burst releases the link. */
