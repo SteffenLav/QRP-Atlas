@@ -4,7 +4,86 @@ All releases are available on [GitHub Releases](https://github.com/SteffenLav/qm
 
 ## Latest Release
 
-**v2.1.0** - 2026-11-22
+**v2.2.0** - 2026-11-30
+
+**A USB mouse and keyboard beside the QMX, FT8/FT4 band hopping, and Radio menus that never press Enter blind.**
+
+- **USB hub: the QMX, a USB mouse and a USB keyboard on one port.** Put any USB hub on the Tab5's USB-A port, powered or not. A USB receiver never sleeps and needs no pairing, so Bluetooth can stay off. The mouse wheel tunes and scrolls, right-drag pans the spectrum, and the keyboard types in every field. Use wireless devices with a USB receiver: behind a hub a low-speed device, such as many cheap wired mice, is not detected. The idea came from Steve N9SZ's KX3 build. New chapter: [USB Hub, Mouse & Keyboard](guide/usb-hub.md).
+- **FT8/FT4 band hopping** *(Mark N8MH)*. Tick two or more bands and the Tab5 moves between them on a UTC schedule, 1 to 30 minutes on each band. CQ, auto-answer and auto-work go with it, so it transmits on every ticked band. A QSO finishes before a hop. Stations heard on the previous band stay in the list under a separator. See [Band hopping](guide/ft8-tx.md#band-hopping-ft8-and-ft4-v220).
+- **Radio menus never press Enter on a menu they cannot see** *(Randy N4OPI)*. An earlier session could leave the radio in its menus, and the next open then pressed Enter on whatever was selected. Closing now backs out one level at a time, from any depth. If the radio still stays in its menus, the IQ banner says so instead of pointing at the IQ Mode setting.
+- **WSPR no longer runs out of memory with a tall waterfall split** *(Bryan N0LUF)*. The spectrum gives its memory to WSPR while the WSPR page is open.
+- **Tap the battery for Power off or Restart.** Power off puts the radio back to receive first. Use it instead of the button on the case.
+- **CQ presets follow a callsign or grid change**, also a grid from the GPS, and the Call CQ button shows the new text at once.
+- **Link-up waits for each answer from the radio**, and a slow I/Q answer is checked again before the banner goes up *(Randy N4OPI)*.
+- **Spots: one 10-minute age everywhere.** A spot not heard for 10 minutes goes, on the Tab5 and in the browser. A full spot store drops its oldest spot instead of refusing new ones.
+- **Downloading the diagnostic log no longer spoils the copies on flash and on the SD card.**
+- **The remote relay's Power-cycle QMX reports a failure when the radio never went off**, for example with no relay wired. Before, it reported success.
+- **The one-time "spectrum can hold still" window is gone.** New users no longer see it. The display itself is unchanged.
+- **The website shows its notes and warnings as boxes.** 100 of them on 21 pages were printed as raw text.
+
+**Known, not fixed**
+
+- FT8/FT4 band hopping is tested into a dummy load on two bands. A complete QSO on the air while hopping has not been seen yet.
+- After the USB hub is unplugged and plugged in again, the QMX needs a power cycle, the same as after a Tab5 restart.
+- Pulling a USB receiver out of the hub while the QMX runs dropped the QMX control link once in three tries. It came back by itself within about 6 seconds; audio was not affected.
+- The relay's success case is not tested with a relay wired to a QMX.
+
+**What can key the radio** - no new arming site. Band hopping moves the CQ, auto-answer and auto-work sites to every ticked band; the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) says so.
+
+Commits: `v2.1.2..v2.2.0`.
+
+### v2.1.2 - 2026-11-26
+
+**WSPR receives again, and "Who has heard me" keeps the whole day.**
+
+- **WSPR works again** *(Bryan N0LUF)*. In v2.1.1 the WSPR page said "waiting for memory", then "out of memory", and heard nothing. The resizable spectrum held memory that WSPR needs. It now takes that memory only while you drag the split.
+- **"Who has heard me" keeps 24 hours** *(Randy N4OPI)*. PSK Reporter answers each query with only about the last hour, so the list emptied an hour after you stopped transmitting. The Tab5 now adds each answer to what it holds. After a restart the panel says from what time its list is complete.
+- **"Who has heard me" says why when no query ran**, instead of "nobody heard you".
+- **Leaving WSPR puts back the radio's Max. PA voltage** *(Randy N4OPI)*. Before, the QMX stayed at the voltage WSPR set for its declared power.
+- **No TX, and no "may still be transmitting" warning, when the radio is not connected** *(Randy N4OPI)*. WSPR, FT8 and RTTY skip the slot.
+- **An FT8, FT4 or JS8 QSO is not logged without a received report.** If the report comes a slot late, the QSO is logged with it. If none comes within two of the other station's periods, the QSO is not logged.
+- **WSPR band hop: stay on each band for 1 to 30 cycles**, set with - / + in the band hop picker and on the web page. The picker has larger text and the bands in three columns.
+- **The TX CQ period is kept across a restart** and can be set on the web page.
+- **Web page: changing the WSPR dial retunes the radio only while WSPR runs.**
+- **ADIF log view: the list no longer goes blank after a single delete.**
+- **FT8 Simulation Mode: a TX armed in simulation never keys the radio after you switch simulation off.**
+- **The Tab5 retries WiFi by itself** when the WiFi chip stays silent after start-up, instead of waiting for a restart.
+- **One cause of a restart when the radio is unplugged or power-cycled during a USB reconnect is fixed.**
+
+**Known, not fixed**
+
+- Not seen on a Tab5 for this build: a late report completing a held QSO, the Max. PA voltage restore, the skip with no radio connected, and the WiFi retry.
+
+**What can key the radio** - the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) now lists the CW page's message send (`send_cw_text`), which was missing. It is a press or a browser request. Nothing new can key the radio.
+
+Commits: `v2.1.1..v2.1.2`.
+
+### v2.1.1 - 2026-11-24
+
+**A pounce that lost its station to someone else comes back, Tap to Auto-work, and a resizable spectrum.**
+
+- **A station dropped as busy is not forgotten.** If it answers you within 5 minutes, the QSO resumes. If it signs off with the other station or calls CQ inside those 5 minutes, the Tab5 calls it again, once. Up to four such stations are remembered. See [FT8 Transmit](guide/ft8-tx.md).
+- **Tap to Auto-work** *(Gyula HA3HZ)* - in FT8 Options, off by default. A tap on a decode starts the QSO at once, with no Confirm window. The closing 73 still opens it.
+- **Auto-work pileup skips a caller not heard for about 75 s**, so a report is not sent to a station that has left.
+- **Cancelling a pounce removes the orange highlight at once.**
+- **After a band change, late decodes from the old band no longer refill the list or get spotted.**
+- **Drag the boundary between spectrum and waterfall** *(Robert VE7ZN)*. Long-press the frequency scale, then drag. See [Gestures](reference/gestures.md).
+- **Less redraw work with a strong carrier on a busy band** *(Mark N8MH)*.
+- **A long dropdown list stays on screen** and scrolls with the mouse wheel.
+- **A Bluetooth mouse wheel no longer breaks up the audio.** Every wheel click wrote to the debug log, and on a busy band that held up the USB link to the radio.
+- **Web page: Listen plays binaural CW in stereo**, with an **ST** mark on the button. See [Audio](guide/audio.md#listen-in-the-browser).
+- **Web page: picking a spot centres the view on the station**, as on the Tab5.
+- **The TX interlock logs the requests it allows**, not only the ones it refuses. It cannot see past a router that translates addresses between two of your networks; [Remote Access](guide/remote-access.md) explains.
+- DiGi stays silent on the speaker and in the browser, as in v2.1.0.
+
+**Known, not fixed**
+
+- The busy-station resume and re-call, Tap to Auto-work, the pileup skip and the highlight fix were not all seen on the air for this build: 20 m was closed during the final test. The re-call was seen on the air on an earlier build the same day. A CQ was sent on 20 m on the release candidate.
+- The receive-audio health check ran 48 windows on the release candidate. Four checks passed; the codec-underrun check failed on 2 of 47 windows (4 underruns in 8 minutes). No cause is known.
+
+**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md). The `rearm_current` row now names the busy-station resume and re-call as its automatic triggers.
+
+### v2.1.0 - 2026-11-22
 
 **FT8 decodes about 20% more stations per cycle, the spectrum no longer breaks up on a busy band, and live spots work again.**
 
@@ -1388,7 +1467,7 @@ Every goal on the original roadmap is met in v2.0.0. What remains is proof on th
 
 - **Source code:** [GitHub Repository](https://github.com/SteffenLav/qmx-panadapter)
 - **Releases:** [GitHub Releases](https://github.com/SteffenLav/qmx-panadapter/releases)
-- **User Guide:** [PDF](QMX-Panadapter-UserGuide-v2.1.0.pdf) or [Web](quick-start.md)
+- **User Guide:** [PDF](QMX-Panadapter-UserGuide-v2.2.0.pdf) or [Web](quick-start.md)
 - **Build Guide:** [Build from Source](build/build.md)
 - **Technical Details:** [CLAUDE.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/CLAUDE.md)
 

@@ -461,8 +461,12 @@ void cat_request_mode(const char *mode);
  * SESSION, never per burst - a burst-by-burst guard would be thousands of
  * EEPROM writes over a night of beaconing. */
 void    cat_request_pa_voltage_x10(uint16_t v_x10);
+/* T219: same write, but reads the radio's current value first and reports it
+ * to wspr_pa_decl_note_prior() before writing. WSPR's declared power only. */
+void    cat_request_pa_voltage_x10_noting_prior(uint16_t v_x10);
 void    cat_query_pa_voltage(void);
 int16_t cat_get_pa_voltage_x10(void);   /* -1 until the radio has answered */
+bool    cat_pa_voltage_settled(void);   /* T219: no PA write or read-back in flight */
 
 void cat_request_ssb_bandwidth(uint32_t hz);
 
@@ -738,6 +742,10 @@ bool cat_user_pause_active(void);
  * Cheap, invisible when IQ was already on, and the first thing worth trying
  * when the radio has stopped streaming audio while still answering CAT. */
 void cat_request_iq_reassert(void);
+/* Called when the CAT RX watchdog finds the radio silent. Returns true if the
+ * host takes over the recovery (it closes and reopens its own serial port,
+ * and that raises the normal disconnect). Weak, false on the Tab5. */
+bool cat_link_silent_hook(void);
 
 /*
  * Request a CW filter width (Hz). Deferred to the poll task as

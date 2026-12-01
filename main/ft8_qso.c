@@ -27,9 +27,11 @@
 
 #include "esp_timer.h"   // the sticky-timeout expiry clock
 #include "ft8_qso.h"
+#include "ft8_hop.h"     // ft8_hop_cq_parity - the CQ period while hopping
 #include "ft8_robot.h"   // ft8_band_change_stand_down also stands the robot down
 #include "ft8_pileup.h"
 #include "ft8_greylist.h"
+#include "ft8_hash.h"   // ft8_hash_seed() - the target's hash, issue #31
 #include "ft8_hound.h"  // Fox/Hound (DXpedition) rules - see the s_hound_active notes
 #include "ft8_tx.h"
 #include "ft8_test.h"   // ft8_op_mode_get()/ft8_op_mode_protocol() - sub-mode, for ADIF MODE
@@ -1193,6 +1195,23 @@ static void rearm_current(void)
         }
     }
 
+    /* Band hop with the CQ split on: EVEN in the 1st half of each stay, ODD in
+     * the 2nd (operator, 2026-11-26 - the two periods are two channels on one
+     * band, and both should be called). Only the CQ itself; a reply's period
+     * comes from the station it answers. */
+    if (st == FT8_QSO_CQ) {
+        int hp = -1;
+        const int plan = ft8_hop_cq_plan(&hp);
+        if (plan == 1) {
+            ESP_LOGI(TAG, "CQ split: waiting for the %s slot of this half", hp ? "ODD" : "EVEN");
+            return;    /* cq_listen_for_answers() re-arms next RX slot */
+        }
+        if (plan == 0) {
+            req.use_parity     = true;
+            req.want_even_slot = (hp == 0);
+        }
+    }
+
     // A partner visibly working somebody else is no longer held through here -
     // ft8_qso_advance() abandons the pounce outright the moment it sees that
     // (2026-11-02), so there is nothing left for rearm_current() to suppress.
@@ -1438,16 +1457,51 @@ static void relocate_tone_if_clashing(bool is_cq)
 // The auto path only ever re-engages a station the operator already chose to
 // work, within the window - not a new unattended-TX category.
 #define QSO_RESUME_WINDOW_SEC 300
-static char             s_resume_call[FT8_CALL_MAX_LEN];
-static ft8_qso_state_t  s_resume_state;
-static ft8_tx_request_t s_resume_req;       // the message we were repeating
-static bool             s_resume_have_req;
-static char             s_resume_rst_sent[8], s_resume_rst_rcvd[8];
-static char             s_resume_fd_exch[FT8_FD_EXCH_LEN];
-static bool             s_resume_from_cq;
-static int              s_resume_freq_hz;
-static int              s_resume_partner_hz;
-static int64_t          s_resume_at;        // time(NULL) at abandonment
+/* ⭐ FOUR RECORDS, NOT ONE (operator, 2026-11-24). With a single record,
+ * every new drop overwrote the last: M7JVH was dropped for being busy at
+ * 312.6 s, IQ5PJ at 446.4 s replaced him, and M7JVH's CQ at 518.1 s - inside
+ * the window, with us free - was never re-called. Four covers a busy evening
+ * of pounces inside the 5-minute window; when all four are live the OLDEST is
+ * the one given up. One record per callsign: saving the same station again
+ * refreshes its entry. PSRAM, not internal RAM - each record carries a full
+ * ft8_tx_request_t and internal RAM is the scarce one (project memory:
+ * internal RAM .bss audit). */
+#define QSO_RESUME_MAX 4
+typedef struct {
+    char             call[FT8_CALL_MAX_LEN];   // empty = free slot
+    ft8_qso_state_t  state;
+    ft8_tx_request_t req;                       // the message we were repeating
+    char             rst_sent[8], rst_rcvd[8];
+    char             fd_exch[FT8_FD_EXCH_LEN];
+    bool             from_cq;
+    int              freq_hz;
+    int              partner_hz;
+    int64_t          at;                        // time(NULL) at abandonment
+    /* Set only when the record was saved because the partner was BUSY with a
+     * third party (the partner_busy_with() abandon in ft8_qso_advance()). Such
+     * a partner did nothing wrong - they picked someone else first - so when
+     * they finish with that station (73/RR73/RRR to them, or a fresh CQ)
+     * inside the window, we call them again: resume_target_free_heard().
+     * Operator, 2026-11-24, after HB9SFL sent "N8MZN HB9SFL 73" 57 s after
+     * dropping us and nothing re-called: "i should have retried working him
+     * automatically after his 73 to the other station". A timeout or an abort
+     * leaves it false: a station that never answered is not re-called just
+     * because it went on to work others. */
+    bool             recall;
+    /* Fox/Hound state (issue #26, Dan AD8LV, 2026-12-01). Not saved before,
+     * so every restored session ran as an ordinary pounce: calls from the
+     * ordinary tone, and the busy-abandon (guarded only by !s_hound_active)
+     * fired on a Fox that is busy by definition. */
+    bool             hound_active;
+    int              hound_tone_hz;
+    /* Who the partner was busy with when we dropped it (recall records only).
+     * A message from the partner to ANYONE ELSE means that QSO has ended, even
+     * if its RR73 was never decoded - and a DX station's RR73 goes out once, so
+     * it is the most-missed message of all (issue #27.2, Dan AD8LV: TO9W's
+     * RR73s were routinely absent, so the recall never fired). */
+    char             busy_with[FT8_CALL_MAX_LEN];
+} resume_rec_t;
+static EXT_RAM_BSS_ATTR resume_rec_t s_resume[QSO_RESUME_MAX];
 
 // True while we're draining the pileup (auto-work-pileup): the current QSO was
 // started by try_start_pileup_pounce(). Lets a timed-out pileup pounce advance
@@ -1457,64 +1511,148 @@ static bool             s_pileup_active;
 
 // Snapshot the current exchange as resumable. Call under lock(), BEFORE the
 // abandon path mutates state. Only exchange states are worth resuming.
-static void resume_record_save_locked(void)
+// Returns the record's index, or -1 if nothing was saved (so the busy-abandon
+// path can mark exactly that record for re-call).
+static int resume_record_save_locked(void)
 {
-    if (!s_target[0] || !s_have_cur) return;
+    if (!s_target[0] || !s_have_cur) return -1;
     if (s_state != FT8_QSO_WAIT_RPT && s_state != FT8_QSO_WAIT_ROGER &&
-        s_state != FT8_QSO_WAIT_RR73) return;
-    strncpy(s_resume_call, s_target, sizeof(s_resume_call) - 1);
-    s_resume_call[sizeof(s_resume_call) - 1] = '\0';
-    s_resume_state    = s_state;
-    s_resume_req      = s_cur_req;
-    s_resume_have_req = true;
-    memcpy(s_resume_rst_sent, s_rst_sent, sizeof(s_resume_rst_sent));
-    memcpy(s_resume_rst_rcvd, s_rst_rcvd, sizeof(s_resume_rst_rcvd));
-    memcpy(s_resume_fd_exch,  s_fd_their_exch, sizeof(s_resume_fd_exch));
-    s_resume_from_cq  = s_from_cq;
-    s_resume_freq_hz  = s_freq_hz;
-    s_resume_partner_hz = s_partner_freq_hz;
-    s_resume_at       = (int64_t)time(NULL);
+        s_state != FT8_QSO_WAIT_RR73) return -1;
+    const int64_t now = (int64_t)time(NULL);
+    int k = -1;
+    for (int i = 0; i < QSO_RESUME_MAX; i++)          // same station: refresh it
+        if (s_resume[i].call[0] && strcmp(s_resume[i].call, s_target) == 0) { k = i; break; }
+    if (k < 0)                                          // a free or expired slot
+        for (int i = 0; i < QSO_RESUME_MAX; i++)
+            if (!s_resume[i].call[0] ||
+                now - s_resume[i].at > QSO_RESUME_WINDOW_SEC) { k = i; break; }
+    if (k < 0) {                                        // all live: give up the oldest
+        k = 0;
+        for (int i = 1; i < QSO_RESUME_MAX; i++)
+            if (s_resume[i].at < s_resume[k].at) k = i;
+        ESP_LOGI(TAG, "resume: all %d records live - dropping %s (oldest) for %s",
+                 QSO_RESUME_MAX, s_resume[k].call, s_target);
+    }
+    resume_rec_t *r = &s_resume[k];
+    /* memcpy, not strncpy: both are FT8_CALL_MAX_LEN arrays, and GCC on the
+     * Tab5 build rejects strncpy(dst, src, sizeof - 1) between equal-size
+     * arrays as -Werror=stringop-truncation. The host compiler did not, so
+     * 70860ad7 reached main uncompiled for the P4. */
+    _Static_assert(sizeof(r->call) == sizeof(s_target), "resume call size");
+    memcpy(r->call, s_target, sizeof(r->call));
+    r->call[sizeof(r->call) - 1] = '\0';
+    r->state      = s_state;
+    r->req        = s_cur_req;
+    memcpy(r->rst_sent, s_rst_sent, sizeof(r->rst_sent));
+    memcpy(r->rst_rcvd, s_rst_rcvd, sizeof(r->rst_rcvd));
+    memcpy(r->fd_exch,  s_fd_their_exch, sizeof(r->fd_exch));
+    r->from_cq    = s_from_cq;
+    r->freq_hz    = s_freq_hz;
+    r->partner_hz = s_partner_freq_hz;
+    r->at         = now;
+    r->recall     = false;              // only the busy-abandon path sets it
+    r->hound_active  = s_hound_active;
+    r->hound_tone_hz = s_hound_tone_hz;
+    r->busy_with[0]  = '\0';            // only the busy-abandon path sets it
+    return k;
 }
 
-static bool resume_record_fresh(const char *call)
+// Index of a live (inside the window) record for `call`, or -1.
+static int resume_record_find(const char *call)
 {
-    if (!s_resume_call[0] || !s_resume_have_req || !call || !call[0]) return false;
-    if (strcmp(s_resume_call, call) != 0) return false;
-    return ((int64_t)time(NULL) - s_resume_at) <= QSO_RESUME_WINDOW_SEC;
+    if (!call || !call[0]) return -1;
+    const int64_t now = (int64_t)time(NULL);
+    for (int i = 0; i < QSO_RESUME_MAX; i++) {
+        if (!s_resume[i].call[0] || strcmp(s_resume[i].call, call) != 0) continue;
+        return (now - s_resume[i].at <= QSO_RESUME_WINDOW_SEC) ? i : -1;
+    }
+    return -1;
 }
 
-// Restore the abandoned exchange and re-arm its last outgoing message; the
+int ft8_qso_recall_list(ft8_qso_recall_t *out, int max)
+{
+    if (!out || max <= 0) return 0;
+    const int64_t now = (int64_t)time(NULL);
+    int n = 0;
+    lock();
+    for (int i = 0; i < QSO_RESUME_MAX && n < max; i++) {
+        const resume_rec_t *r = &s_resume[i];
+        if (!r->call[0] || !r->recall) continue;
+        int left = (int)(QSO_RESUME_WINDOW_SEC - (now - r->at));
+        if (left <= 0) continue;
+        /* Bounded copy, not snprintf: GCC on the P4 build flags "%s" of a
+         * PSRAM struct member as a -Werror=format-truncation. */
+        size_t L = strnlen(r->call, sizeof r->call);
+        if (L >= sizeof out[n].call) L = sizeof out[n].call - 1;
+        memcpy(out[n].call, r->call, L);
+        out[n].call[L] = '\0';
+        out[n].secs_left = left;
+        n++;
+    }
+    unlock();
+    return n;
+}
+
+int ft8_qso_recall_cancel(const char *call)
+{
+    int n = 0;
+    lock();
+    for (int i = 0; i < QSO_RESUME_MAX; i++) {
+        resume_rec_t *r = &s_resume[i];
+        if (!r->call[0] || !r->recall) continue;
+        if (call && call[0] && strcasecmp(r->call, call) != 0) continue;
+        ESP_LOGI(TAG, "resume: recall of %s cancelled by the operator", r->call);
+        r->call[0] = '\0';
+        n++;
+    }
+    unlock();
+    return n;
+}
+
+// Forget `call`'s record, if any. Caller holds lock().
+static void resume_record_drop_locked(const char *call)
+{
+    if (!call || !call[0]) return;
+    for (int i = 0; i < QSO_RESUME_MAX; i++)
+        if (s_resume[i].call[0] && strcmp(s_resume[i].call, call) == 0)
+            s_resume[i].call[0] = '\0';
+}
+
+// Restore abandoned exchange k and re-arm its last outgoing message; the
 // normal advance() flow then processes whatever the partner sends next (an
 // R-report/RR73 heard this very slot advances immediately). One-shot: the
 // record is consumed. Caller ensures the machine is idle/interruptible.
-static void resume_restore(void)
+static void resume_restore(int k)
 {
+    if (k < 0 || k >= QSO_RESUME_MAX) return;
     lock();
-    strncpy(s_target, s_resume_call, sizeof(s_target) - 1);
+    resume_rec_t *r = &s_resume[k];
+    memcpy(s_target, r->call, sizeof(s_target));   // equal sizes, see save
     s_target[sizeof(s_target) - 1] = '\0';
-    s_state        = s_resume_state;
-    s_cur_req      = s_resume_req;
+    s_state        = r->state;
+    s_cur_req      = r->req;
     s_have_cur     = true;
-    memcpy(s_rst_sent, s_resume_rst_sent, sizeof(s_rst_sent));
-    memcpy(s_rst_rcvd, s_resume_rst_rcvd, sizeof(s_rst_rcvd));
-    memcpy(s_fd_their_exch, s_resume_fd_exch, sizeof(s_fd_their_exch));
-    s_from_cq      = s_resume_from_cq;
-    s_freq_hz      = s_resume_freq_hz;
-    s_partner_freq_hz = s_resume_partner_hz;
+    memcpy(s_rst_sent, r->rst_sent, sizeof(s_rst_sent));
+    memcpy(s_rst_rcvd, r->rst_rcvd, sizeof(s_rst_rcvd));
+    memcpy(s_fd_their_exch, r->fd_exch, sizeof(s_fd_their_exch));
+    s_from_cq      = r->from_cq;
+    s_freq_hz      = r->freq_hz;
+    s_partner_freq_hz = r->partner_hz;
+    s_hound_active  = r->hound_active;
+    s_hound_tone_hz = r->hound_tone_hz;
     s_missed_slots = 0;
     s_min_scan_utc = 0;             // partner is audible NOW - scan immediately
-    s_resume_call[0]  = '\0';
-    s_resume_have_req = false;
+    r->call[0]     = '\0';
     unlock();
 }
 
 // Did the abandoned partner transmit a message addressed to us THIS slot?
 // (Runs on the decode task - the ~11 KB stack snapshot is fine there, same
 // pattern as capture_pileup_callers.)
-static bool resume_comeback_heard(int64_t slot_sec)
+// Returns the record index, or -1.
+static int resume_comeback_heard(int64_t slot_sec)
 {
-    if (!s_my_call[0]) return false;
-    if (!resume_record_fresh(s_resume_call)) return false;
+    if (!s_my_call[0]) return -1;
     ft8_call_t snap[FT8_CALL_TABLE_SIZE];
     int n = 0;
     ft8_screen_get_all(snap, FT8_CALL_TABLE_SIZE, &n);
@@ -1524,10 +1662,44 @@ static bool resume_comeback_heard(int64_t slot_sec)
         if (!split_msg3(snap[i].last_text, t1, sizeof(t1), t2, sizeof(t2),
                         rest, sizeof(rest))) continue;
         if (strcmp(t1, s_my_call) != 0) continue;
-        if (strcmp(t2, s_resume_call) != 0) continue;
-        return true;
+        int k = resume_record_find(t2);
+        if (k >= 0) return k;
     }
-    return false;
+    return -1;
+}
+
+// Did a partner we dropped for being BUSY finish with that station THIS slot?
+// Their message must be a sign-off to a third party (73 / RR73 / RRR - the same
+// three words partner_busy_with() reads as "free") or a fresh CQ. A message to
+// US is the comeback path, not this one. Returns the record index, or -1.
+static int resume_target_free_heard(int64_t slot_sec)
+{
+    if (!s_my_call[0]) return -1;
+    ft8_call_t snap[FT8_CALL_TABLE_SIZE];
+    int n = 0;
+    ft8_screen_get_all(snap, FT8_CALL_TABLE_SIZE, &n);
+    for (int i = 0; i < n; i++) {
+        if (snap[i].last_utc != slot_sec) continue;
+        int k = resume_record_find(snap[i].call);
+        if (k < 0 || !s_resume[k].recall) continue;
+        const char *text = snap[i].last_text;
+        if (strncmp(text, "CQ ", 3) == 0) return k;
+        char t1[16], t2[16], rest[FT8_FD_EXCH_LEN];
+        if (!split_msg3(text, t1, sizeof(t1), t2, sizeof(t2), rest, sizeof(rest)))
+            continue;
+        if (strcmp(t1, s_my_call) == 0) continue;       // to us: the comeback path
+        if (strcmp(t2, snap[i].call) != 0) continue;
+        if (strcmp(rest, "73") == 0 || strcmp(rest, "RR73") == 0 ||
+            strcmp(rest, "RRR") == 0) return k;
+        // Now working somebody NEW: the QSO we were dropped for has ended,
+        // whether or not its sign-off was decoded (#27.2).
+        if (s_resume[k].busy_with[0] && strcmp(t1, s_resume[k].busy_with) != 0) {
+            ESP_LOGI(TAG, "resume: %s moved on from %s to %s - their QSO is over",
+                     snap[i].call, s_resume[k].busy_with, t1);
+            return k;
+        }
+    }
+    return -1;
 }
 
 // No progress this RX slot. Count it; on the Nth, give up on this station -
@@ -1710,16 +1882,49 @@ bool ft8_qso_start(const ft8_tx_request_t *tx1_req, char *err, size_t err_len)
 
     if (!load_my_call(err, err_len)) return false;
 
+    /* Store the target's callsign hash. A Fox sends its own call ONLY as a
+     * 10-bit hash in the compound "c1 RR73; c2 <c3> rpt" form, so if we never
+     * decoded its full call the answer to us read "<...>" and could not be
+     * matched to the station we are calling (issue #31). We know the call:
+     * we are calling it. */
+    ft8_hash_seed(tx1_req->target_call);
+
     // RESUME: re-pouncing a partner we abandoned within the last few minutes
     // continues the exchange where it stopped (re-arms the last message we
     // were sending; their next R-report/RR73/73 advances normally) instead of
     // restarting from TX1 - "just finish QSOs if they get broken up"
     // (operator request 2026-07-16).
-    if (resume_record_fresh(tx1_req->target_call)) {
+    int rk = resume_record_find(tx1_req->target_call);
+    /* ⛔ THE RECORD MUST AGREE WITH THE HOUND DECISION THIS TAP MAKES. This
+     * branch returned before the hound decision below, so a tap that the
+     * confirm dialog announced "as HOUND" restored whatever the record held -
+     * for TO9W an ordinary pounce, which the busy-abandon dropped at once and
+     * saved again: tap, "busy - moving on", idle (issue #26.2, Dan AD8LV,
+     * 2026-12-01). The F/H exchange and the ordinary ladder are different
+     * state machines, so a record of the other kind cannot be continued -
+     * forget it and start the exchange fresh. Same rule as the dialog
+     * (ft8_tx_modal) and the fresh start: hound enabled, tone below the Fox
+     * limit. */
+    if (rk >= 0) {
+        int  hz_now    = partner_tone_hz(tx1_req->target_call);
+        bool hound_now = ft8_hound_enabled(ft8_hound_mode()) &&
+                         hz_now > 0 && hz_now < FT8_HOUND_FOX_MAX_HZ;
+        if (hound_now != s_resume[rk].hound_active) {
+            ESP_LOGI(TAG, "resume (manual): %s record is %s, this start is %s - "
+                          "starting afresh", tx1_req->target_call,
+                     s_resume[rk].hound_active ? "hound" : "ordinary",
+                     hound_now ? "hound" : "ordinary");
+            lock();
+            resume_record_drop_locked(tx1_req->target_call);
+            unlock();
+            rk = -1;
+        }
+    }
+    if (rk >= 0) {
         char who[FT8_CALL_MAX_LEN];
-        strncpy(who, s_resume_call, sizeof(who) - 1);
+        strncpy(who, s_resume[rk].call, sizeof(who) - 1);
         who[sizeof(who) - 1] = '\0';
-        resume_restore();
+        resume_restore(rk);
         ft8_pileup_remove(who);
         arm_current_if_idle();
         ft8_status_set("QSO %s: resuming where we left off", who);
@@ -2027,6 +2232,15 @@ bool ft8_qso_start_cq(const ft8_tx_request_t *cq_req, char *err, size_t err_len)
     // lock to the parity of the first TX slot so re-arms always target the
     // same slot type and the opposite slot stays free for RX.
     ft8_tx_request_t req_copy = *cq_req;
+    /* Band hop CQ split: its period wins, and a WAIT defers the first CQ to
+     * the run's per-slot re-arm (Sim 2026-11-26: the first CQ ignored the
+     * split). */
+    int hop_par = -1;
+    const int hop_plan = ft8_hop_cq_plan(&hop_par);
+    if (hop_plan >= 0) {
+        req_copy.use_parity     = true;
+        req_copy.want_even_slot = (hop_par == 0);
+    }
     if (!req_copy.use_parity) {
         int64_t next_slot = next_slot_sec(false, false, req_copy.protocol);
         req_copy.use_parity     = true;
@@ -2034,7 +2248,9 @@ bool ft8_qso_start_cq(const ft8_tx_request_t *cq_req, char *err, size_t err_len)
     }
 
     char arm_err[64];
-    if (!ft8_tx_arm(&req_copy, arm_err, sizeof(arm_err))) {
+    if (hop_plan == 1)
+        ESP_LOGI(TAG, "CQ split: first CQ waits for the %s slot of this half", hop_par ? "ODD" : "EVEN");
+    else if (!ft8_tx_arm(&req_copy, arm_err, sizeof(arm_err))) {
         if (err) snprintf(err, err_len, "%s", arm_err);
         return false;
     }
@@ -2308,7 +2524,22 @@ typedef enum {
     PILE_SKIP_WORKED_BEFORE,
     PILE_SKIP_WORKED_RECENTLY,
     PILE_SKIP_GREYLIST,
+    PILE_SKIP_NOT_HEARD,
 } pile_skip_t;
+
+/* Auto-work only a caller heard in one of their last two slots.
+ *
+ * ⛔ The pile-up keeps an entry for an hour (PILEUP_MAX_AGE_S, ft8_pileup.c),
+ * which is right for the operator picking from the list by hand - he can see
+ * the age. The automatic drain had no age test at all. Seen 2026-11-24:
+ * U01YXC was decoded ONCE ('OZ1LAV U01YXC RQ47', an AP decode) while we were
+ * working IK2LHP, never again, and the drain took him 76 s later and sent our
+ * report six times - three minutes - to nobody. A caller who is still waiting
+ * repeats every 30 s; one missed in two of their slots has gone, or was never
+ * there. 75 s from the slot start they were last heard in = their previous
+ * slot or the one before (30 s per own-parity slot, plus the ~13 s into our
+ * slot at which this runs, plus margin). Manual picks are not affected. */
+#define PILEUP_AUTO_MAX_AGE_S 75
 
 static const char *pile_skip_name(pile_skip_t r)
 {
@@ -2316,6 +2547,7 @@ static const char *pile_skip_name(pile_skip_t r)
     case PILE_SKIP_WORKED_BEFORE:   return "worked-before";
     case PILE_SKIP_WORKED_RECENTLY: return "worked just now";
     case PILE_SKIP_GREYLIST:        return "grey-listed";
+    case PILE_SKIP_NOT_HEARD:       return "not heard lately";
     default:                        return "ok";
     }
 }
@@ -2349,10 +2581,15 @@ static int pileup_pick_best(const ft8_pileup_entry_t *pile, int n,
                             const qmx_settings_t *qs, pile_skip_t *why)
 {
     int best = -1;
+    const int64_t now = (int64_t)time(NULL);
     for (int i = 0; i < n; i++) {
         if (!pile[i].call[0]) { why[i] = PILE_OK; continue; }
         why[i] = pileup_candidate_skip(pile[i].call, qs);
         if (why[i] != PILE_OK) continue;
+        if (now - pile[i].last_seen_utc > PILEUP_AUTO_MAX_AGE_S) {
+            why[i] = PILE_SKIP_NOT_HEARD;
+            continue;
+        }
         if (best < 0 || pile[i].snr_db > pile[best].snr_db) best = i;
     }
     return best;
@@ -3121,10 +3358,9 @@ static void finish_wait_done(const char *target)
 
             // A completed QSO with this call supersedes any older resumable
             // half-QSO - never auto-resume into a duplicate afterwards.
-            if (s_resume_call[0] && strcmp(s_resume_call, target) == 0) {
-                s_resume_call[0]  = '\0';
-                s_resume_have_req = false;
-            }
+            lock();
+            resume_record_drop_locked(target);
+            unlock();
 
             // Build and save the ADIF record.
             qmx_settings_t qs;
@@ -3573,14 +3809,39 @@ static void ft8_qso_advance_body(int64_t slot_sec)
         unlock();
         bool interruptible = (st0 == FT8_QSO_IDLE || st0 == FT8_QSO_DONE ||
                               st0 == FT8_QSO_TIMEOUT || st0 == FT8_QSO_CQ);
-        if (interruptible && resume_comeback_heard(slot_sec)) {
+        int rk = interruptible ? resume_comeback_heard(slot_sec) : -1;
+        int fk = (interruptible && rk < 0) ? resume_target_free_heard(slot_sec) : -1;
+        if (rk >= 0) {
             char who[FT8_CALL_MAX_LEN];
-            strncpy(who, s_resume_call, sizeof(who) - 1);
+            strncpy(who, s_resume[rk].call, sizeof(who) - 1);
             who[sizeof(who) - 1] = '\0';
             if (st0 == FT8_QSO_CQ) ft8_tx_disarm();
-            resume_restore();
+            resume_restore(rk);
             ft8_status_set("QSO %s: partner came back - resuming", who);
             ESP_LOGI(TAG, "resume (auto): %s heard again - continuing exchange", who);
+        } else if (fk >= 0) {
+            /* They finished with the station they chose over us: call again
+             * with the message we were repeating. Their answer cannot come
+             * before the slot after our burst, so this slot and the next are
+             * not misses. */
+            char who[FT8_CALL_MAX_LEN];
+            strncpy(who, s_resume[fk].call, sizeof(who) - 1);
+            who[sizeof(who) - 1] = '\0';
+            if (st0 == FT8_QSO_CQ) ft8_tx_disarm();
+            resume_restore(fk);
+            lock();
+            s_min_scan_utc = slot_sec + 30;
+            unlock();
+            /* ⛔ ARM IT NOW. resume_restore() only puts the request back; the
+             * comeback path gets its arm from the WAIT_* handler processing
+             * the partner's message, but here there is no message to us, so
+             * nothing armed and the call waited for some later trigger. Seen
+             * on its first run, 2026-11-24: re-call at 215.9 s, first burst
+             * only at 245.6 s, one slot after IK2LHP's next CQ re-triggered
+             * it. Same helper the state changes use - not a new arming site. */
+            arm_current_replacing_armed();
+            ft8_status_set("QSO %s: free again - calling", who);
+            ESP_LOGI(TAG, "resume (re-call): %s finished with the other station - calling again", who);
         }
     }
 
@@ -3764,7 +4025,18 @@ static void ft8_qso_advance_body(int64_t slot_sec)
     // in every single slot - that is what a Fox IS - so this would fire
     // immediately on every pounce. Being ignored while it works its queue is
     // the normal hound experience, and the ordinary miss/timeout path handles it.
-    if (!found && !from_cq && target[0] && !s_hound_active &&
+    /* "Keep calling while busy" (issue #30): for the operator's OWN pounce,
+     * skip the abandon and let the ordinary miss/timeout path run, as WSJT-X
+     * keeps calling while Enable TX is lit. The robot and Auto-work-pileup
+     * picked the target off a list, so they always move on. */
+    bool keep_calling = false;
+    {
+        lock();
+        bool picked_by_list = s_robot_started || s_pileup_active;
+        unlock();
+        keep_calling = !picked_by_list && settings_get_ft8_keep_calling_busy();
+    }
+    if (!found && !from_cq && target[0] && !s_hound_active && !keep_calling &&
         (st == FT8_QSO_WAIT_RPT || st == FT8_QSO_WAIT_ROGER || st == FT8_QSO_WAIT_RR73)) {
         char with[FT8_CALL_MAX_LEN] = {0};
         if (partner_busy_with(target, with, sizeof with)) {
@@ -3778,6 +4050,19 @@ static void ft8_qso_advance_body(int64_t slot_sec)
             ft8_status_set("%s busy with %s - moving on",
                            target, with[0] ? with : "someone");
             lock();
+            /* ⛔ SAVE THE RESUME RECORD FIRST. The history note at
+             * partner_busy_with() promised that the 5-minute resume window
+             * "still re-engages automatically if the target addresses us
+             * again" - but this path never saved one, so nothing could. Seen
+             * 2026-11-24: HB9SFL took N8MZN over us (abandoned here at
+             * 112.7 s), then sent "OZ1LAV HB9SFL R-21" twice, 207 s and 237 s
+             * later, and nothing answered. The timeout and abort paths have
+             * always saved; this one was added later without it. */
+            int rk = resume_record_save_locked();
+            if (rk >= 0) {
+                s_resume[rk].recall = true;
+                snprintf(s_resume[rk].busy_with, sizeof s_resume[rk].busy_with, "%s", with);
+            }
             s_state         = FT8_QSO_IDLE;
             s_target[0]     = '\0';
             s_have_cur      = false;
@@ -4459,6 +4744,16 @@ void ft8_qso_abort(void)
     // A mid-exchange abort is resumable too (no-op for CQ/idle aborts - the
     // save helper only records WAIT_* exchange states).
     resume_record_save_locked();
+    /* The aborted station is no longer "being worked", so its row drops the
+     * orange working highlight now, not when MANUAL_TARGET_TTL_S (5 min) runs
+     * out. The pounce paths set s_manual_target as well as s_target, and
+     * ft8_qso_get_working_target() falls back to it once the state is IDLE -
+     * so a pounce cancelled before it ever transmitted stayed orange
+     * (operator, 2026-11-24: "please leave him unhighlighted as i changed my
+     * mind"). Only when it names the station being aborted: a manual target
+     * for someone else is not ours to clear. */
+    if (target[0] && s_manual_target[0] && strcmp(s_manual_target, target) == 0)
+        s_manual_target[0] = '\0';
     s_state         = FT8_QSO_IDLE;
     s_target[0]     = '\0';
     s_have_cur      = false;
@@ -4514,10 +4809,7 @@ bool ft8_qso_skip_exchange(char *skipped, size_t skipped_len,
     ft8_qso_abort();
 
     lock();
-    if (strcmp(s_resume_call, target) == 0) {
-        s_resume_call[0]  = '\0';
-        s_resume_have_req = false;
-    }
+    resume_record_drop_locked(target);
     unlock();
 
     /* ⛔ The grey-list entry is what stops the robot answering this station's

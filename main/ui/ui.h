@@ -97,10 +97,6 @@ void ui_toast_alert_ms(const char *msg, uint32_t ms);
  * anything they have to ACT on: a toast leaves on its own whether or not it
  * was read. Wraps, so the text may be as long as it needs to be. */
 void ui_notice(const char *title, const char *msg);
-/* #298: arm the one-time "you can switch back" notice. Called from main.c with
- * the stored flag; a unit that has already been told never arms it. */
-void ui_still_notice_arm(bool armed);
-
 // The QMX was found receiving on VFO B or Split and has been switched to VFO A
 // (the panadapter reads and writes VFO A only). Tells the operator, because we
 // changed their radio. Safe off the LVGL thread.
@@ -727,6 +723,11 @@ void ui_kbd_set_buttons(lv_obj_t *save_btn, lv_obj_t *cancel_btn);
 // is the visible one. Register once at build time; deletion deregisters.
 void ui_kbd_add_scrollable(lv_obj_t *obj);
 
+/* An open dropdown's list: every option when it fits on screen, otherwise cut
+ * to the screen and scrollable (finger and mouse wheel). Call from the
+ * dropdown's LV_EVENT_CLICKED handler, after any font change. */
+void ui_dropdown_list_unfold(lv_obj_t *list);
+
 // User-defined keyboard shortcuts (#233). Bindings store an ACTION ID, so the
 // numbering in ui.c's k_kbd_actions[] is a persisted contract: append freely,
 // never renumber. ui_kbd_bindings_set() validates and persists in one step.
@@ -763,3 +764,17 @@ void ui_drawer_map_masks(uint64_t *basic, uint64_t *adv);
  * or reboot your QMX/+" prompt stays hidden: obeying it mid-boot starves
  * internal RAM for the whole session. */
 void ui_notify_boot_complete(void);
+
+/* ---- T216: the spectrum/waterfall split (Robert VE7ZN) -------------------
+ * Long-press the frequency scale between the two panes, then drag. Shared by
+ * the panadapter, CW and RTTY pages because all three show the SAME spectrum
+ * and waterfall objects - there is one of each, hidden and slid per mode.
+ * ui_set_spectrum_h() clamps to 100..400 px, persists, and must run on the
+ * LVGL thread.
+ *
+ * ⚠ A config IMPORT (qmx-config.txt "spectrum_h") writes the setting but does
+ * NOT move the panes - config_io runs off the LVGL thread and nothing here
+ * polls. The imported split appears at the next boot. There is no web control
+ * for the same reason; the gesture is the only live path. */
+void ui_set_spectrum_h(int h);
+int  ui_get_spectrum_h(void);

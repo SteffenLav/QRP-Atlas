@@ -579,10 +579,10 @@ and the control was not reachable from the WSPR page at all.
 
 ## Bluetooth mouse and keyboard
 
-A Bluetooth mouse is the one pointer that works **while the QMX is plugged in**.
-A USB mouse cannot: the radio occupies the Tab5's only USB host, and sharing it
-through a hub does not work on this hardware — both devices end up disabled. A
-Bluetooth mouse never touches that port, so the radio keeps its connection.
+A Bluetooth mouse works **while the QMX is plugged in** and needs no cable. A USB
+mouse and a USB keyboard can do the same through a **USB hub**, with the QMX on the
+same hub: see [USB Mouse, Keyboard and QMX on One Port](usb-hub.md) for what to buy
+and how to connect it.
 
 For anyone operating with cold or unsteady hands, that is the point: every menu,
 button and drawer control becomes a click instead of a precise tap on glass.
@@ -622,8 +622,9 @@ and has three states:
 | **Blue** | A mouse or keyboard is ready to use |
 
 **What works:** moving the pointer, left click, and the scroll wheel — the wheel
-scrolls whatever is under the pointer, so the decode list, the settings drawer
-and the manual all scroll.
+scrolls whatever is under the pointer, so the decode list, the settings drawer,
+the manual and an open dropdown list all scroll. A long dropdown list stays on
+screen *(v2.1.1)*.
 
 !!! note "The pointer disappears when the mouse sleeps"
     A Bluetooth mouse switches itself off after about half a minute of not being
@@ -770,6 +771,8 @@ What is sent, over the internet only and **never on the air**: your callsign and
 It does nothing at all until both your **callsign and grid** are set, and it is disabled outright in **Simulation Mode**, so practice contacts can never reach the public map. Uncheck this box to switch it off entirely.
 
 > The first report goes out 5–5½ minutes after switching on, so nothing appears immediately. To check it is working, look for **QMX Panadapter** under "Software in use" at [pskreporter.info/cgi-bin/pskstats.pl](https://pskreporter.info/cgi-bin/pskstats.pl).
+
+**Band hopping (FT8/FT4)** *(v2.2.0)* — Shown on the FT8 and FT4 pages. **Choose bands...** opens the band picker: tick two or more bands and the Tab5 moves between them, with a stay time and a CQ period per stay. CQ and auto-answer go with it, so it transmits on every ticked band. See [Band hopping](ft8-tx.md#band-hopping-ft8-and-ft4-v220).
 
 **FT8 Filters** — Include/exclude stations, set auto-reply priority, enable robot mode, grey-listing (see [FT8 Receive](ft8-rx.md) for details).
 
@@ -940,7 +943,7 @@ sooner.
 
 ### Taking the card out, and restarting the Tab5
 
-**The quick way: tap the battery** in the bottom bar. A window opens with two
+**The quick way: tap the battery** in the bottom bar *(v2.2.0)*. A window opens with two
 large buttons, a red **Power off** and a blue **Restart**. One tap on either acts
 at once; the window itself is the confirmation. Tap outside the window or
 **Cancel** to close it with nothing done. Power off here is the same safe

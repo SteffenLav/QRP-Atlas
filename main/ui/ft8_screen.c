@@ -14,6 +14,10 @@
 #include "ft8_tx.h"    // ft8_tx_get_parity_lock() - pause aging on our TX parity
 #include "ft8_test.h"  // ft8_op_mode_slot_ms() - protocol slot grid for row parity
 #include "storage/settings.h"  // ft8_filters_t.max_age_sec - operator-tunable row aging
+#include "ft8_hop.h"     // ft8_slot_dial() - the band a decode was heard on
+#include "cat/cat.h"     // cat_get_frequency() - the current band
+#include "adif/adif_log.h" // adif_log_band_for_freq()
+#include "ft8_dxped.h"     // Fox/Hound "c1 RR73; c2 <c3> rpt" - issue #31
 
 static const char *TAG = "ft8_screen";
 
@@ -113,6 +117,22 @@ static bool token_has_digit(const char *t, size_t len)
 
 bool ft8_screen_extract_call(const char *msg, char *out_call, size_t cap)
 {
+    // Fox/Hound compound "c1 RR73; c2 <c3> rpt": the sender is c3, the fourth
+    // token. Taking the second made a station called "RR73;" (issue #31).
+    // An unresolved "<...>" becomes "...", the same as in an ordinary message.
+    {
+        char c3[FT8_CALL_MAX_LEN + 2];
+        if (ft8_dxped_split(msg, NULL, 0, NULL, 0, c3, sizeof c3, NULL, 0)) {
+            size_t l = strlen(c3);
+            if (l >= 2 && c3[0] == '<' && c3[l - 1] == '>') {
+                memmove(c3, c3 + 1, l - 2);
+                c3[l - 2] = '\0';
+            }
+            if (!c3[0]) return false;
+            snprintf(out_call, cap, "%s", c3);
+            return true;
+        }
+    }
     // Locate token starts/lengths for up to 3 tokens.
     const char *t[3] = {NULL, NULL, NULL};
     size_t      len[3] = {0, 0, 0};
@@ -261,6 +281,27 @@ void ft8_screen_record_decode(const char *text,
                               int64_t utc_sec, int dt_ms)
 {
     char call[FT8_CALL_MAX_LEN];
+    if (!ft8_screen_slot_is_current(utc_sec)) {
+        ESP_LOGI(TAG, "late decode from before the band/mode change dropped: '%s'", text);
+        return;
+    }
+    /* Fox/Hound compound "c1 RR73; c2 <c3> rpt" (issue #31): store it as the
+     * ONE ordinary message that matters to us, so every reader of last_text
+     * (the QSO scan, the fox detector, the "calling me" flag, the web list)
+     * sees "<to> <de> <rest>" from the Fox. The half addressed to us wins;
+     * otherwise the report half. The raw text is in the log line below. */
+    char norm[FT8_TEXT_MAX_LEN];
+    bool fox_form = false;
+    if (strstr(text, "RR73; ")) {
+        char me[16];
+        settings_get_my_callsign(me, sizeof me);
+        for (char *q = me; *q; q++) if (*q >= 'a' && *q <= 'z') *q -= 32;
+        if (ft8_dxped_normalise(text, me, norm, sizeof norm)) {
+            ESP_LOGI(TAG, "Fox/Hound compound '%s' -> '%s'", text, norm);
+            text = norm;
+            fox_form = true;
+        }
+    }
     if (!ft8_screen_extract_call(text, call, sizeof(call))) {
         return;
     }
@@ -304,10 +345,15 @@ void ft8_screen_record_decode(const char *text,
     memcpy(e->last_text, text, n);
     e->last_text[n] = '\0';
     e->last_utc   = utc_sec;
+    if (fox_form) e->fox_form_utc = utc_sec;
     e->last_score = (int16_t)score;
     e->last_snr_db = (int16_t)snr_db;
     e->last_freq  = (int16_t)freq_off;
     e->last_dt_ms = (int16_t)dt_ms;
+    {
+        uint32_t d = ft8_slot_dial(utc_sec);
+        e->dial_hz = d ? d : cat_get_frequency();
+    }
     // Update grid ONLY if this message contains one - never clobber a stored
     // grid with empty when later messages omit it. A leftover unguarded
     // extract straight into e->last_grid used to do exactly that: every
@@ -357,8 +403,36 @@ bool ft8_screen_find_call(const char *call, ft8_call_t *out)
     return found;
 }
 
+/* Band of a row vs the radio's band now. A row with no dial, or a dial or
+ * radio outside every band, counts as current - the behaviour before rows
+ * carried a band, so nothing disappears that used to be shown. */
+static bool same_band(uint32_t row_hz, const char *cur_band)
+{
+    if (!row_hz || !cur_band || !cur_band[0]) return true;
+    const char *b = adif_log_band_for_freq(row_hz);
+    return !b[0] || strcmp(b, cur_band) == 0;
+}
+
+bool ft8_screen_row_on_current_band(const ft8_call_t *row)
+{
+    return row && same_band(row->dial_hz, adif_log_band_for_freq(cat_get_frequency()));
+}
+
+static void get_rows(ft8_call_t *out, int max, int *count_out, bool all_bands);
+
 void ft8_screen_get_all(ft8_call_t *out, int max, int *count_out)
 {
+    get_rows(out, max, count_out, false);
+}
+
+void ft8_screen_get_all_bands(ft8_call_t *out, int max, int *count_out)
+{
+    get_rows(out, max, count_out, true);
+}
+
+static void get_rows(ft8_call_t *out, int max, int *count_out, bool all_bands)
+{
+    const char *cur_band = adif_log_band_for_freq(cat_get_frequency());
     int n = 0;
     if (count_out) *count_out = 0;
     if (!out || max <= 0) return;
@@ -394,14 +468,14 @@ void ft8_screen_get_all(ft8_call_t *out, int max, int *count_out)
                 bool row_even = (sidx % 2) == 0;
                 if (row_even == tx_even) {
                     // Our TX parity: aging paused, keep the row visible.
-                    if (n < max) out[n++] = s_table[i];
+                    if (n < max && (all_bands || same_band(s_table[i].dial_hz, cur_band))) out[n++] = s_table[i];
                     continue;
                 }
             }
             s_table[i].occupied = false;   // station went quiet — drop it
             continue;
         }
-        if (n < max) out[n++] = s_table[i];
+        if (n < max && (all_bands || same_band(s_table[i].dial_hz, cur_band))) out[n++] = s_table[i];
     }
     if (s_mutex) xSemaphoreGive(s_mutex);
     if (count_out) *count_out = n;
@@ -421,6 +495,7 @@ int ft8_screen_active_count(void)
     bool tx_lock = ft8_tx_get_parity_lock(&tx_even);
     int  per_ms  = ft8_op_mode_slot_ms();
     int  stale_sec = row_stale_sec();
+    const char *cur_band = adif_log_band_for_freq(cat_get_frequency());
     if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(20)) != pdTRUE) {
         ESP_LOGW(TAG, "active_count: mutex timeout");
         return 0;
@@ -434,14 +509,33 @@ int ft8_screen_active_count(void)
             int64_t sidx = ((int64_t)s_table[i].last_utc * 1000 + per_ms / 2) / per_ms;
             if (((sidx % 2) == 0) != tx_even) continue;   // not our parity: genuinely stale
         }
+        if (!same_band(s_table[i].dial_hz, cur_band)) continue;   /* as get_all() */
         n++;
     }
     if (s_mutex) xSemaphoreGive(s_mutex);
     return n;
 }
 
+/* UTC second of the last clear. Set BEFORE the mutex, so even a clear that
+ * times out below still stops the old band's late decodes from entering. */
+static volatile int64_t s_valid_from_utc = 0;
+
+bool ft8_screen_slot_is_current(int64_t slot_sec)
+{
+    return slot_sec >= s_valid_from_utc;
+}
+
 void ft8_screen_clear(void)
 {
+    /* ⛔ THE LIST REFILLED FROM THE OLD BAND (operator, 2026-11-22, seen on
+     * bench1): 20 m -> 40 m, and 20 m stations stayed
+     * until they aged out. The clear itself worked; decodes of the slot
+     * captured on 20 m arrived AFTER it - the slot's own decode about 1 s
+     * after the slot, the WSJT-X piece pass 2-6 s after - and were recorded
+     * as new. The same late decodes were spotted to PSK Reporter at
+     * cat_get_frequency(), i.e. on the NEW band. Hypothesis from the code,
+     * confirmed on screen only after this fix. */
+    s_valid_from_utc = (int64_t)time(NULL);
     if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(20)) != pdTRUE) {
         ESP_LOGW(TAG, "clear: mutex timeout");
         return;

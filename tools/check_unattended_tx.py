@@ -45,8 +45,8 @@ INVENTORY = os.path.join(REPO, "docs", "unattended-tx-inventory.md")
 # rtty_tx_send: R010 RTTY TX - keys the radio when idle (rtty_tx.c).
 # rtty_tx_macro: the four RTTY messages, calls rtty_tx_send - keys the same way.
 # cat_request_cw_send: CW - KY on a QMX, audio Morse on a QDX (qdx_cw_tx.c).
-#   Missing here until 2026-11-25, on main too: the QMX's KY path keyed the
-#   radio for a year without a row in the inventory.
+#   Missing here until 2026-11-25: the KY path keyed the radio without a row
+#   in the inventory.
 ARMING_CALLS = ("ft8_tx_arm", "wspr_tx_arm", "rtty_tx_send", "rtty_tx_macro",
                 "cat_request_cw_send")
 IMPL_FILES = ("main/ft8_tx.c", "main/wspr_tx.c", "main/rtty_tx.c", "main/cat/cat.c")

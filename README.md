@@ -12,13 +12,13 @@ The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Ta
 
 *40 m CW, zoomed x2 around 7.019.470 MHz, with RBN/DXC spots labelled directly on the trace (v1.16.7). The spectrum trace tracks a per-bin noise floor so real signals pop sharp above a calm baseline. Top bar: band, mode, bandwidth, centre freq, S-meter, zoom. Bottom bar: battery, SD, firmware version, UTC clock, WiFi, callsign, IP. The same view streams live to any browser on the LAN — see [Web UI](#web-ui).*
 
-> **Release — v2.1.0.** v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal on the original roadmap is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
+> **Release — v2.2.0.** v2.2.0 puts the QMX, a USB mouse and a USB keyboard on one port through any USB hub, so Bluetooth can stay off - see [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard). FT8 and FT4 can hop between bands on a schedule, Radio menus never press Enter on a menu they cannot see, and a tap on the battery gives Power off and Restart. v2.1.2 makes WSPR receive again after v2.1.1 ran it out of memory, and "Who has heard me" keeps the whole day of PSK Reporter reports. v2.1.1 brings a busy-dropped FT8 pounce back - it resumes if the station answers within 5 minutes, and calls again when they finish - plus Tap to Auto-work, a draggable spectrum/waterfall boundary, stereo binaural CW in the browser, and a Bluetooth mouse wheel that no longer breaks up the audio. v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal on the original roadmap is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
 >
 > ⚠ **Switch your QMX on only after the Tab5 has settled** — once the spectrum is running and WiFi shows a network. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
 >
 > **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The section below describes what the firmware does **today**, not what any one release added.
 
-Prefer a single printable file? [Download the User Guide PDF](docs/QMX-Panadapter-UserGuide-v2.1.0.pdf).
+Prefer a single printable file? [Download the User Guide PDF](docs/QMX-Panadapter-UserGuide-v2.2.0.pdf).
 
 <!-- USERGUIDE:START -->
 
@@ -218,12 +218,13 @@ keys, with the on-screen keyboard stepping aside while one is connected. A keybo
 mouse can be connected at once, in either order. ⚠ Bluetooth keyboards are **US layout
 only** — a Bluetooth keyboard reports key *positions* rather than characters, so letters,
 digits, Enter and the arrows are right on any keyboard while punctuation on a non-US
-layout will not be. Plus USB mouse support. *(The mouse and the QMX cannot share the single USB host port — the
-ESP32-P4's USB stack lacks the Transaction Translator a hub would need — so the mouse is
-for setup, log review and reading the manual with the radio unplugged.)*
+layout will not be. Plus a USB mouse (wheel included) and USB keyboard, **with the QMX still connected
+through a USB hub** — powered or unpowered. *(Behind a hub each device must be full-speed;
+most wireless mouse and keyboard receivers are. A low-speed mouse, common among cheap wired ones, works only
+plugged straight into the Tab5 with the radio unplugged. How to connect it: [USB hub guide](https://tab5.lav.dk/guide/usb-hub/).)*
 
-**Bluetooth mouse** — A pointer that works *while the QMX stays plugged in*, which a USB
-mouse cannot do on this hardware. Pair once; it reconnects by itself. Move, click, and a
+**Bluetooth mouse** — A pointer that works *while the QMX stays plugged in*, with no hub
+and no cable. Pair once; it reconnects by itself. Move, click, and a
 wheel that scrolls whatever is under the pointer — **and over the spectrum or waterfall,
 that wheel tunes**: 10 Hz a click in CW and the digital modes, so a signal can be
 zero-beaten by ear, and 100 Hz in SSB *(Roy KI0ER, John Dusek)*. It stops at the band
@@ -485,6 +486,7 @@ restore as a text file; and a settings reset that does not need a reflash.
 - [Settings](#settings) — every drawer control, group by group
 - [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
 - [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5
+- [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — QMX, USB mouse and USB keyboard on one port
 - [Troubleshooting](#troubleshooting) — symptoms, causes and what to do
 - [Reference](#reference) — gestures, web API, hardware
 - [Build from source](#build-from-source)
@@ -625,7 +627,7 @@ Open the page picker (swipe in from the **left edge**, or tap the left grip) and
 1. Tap the **Preset** button and pick your band's conventional FT8 dial frequency (e.g. 14.074 MHz for 20 m).
 2. Watch the decode list fill. CQ stations appear at the top sorted by SNR; exchanges and replies below.
 3. To reply to a station: **tap their row**. A confirmation window shows the exact message before anything is armed. Hold for 250 ms instead and you can slide the highlight across rows before you lift. Hold for 700 ms on a CQ row to pounce with no confirmation.
-4. Tap **Auto Pounce** to hand the full QSO to the auto-engine (works through report → RR73 → 73 with patient retry), or **Transmit** for a single manual message.
+4. Tap **Work station** to hand the full QSO to the auto-engine (works through report → RR73 → 73 with patient retry), or **Send once** for a single manual message.
 5. To call CQ: tap **Call CQ**. The engine picks a clear audio slot, fires CQ, automatically answers the first caller, runs the full exchange, logs the QSO, and resumes calling CQ.
 
 Every completed QSO is written to an ADIF log downloadable from the web UI. See [FT8 Transmit](#ft8-transmit) for the full picture, including ARRL Field Day exchange mode and a no-radio-keyed practice/simulation mode.
@@ -929,7 +931,10 @@ no TLS, and it can key the radio, so put it behind a tunnel rather than
 exposing it to the internet. Tailscale needs no router changes; WireGuard needs
 one forwarded port and no account. The **TX interlock** is a second lock that
 refuses a transmit request arriving from outside your own network - it is off
-by default, and it is not a login. Stop commands are never refused.
+by default, and it is not a login. It reads the address off the connection, so
+a router that translates addresses between two of your own networks passes it:
+the address the Tab5 sees is then the router's. Stop commands are never
+refused.
 
 See [Remote Access](docs/mkdocs/guide/remote-access.md) for worked examples.
 
@@ -993,6 +998,11 @@ Hold a row in the decode list and the panadapter builds the correct *next*
 message for that station from what they last sent, the same semantics as a
 double-click in WSJT-X. Hand the whole exchange to the auto-engine, or send it
 a message at a time. A completed QSO logs itself to ADIF.
+
+**Band hopping** *(v2.2.0)*: tick two or more bands under **Band hopping (FT8/FT4)**
+in the drawer, and the Tab5 moves between them on a UTC schedule - 1 to 30 minutes
+on each band. CQ, auto-answer and auto-work go with it, so it transmits on every
+ticked band: tick only bands your antenna takes. A QSO finishes before a hop.
 
 Full chapter: [tab5.lav.dk/guide/ft8-tx](https://tab5.lav.dk/guide/ft8-tx/)
 
@@ -1124,6 +1134,23 @@ menus.
 
 📖 The full chapter:
 [tab5.lav.dk/guide/radio-menus](https://tab5.lav.dk/guide/radio-menus/)
+
+---
+
+## USB Hub, Mouse & Keyboard
+
+*(v2.2.0)* With a USB hub on the Tab5's **USB-A** port, the QMX, a USB mouse and a
+USB keyboard all work at the same time. A USB receiver never sleeps, needs no
+pairing, and lets Bluetooth stay off. Any hub works, powered or not. Use
+**wireless** mice and keyboards with a USB receiver: behind a hub, a low-speed
+device (many cheap wired mice) is not detected.
+
+Connect in this order: QMX off, hub into USB-A, receivers and the QMX cable into
+the hub, QMX on. After the hub is unplugged and plugged in again, switch the QMX
+off and on, exactly as after a Tab5 restart.
+
+📖 The full chapter:
+[tab5.lav.dk/guide/usb-hub](https://tab5.lav.dk/guide/usb-hub/)
 
 ---
 
