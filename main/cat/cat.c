@@ -103,6 +103,9 @@ static inline uint32_t radio_vfo_offset_hz(void)
  * re-plug inside one power-up), or the dial would walk 12 kHz down per re-plug. */
 static volatile bool     s_qdx_align_pending = false;
 static volatile uint32_t s_qdx_align_dial_hz = 0;  /* display held here until the VFO lands */
+/* The dial to go back to at plug-in, read before the first FA can overwrite
+ * the saved one. 0 = none. Used once, by the alignment below. */
+static volatile uint32_t s_qdx_restore_hz = 0;
 /* Dial-write readback check: the QDX refuses a frequency outside its own band
  * table without saying so; the next FA reply shows it. */
 #define QDX_TUNE_VERIFY_MS 1500
@@ -1621,12 +1624,27 @@ static void process_cat_message(const char *msg, size_t len)
             }
             if (s_qdx_align_pending) {
                 /* Power-up frequency: it IS the dial. Park the re-tune for
-                 * link_task (this RX task does not write to the pipe). */
+                 * link_task (this RX task does not write to the pipe).
+                 *
+                 * A QDX powers up on its own firmware frequency, not on the
+                 * last one used (a QMX keeps its dial; Mark N8MH, 2026-12-02).
+                 * So go back to the saved dial instead, if the chosen QDX
+                 * model covers it. Only on a power-up: a QDX that was
+                 * already in IQ mode kept our dial and never gets here. */
+                uint32_t dial = raw;
+                const uint32_t want = s_qdx_restore_hz;
+                s_qdx_restore_hz = 0;
+                if (want && want != raw &&
+                    qdx_model_tx_band_ok(settings_get_qdx_model(), want, want)) {
+                    dial = want;
+                    ESP_LOGI(TAG, "QDX: powered up on %lu Hz, restoring the last dial %lu Hz",
+                             (unsigned long)raw, (unsigned long)want);
+                }
                 s_qdx_align_pending = false;
-                s_qdx_align_dial_hz = raw;
-                s_pending_freq_hz   = raw;
+                s_qdx_align_dial_hz = dial;
+                s_pending_freq_hz   = dial;
                 ESP_LOGI(TAG, "QDX: aligning - dial %lu Hz, VFO will be %lu Hz",
-                         (unsigned long)raw, (unsigned long)(raw - QDX_VFO_OFFSET_HZ));
+                         (unsigned long)dial, (unsigned long)(dial - QDX_VFO_OFFSET_HZ));
             } else {
                 freq_hz = raw + QDX_VFO_OFFSET_HZ;
                 uint32_t hold = s_qdx_align_dial_hz;
@@ -3971,6 +3989,7 @@ static void qdx_link_run(void)
     rx_audio_wake();
     s_qdx_tune_target_hz = 0;
     s_qdx_align_dial_hz  = 0;
+    s_qdx_restore_hz = settings_get_last_vfo();   /* before the first FA saves the power-up one */
     s_qdx_native     = false;   /* a new link starts in the receive state */
     s_qdx_tx_dial_ok = 0;
     s_qdx_key_permit = false;

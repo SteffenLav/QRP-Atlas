@@ -1117,6 +1117,9 @@ void settings_set_wifi_pass(const char *pass);
 
 // Save last-known VFO frequency (debounced flush; same wear profile as the sliders).
 void settings_set_last_vfo(uint32_t hz);
+// The last dial saved by settings_set_last_vfo(), 0 = none. A QDX restores it
+// at plug-in (cat.c, qdx_link_run): unlike a QMX it does not keep its dial.
+uint32_t settings_get_last_vfo(void);
 // Save last FT8/FT4 preset frequency (debounced flush).
 void settings_set_ft8_freq_hz(uint32_t hz);
 /* T89: the per-sub-mode preset frequency. `op_mode` is an ft8_op_mode_t

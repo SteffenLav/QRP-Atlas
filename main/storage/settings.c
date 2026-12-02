@@ -2027,6 +2027,15 @@ void settings_set_last_vfo(uint32_t hz)
     mark_dirty(DIRTY_LAST_VFO);
 }
 
+uint32_t settings_get_last_vfo(void)
+{
+    if (!s_ready) return 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t hz = s_pending.last_vfo_hz;
+    xSemaphoreGive(s_mutex);
+    return hz;
+}
+
 void settings_set_ft8_freq_hz(uint32_t hz)
 {
     if (!s_ready) return;
