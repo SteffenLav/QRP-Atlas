@@ -3068,6 +3068,62 @@ static void iq_recheck(void)
     ui_set_iq_mode_warning(true);
 }
 
+/* ⛔ CAT RX WATCHDOG - one copy, called by BOTH link loops (poll_task for a
+ * QMX, qdx_link_run for a QDX). The link is polled every 50-150 ms, so a
+ * healthy radio cannot be silent for seconds; silence that long means the
+ * receive path is gone even though the writes still appear to succeed.
+ *
+ * Observed on the bench 2026-09-07 after a single "CDC-ACM error: 1": ten
+ * minutes of no reply to anything, with the poll heartbeat still announcing
+ * that it was cycling and /api/status still serving a frozen frequency.
+ *
+ * ⚠ Until 2026-12-03 this lived inline in poll_task only, and qdx_link_run
+ * had no copy. Mark N8MH's QDX (build 19, 2026-12-03): "CDC-ACM error: 1"
+ * 12.6 s into a 20 m FT8 burst, then no CAT reply for the rest of the log
+ * (2.5 min) while USB audio kept flowing - every later reply in his QSO was
+ * refused with "radio did not confirm the dial". Moved here so both loops
+ * share it.
+ *
+ * EVT_DEV_GONE is what a real disconnect raises, so this reuses the entire
+ * existing teardown-and-reopen path rather than inventing a second one.
+ * A held link (TX burst, operator pause, terminal) is legitimately silent and
+ * re-arms the timer. Checked once a second. Returns true when it fired; the
+ * caller then waits one poll interval and goes round again. */
+static bool cat_rx_watchdog(int64_t *last_check)
+{
+    int64_t now_wd = esp_timer_get_time();
+    if (s_poll_paused || s_user_paused) {
+        s_last_rx_us = now_wd;              /* a held link: silence is expected */
+        return false;
+    }
+    if (now_wd - *last_check <= 1000000) return false;
+    *last_check = now_wd;
+    if (!s_last_rx_us || (now_wd - s_last_rx_us) <= (int64_t)CAT_RX_DEAD_US) return false;
+    ESP_LOGE(TAG, "CAT RX silent for %lld s while polling - the link is "
+                  "gone even though writes still report success. Tearing "
+                  "it down so the normal reconnect can run.",
+             (long long)((now_wd - s_last_rx_us) / 1000000));
+    cat_dump_history(now_wd, s_last_rx_us);
+    /* Tell the host. On a Tab5 there is nothing below this link to reset
+     * (weak, returns false). A host that owns the serial port itself can close
+     * and reopen it here; tearing down only THIS link would leave that port
+     * open (2026-11-29: reconnect cycles every ~35 s, never answered). Its
+     * loss path then raises the disconnect itself.
+     *
+     * ⛔ THEN DO NOT ALSO TEAR DOWN HERE. Doing both - this EVT_DEV_GONE and
+     * the host's detach at the same moment - froze the host in the first test
+     * (2026-11-29 21:42, last log line at the watchdog's second). If the host
+     * does nothing, the next firing (5 s on) falls back to the teardown. */
+    s_last_rx_us = now_wd;                  /* do not fire again while it reconnects */
+    if (!s_silent_handed_off && cat_link_silent_hook()) {
+        s_silent_handed_off = true;
+        return true;
+    }
+    s_silent_handed_off = false;
+    xEventGroupSetBits(s_evt_group, EVT_DEV_GONE);
+    return true;
+}
+
 static void poll_task(void *arg)
 {
     ESP_LOGI(TAG, "Poll task started (%d ms interval, alternating FA/MD)", CAT_POLL_INTERVAL_MS);
@@ -3085,19 +3141,8 @@ static void poll_task(void *arg)
      * when something is actually owed, which is almost never. */
     wspr_pa_guard_reclaim_on_link();
 
-    /* ⛔ CAT RX WATCHDOG. The link is polled every 50 ms, so a healthy radio
-     * cannot be silent for seconds; silence that long means the receive path is
-     * gone even though the writes still appear to succeed.
-     *
-     * Observed on the bench 2026-09-07 after a single "CDC-ACM error: 1": ten
-     * minutes of no reply to anything, with the poll heartbeat still announcing
-     * that it was cycling and /api/status still serving a frozen frequency. The
-     * frozen values are the dangerous part - a dead link that reads as a live
-     * one is worse than one that reads as dead, and it would explain a "the
-     * radio stopped responding to the browser" report perfectly.
-     *
-     * EVT_DEV_GONE is what a real disconnect raises, so this reuses the entire
-     * existing teardown-and-reopen path rather than inventing a second one. */
+    /* ⛔ CAT RX WATCHDOG - see cat_rx_watchdog(). A frozen frequency served
+     * as live is worse than a link that reads as dead. */
     int64_t last_wd_check = esp_timer_get_time();
     s_silent_handed_off = false;           /* a new link: the host has not been asked yet */
 
@@ -3109,38 +3154,9 @@ static void poll_task(void *arg)
          * only while we are actually polling: a paused link (FT8 burst, the
          * operator pause, a terminal session) is legitimately silent and the
          * timer is re-armed on each of those paths below. */
-        int64_t now_wd = esp_timer_get_time();
-        if (now_wd - last_wd_check > 1000000) {
-            last_wd_check = now_wd;
-            if (s_last_rx_us && (now_wd - s_last_rx_us) > (int64_t)CAT_RX_DEAD_US) {
-                ESP_LOGE(TAG, "CAT RX silent for %lld s while polling - the link is "
-                              "gone even though writes still report success. Tearing "
-                              "it down so the normal reconnect can run.",
-                         (long long)((now_wd - s_last_rx_us) / 1000000));
-                cat_dump_history(now_wd, s_last_rx_us);
-                /* Tell the host. On a Tab5 there is nothing below this link to
-                 * reset (weak, returns false). A host that owns the serial port
-                 * itself can close and reopen it here; tearing down only THIS
-                 * link would leave that port open (2026-11-29: reconnect cycles
-                 * every ~35 s, never answered). Its loss path then raises the
-                 * disconnect itself.
-                 *
-                 * ⛔ THEN DO NOT ALSO TEAR DOWN HERE. Doing both - this
-                 * EVT_DEV_GONE and the host's detach at the same moment - froze
-                 * the host in the first test (2026-11-29 21:42, last log line
-                 * at the watchdog's second). If the host does nothing, the
-                 * next firing (5 s on) falls back to the teardown. */
-                s_last_rx_us = now_wd;          /* do not fire again while it reconnects */
-                if (!s_silent_handed_off && cat_link_silent_hook()) {
-                    s_silent_handed_off = true;
-                    vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
-                    continue;
-                }
-                s_silent_handed_off = false;
-                xEventGroupSetBits(s_evt_group, EVT_DEV_GONE);
-                vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
-                continue;
-            }
+        if (cat_rx_watchdog(&last_wd_check)) {
+            vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
+            continue;
         }
         // v0.12.0: an FT8 TX burst owns the CDC-ACM link exclusively for its
         // ~12.7s duration (precise 160ms-cadence TA<freq>; sequence) - an
@@ -4047,10 +4063,16 @@ static void qdx_link_run(void)
      * also the step timer, so a USB removal ends the loop within one step. */
     static const char *const k_poll[] = { "FA;", "MD;", "FA;", "FW;" };
     unsigned i = 0;
+    int64_t last_wd_check = esp_timer_get_time();
+    s_silent_handed_off = false;           /* a new link: the host has not been asked yet */
+    s_last_rx_us = esp_timer_get_time();   /* start-up answered; time the poll from here */
     for (;;) {
         EventBits_t gone = xEventGroupWaitBits(s_evt_group, EVT_DEV_GONE,
                                                pdTRUE, pdFALSE, pdMS_TO_TICKS(150));
         if ((gone & EVT_DEV_GONE) || s_cdc_dev == NULL) break;
+        /* The same CAT RX watchdog as a QMX link - see cat_rx_watchdog().
+         * It raises EVT_DEV_GONE, which the wait above sees next round. */
+        (void)cat_rx_watchdog(&last_wd_check);
         /* The operator changed the QDX model: rebuild the offered bands. */
         uint8_t model = settings_get_qdx_model();
         if (model != s_qdx_band_model) qdx_fill_band_list(model);
