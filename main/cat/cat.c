@@ -677,6 +677,23 @@ void cat_request_rit_hz(int hz)
 
 int cat_get_rit_hz(void) { return s_rit_hz; }
 
+/* QDX: the Tab5's own filter widths, one per family, 0 = the mode default.
+ * The QMX keeps a width per mode in the radio and FW; reports the right one
+ * after a mode change. A QDX has neither, so without this a CW width followed
+ * the demodulator into USB and narrowed the SSB audio to it (rx_audio.c
+ * filter_params_for_mode). Written by cat_request_cw_passband /
+ * cat_request_ssb_bandwidth, applied on every QDX demodulator change. */
+static uint32_t s_qdx_cw_bw = 0, s_qdx_ssb_bw = 0;
+
+static void qdx_width_follow_mode(const char *m)
+{
+    if (strcmp(m, "CW") == 0 || strcmp(m, "CW-R") == 0)
+        ui_update_passband_width(s_qdx_cw_bw);
+    else if (strcmp(m, "USB") == 0 || strcmp(m, "LSB") == 0)
+        ui_update_passband_width(s_qdx_ssb_bw);
+    /* AM uses its own Tab5 filter; DiGi has no audio filter of its own. */
+}
+
 void cat_request_mode(const char *mode)
 {
     const char d = hamlib_mode_to_digit(mode);
@@ -696,7 +713,11 @@ void cat_request_mode(const char *mode)
         case '6': case '9': m = "DiGi"; break;
         default: break;
         }
-        if (m) { ESP_LOGI(TAG, "QDX: Tab5 demodulator -> %s", m); ui_update_mode(m); }
+        if (m) {
+            ESP_LOGI(TAG, "QDX: Tab5 demodulator -> %s", m);
+            ui_update_mode(m);
+            qdx_width_follow_mode(m);
+        }
         return;
     }
     s_pending_mode_digit = d;
@@ -708,6 +729,7 @@ void cat_request_cw_passband(uint32_t hz)
      * filter (MMCW is not on its allowlist) and its FW; answers a fixed 3200,
      * so nothing is queued and the FW handler must not overwrite this. */
     if (s_radio_type != CAT_RADIO_QDX) s_pending_cw_passband = hz;
+    else s_qdx_cw_bw = hz;
     ui_update_passband_width(hz);  // optimistic; FW; poll confirms within ~150 ms
 }
 
@@ -808,6 +830,8 @@ void cat_request_ssb_bandwidth(uint32_t hz)
     if (s_radio_type != CAT_RADIO_QDX) {   /* QDX: Tab5 filter only, see cat_request_cw_passband */
         s_pending_ssb_bw = hz;
         s_ssb_bw_pinned  = hz;
+    } else {
+        s_qdx_ssb_bw = hz;
     }
     // Drive the BW label optimistically from the requested value. While a width
     // is pinned, FW; is dropped from the poll (it makes the QMX revert the live
@@ -1728,6 +1752,7 @@ static void process_cat_message(const char *msg, size_t len)
             s_last_mode_digit = d;
             ESP_LOGI(TAG, "Mode = %s (raw %c)", mode_str, d);
             ui_update_mode(mode_str);
+            if (s_radio_type == CAT_RADIO_QDX) qdx_width_follow_mode(mode_str);
 
             // Leaving CW throws the decoded line away (Gyula HA3HZ, 2026-09-08).
             // The pane hides itself outside CW/CW-R, so nothing was visibly

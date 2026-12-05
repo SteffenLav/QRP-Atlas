@@ -3045,7 +3045,14 @@ static void restore_apply_step(int step)
     case 2:
         if (s_restore_pending.passband_hz) {
             if (strcmp(s_restore_pending.mode, "CW") == 0 || strcmp(s_restore_pending.mode, "CW-R") == 0) {
-                cat_send_raw_cmd("MMCW|CW passband=%lu;", (unsigned long)s_restore_pending.passband_hz);
+                /* Through cat_request_cw_passband(), not a raw MMCW write: on a
+                 * QDX the radio refuses MMCW and the width is the Tab5's own
+                 * filter, which only that call sets. < 1000: a snapshot taken
+                 * before QDX build 24 holds the QDX's FW answer of 3200, which
+                 * is not a CW width (N8MH log 2026-12-05, refused
+                 * "MMCW|CW passband=3200;"). Same split as the web set_bw. */
+                if (s_restore_pending.passband_hz < 1000)
+                    cat_request_cw_passband(s_restore_pending.passband_hz);
             } else if (strcmp(s_restore_pending.mode, "USB") == 0 || strcmp(s_restore_pending.mode, "LSB") == 0) {
                 cat_request_ssb_bandwidth(s_restore_pending.passband_hz);
                 ui_update_passband_width(s_restore_pending.passband_hz);
