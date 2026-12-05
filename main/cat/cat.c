@@ -4021,7 +4021,7 @@ static void qdx_link_run(void)
      * 1000x the bound won, the gain was pinned, and Fast/Slow/Off sounded the
      * same - QDX test build 1, Mark 2026-11-23, as his own fork found first. */
     if (settings_get_rxaud_gain_d10() == 20) {
-        rx_audio_set_agc_gain_max(20000.0f);
+        rx_audio_apply_agc_ceiling();   /* 20000x: cat_is_qdx() is true here */
         ESP_LOGI(TAG, "QDX: AGC bound 20000x for this link; the working ceiling "
                       "follows the band noise (saved ceiling is the default)");
     }

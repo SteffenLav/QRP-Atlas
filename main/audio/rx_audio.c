@@ -3109,7 +3109,7 @@ static void rx_audio_task(void *arg)
  * inside the ranges rx_audio.h documents. */
 void rx_audio_apply_settings(void)
 {
-    rx_audio_set_agc_gain_max((float)settings_get_rxaud_gain_d10()       * 10.0f);
+    rx_audio_apply_agc_ceiling();
     rx_audio_set_pan_width   ((float)settings_get_rxaud_pan_width_x10()  / 10.0f);
     rx_audio_set_pan_blend   ((float)settings_get_rxaud_pan_blend_x100() / 100.0f);
     rx_audio_set_pan_overlap ((float)settings_get_rxaud_pan_ovlp_x100()  / 100.0f);
@@ -3650,6 +3650,18 @@ void rx_audio_set_agc_target(float v)   { if (v > 0.0f) s_agc_target   = v; }
 void rx_audio_set_agc_attack(float v)   { if (v > 0.0f && v <= 1.0f) s_agc_attack  = v; }
 void rx_audio_set_agc_release(float v)  { if (v > 0.0f && v <= 1.0f) s_agc_release = v; }
 void rx_audio_set_agc_gain_max(float v) { if (v > 0.0f) s_agc_gain_max = v; }
+/* ⛔ THE ONE PLACE THE SAVED CEILING BECOMES A LIVE ONE. On a QDX the factory
+ * 20 (= 200x) means the 20000x bound - see qdx_link_run() in cat.c. Every
+ * web Settings save posts gain_d10 and re-applied it as 200x, so the QDX AGC
+ * sat at 200x and the speaker went quiet until a new link (Mark N8MH, QDX
+ * build 21, 2026-12-04: bound 20000 -> 200 at the save). All callers that
+ * apply the SETTING come here. The link-down path in cat.c does not: there
+ * the radio type is still QDX and it must restore the plain value. */
+void rx_audio_apply_agc_ceiling(void)
+{
+    const uint8_t d10 = settings_get_rxaud_gain_d10();
+    rx_audio_set_agc_gain_max((cat_is_qdx() && d10 == 20) ? 20000.0f : (float)d10 * 10.0f);
+}
 void rx_audio_set_agc_off(bool off)     { s_agc_off = off; }
 void rx_audio_set_agc_hang(bool hang)   { s_agc_hang = hang; }
 bool rx_audio_get_agc_hang(void)        { return s_agc_hang; }

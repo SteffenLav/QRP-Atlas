@@ -374,7 +374,7 @@ static void gain_cb(lv_event_t *e)
 {
     int v = lv_slider_get_value((lv_obj_t *)lv_event_get_target(e));
     settings_set_rxaud_gain_d10((uint8_t)v);
-    rx_audio_set_agc_gain_max((float)v * 10.0f);
+    rx_audio_apply_agc_ceiling();
     if (s_lbl_gain_val) lv_label_set_text_fmt(s_lbl_gain_val, "%d", v * 10);
 }
 

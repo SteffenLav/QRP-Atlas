@@ -153,6 +153,9 @@ void rx_audio_set_agc_target(float v);
 void rx_audio_set_agc_attack(float v);
 void rx_audio_set_agc_release(float v);
 void rx_audio_set_agc_gain_max(float v);
+// Apply the SAVED ceiling (rxaud_gain_d10), with the QDX bound. Use this, not
+// rx_audio_set_agc_gain_max(), wherever the setting is what is being applied.
+void rx_audio_apply_agc_ceiling(void);
 void rx_audio_get_tuning(rx_audio_tuning_t *out);
 
 // Operator-facing units (ms) for agc_attack/agc_release above - converts via

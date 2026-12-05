@@ -8459,7 +8459,7 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
             if (cJSON_IsNumber(v = cJSON_GetObjectItem(ra, "gain_d10"))) {
                 int g = RA_CLAMP((int)v->valuedouble, 5, 150);
                 settings_set_rxaud_gain_d10((uint8_t)g);
-                rx_audio_set_agc_gain_max((float)g * 10.0f);
+                rx_audio_apply_agc_ceiling();
             }
             if (cJSON_IsNumber(v = cJSON_GetObjectItem(ra, "am_bw_hz"))) {
                 /* RF width in, half-bandwidth stored - same convention as the
