@@ -1581,10 +1581,13 @@ static uint32_t qdx_tab5_width_hz(void)
     return 0;
 }
 
-static void bw_preset_cb(lv_event_t *e)
+/* The ONE place a filter width is set - the BW popup and the web set_bw both
+ * call it. The web had its own copy that wrote only the radio's width, so on a
+ * QDX, whose width is the Tab5's own (s_qdx_bw_*), a web change did nothing
+ * (N8MH, builds 23-25, 2026-12-05). Callable off the LVGL thread: every write
+ * below is what the CAT task and the web already did from their own tasks. */
+void ui_set_bw_hz(uint32_t hz)
 {
-    uint32_t hz = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
-    bw_popup_close();
     const char *mode = ui_demod_mode_str();
     if (cat_is_qdx() && (strstr(mode, "CW") || strcmp(mode, "USB") == 0 || strcmp(mode, "LSB") == 0)) {
         if (strstr(mode, "CW")) { s_qdx_bw_cw_hz  = hz; settings_set_qdx_bw_cw_hz((uint16_t)hz); }
@@ -1640,6 +1643,13 @@ static void bw_preset_cb(lv_event_t *e)
         cat_request_ssb_bandwidth(hz);
         ui_update_passband_width(hz);
     }
+}
+
+static void bw_preset_cb(lv_event_t *e)
+{
+    uint32_t hz = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    bw_popup_close();
+    ui_set_bw_hz(hz);
 }
 
 /* CW-Tune: a LONG PRESS ON THE BW HIT ZONE.
@@ -3043,16 +3053,11 @@ static void restore_apply_step(int step)
         if (s_restore_pending.mode[0]) cat_request_mode(s_restore_pending.mode);
         break;
     case 2:
-        if (s_restore_pending.passband_hz) {
+        /* Not on a QDX: its widths are the Tab5's own, kept per mode in
+         * settings, and the snapshot holds the radio's FW figure (3200). */
+        if (s_restore_pending.passband_hz && !cat_is_qdx()) {
             if (strcmp(s_restore_pending.mode, "CW") == 0 || strcmp(s_restore_pending.mode, "CW-R") == 0) {
-                /* Through cat_request_cw_passband(), not a raw MMCW write: on a
-                 * QDX the radio refuses MMCW and the width is the Tab5's own
-                 * filter, which only that call sets. < 1000: a snapshot taken
-                 * before QDX build 24 holds the QDX's FW answer of 3200, which
-                 * is not a CW width (N8MH log 2026-12-05, refused
-                 * "MMCW|CW passband=3200;"). Same split as the web set_bw. */
-                if (s_restore_pending.passband_hz < 1000)
-                    cat_request_cw_passband(s_restore_pending.passband_hz);
+                cat_send_raw_cmd("MMCW|CW passband=%lu;", (unsigned long)s_restore_pending.passband_hz);
             } else if (strcmp(s_restore_pending.mode, "USB") == 0 || strcmp(s_restore_pending.mode, "LSB") == 0) {
                 cat_request_ssb_bandwidth(s_restore_pending.passband_hz);
                 ui_update_passband_width(s_restore_pending.passband_hz);

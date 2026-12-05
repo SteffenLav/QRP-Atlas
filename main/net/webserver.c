@@ -2323,31 +2323,12 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         if (wspr_owns_the_dial(req, root, "BW")) return ESP_OK;
         double argv;
         if (!cmd_num_arg(req, root, "hz", &argv)) { cJSON_Delete(root); return ESP_FAIL; }
-        {
-            uint32_t bw = (uint32_t)argv;
-            /* ⛔ AM IS OUR FILTER, NOT THE RADIO'S - nothing is written
-             * to the QMX here. Its AM bandwidth is fixed and is not in
-             * the I/Q path at all. Decided on the DEVICE rather than by
-             * the caller, so the browser, the glass and the drawer
-             * cannot disagree about what "set the bandwidth" means in
-             * AM; the browser used to be told "CW / SSB only" and had
-             * no way to set it at all.
-             *
-             * The list is RF widths, so halve it for the half-bandwidth
-             * the demodulator works in. The same two writes as ui.c's
-             * bw_preset_cb, which is what already works on the glass. */
-            if (strstr(ui_get_mode_str(), "AM")) {
-                int half = (int)bw / 2;
-                rx_audio_set_am_half_bw_hz(half);
-                settings_set_rxaud_am_half_bw_h100((uint8_t)(half / 100));
-                ESP_LOGI(TAG, "web: AM filter -> %u Hz RF (half %d)",
-                         (unsigned)bw, half);
-            } else if (bw >= 1000) {
-                cat_request_ssb_bandwidth(bw);  // SSB: three-write recipe via poll task
-            } else {
-                cat_request_cw_passband(bw);    // CW: MMCW menu item (Kenwood FW is rejected)
-            }
-        }
+        /* The same call as the Tab5's BW popup - one place decides what a
+         * width means in each mode: the QMX's filter, the Tab5's AM filter,
+         * or on a QDX the Tab5's own CW/SSB filter. This handler used to
+         * carry its own copy, which wrote only the radio's width, so on a
+         * QDX a web BW change did nothing (N8MH, builds 23-25, 2026-12-05). */
+        ui_set_bw_hz((uint32_t)argv);
     } else if (action && strcmp(action, "still_view") == 0) {
         /* Was a bench-only control while #298 was being judged. It is a real
          * setting now (drawer + web Settings), so this PERSISTS - a dev action

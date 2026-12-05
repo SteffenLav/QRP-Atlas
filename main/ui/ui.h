@@ -664,6 +664,8 @@ void ui_set_db_labels(float db_min, float db_max);
 
 // Phase 5.10G: passband indicator (CAT FW or mode default)
 void ui_update_passband_width(uint32_t hz);
+/* Set the filter width as the BW popup does - radio (QMX) or Tab5 filter (QDX, AM). */
+void ui_set_bw_hz(uint32_t hz);
 
 // Phase 9 (v0.9.5): read-only getters for the web server status JSON.
 // Updated by the CAT task; readers may observe a torn ASCII string briefly

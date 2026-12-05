@@ -8784,8 +8784,27 @@ function buildBwDropdown() {
   const isCW  = m.indexOf("CW")  >= 0;
   const isSSB = m.indexOf("USB") >= 0 || m.indexOf("LSB") >= 0;
   const isAM  = m.indexOf("AM")  >= 0;
+  /* QDX: the Tab5's own filter, so the Tab5's own lists - qdx_cw_bw and
+     qdx_ssb_bw in ui.c bw_popup_open(). Keep the two in step. The QMX lists
+     below are the radio's and are wrong for a QDX (N8MH 2026-12-05: the Tab5
+     offered up to 1.0 kHz, the web page stopped at 500 Hz). */
+  const qdx = (lastRadio === "QDX");
 
-  if (isCW) {
+  if (qdx && (isCW || isSSB)) {
+    const widths = isCW ? [50, 100, 200, 300, 500, 800, 1000]
+                        : [1800, 2100, 2400, 2700, 3000];
+    widths.forEach(w => {
+      const btn = document.createElement("button");
+      btn.textContent = w >= 1000 ? (w / 1000).toFixed(1) + " kHz" : w + " Hz";
+      if (Math.abs(lastPassbandHz - w) < 10) btn.classList.add("active");
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        closeAllDropdowns();
+        sendCmd({ action: "set_bw", hz: w });
+      };
+      dd.appendChild(btn);
+    });
+  } else if (isCW) {
     /* Only the widths the RADIO has enabled (#350, Uwe DL8UG) - the same list
        the Tab5's own BW popup offers, from the same mask, so the two screens
        cannot disagree about what the radio will accept.
