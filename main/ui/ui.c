@@ -786,7 +786,7 @@ static bool      s_freq_mode_changed = false;  // set by freq_mode_cb, cleared o
 
 /* The mode the speaker demodulates: the radio's on a QMX; on a QDX, which
  * always reports USB, the Tab5's own choice (cat_request_mode on a QDX). */
-static const char *ui_demod_mode_str(void)
+const char *ui_demod_mode_str(void)
 {
     return cat_is_qdx() ? ui_get_mode_str() : cat_get_mode_str();
 }
@@ -5791,7 +5791,7 @@ static void cw_strip_tick_cb(lv_timer_t *t)
 
     /* CW/CW-R only, and only on the panadapter - the FT8 and WSPR pages own
      * their own screen real estate and there is no CW to show there. */
-    const char *mode = cat_get_mode_str();
+    const char *mode = ui_demod_mode_str();
     /* Re-read every tick rather than cached, so ticking the box takes effect at
      * once. ⛔ The NARROW accessor, never settings_load_all(): this runs on
      * taskLVGL, which has ~8 KB of stack, and the full struct is kilobytes -
@@ -9201,7 +9201,7 @@ static bool     s_wheel_dirty     = false;
 
 static uint32_t wheel_tune_step_hz(void)
 {
-    const char *m = cat_get_mode_str();
+    const char *m = ui_demod_mode_str();
     if (!m || !m[0]) return WHEEL_TUNE_STEP_SSB_HZ;
     // Substring matching, same convention as ui_theme.h's mode colour helper -
     // the mode string is what CAT reports, not an enum we control.

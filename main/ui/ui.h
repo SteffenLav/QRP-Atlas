@@ -670,6 +670,11 @@ void ui_update_passband_width(uint32_t hz);
 // Updated by the CAT task; readers may observe a torn ASCII string briefly
 // during a mode change. Acceptable for a 1 Hz status poll.
 const char *ui_get_mode_str(void);
+/* The mode being operated: the radio's MD on a QMX; on a QDX, which always
+ * answers MD with USB (raw 2), the Tab5's own mode. Use this for anything that
+ * gates on "is it CW" for display or logging - cat_get_mode_str() says "USB"
+ * on a QDX CW page (Mark N8MH, 2026-12-05: no CW text on the web). */
+const char *ui_demod_mode_str(void);
 const char *ui_get_band_str(void);
 uint32_t ui_get_passband_width_hz(void);
 

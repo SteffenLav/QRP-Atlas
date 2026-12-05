@@ -859,7 +859,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     // drift the moment either side changed. Only in CW/CW-R, and only when the
     // operator has it switched on, so it costs nothing the rest of the time.
     {
-        const char *m = cat_get_mode_str();
+        const char *m = ui_demod_mode_str();
         bool cw = m && (strcmp(m, "CW") == 0 || strcmp(m, "CW-R") == 0);
         if (cw && settings_get_cw_decode_en()) {
             /* CW_GRID_CELLS, not CW_LINE_COLS - the grid is CW_LINE_ROWS rows
@@ -1594,7 +1594,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              * fixed here. Folding the filter state and the mode into the
              * version makes a mode change invalidate the cache by itself. */
             if (cfg.spots_mode_filter)
-                sv = sv * 8u + (uint32_t)spot_mode_from_cat(cat_get_mode_str()) + 4u;
+                sv = sv * 8u + (uint32_t)spot_mode_from_cat(ui_demod_mode_str()) + 4u;
             cJSON_AddNumberToObject(root, "spots_v", (double)sv);
             char qbuf[64] = {0}, svbuf[16] = {0};
             bool want = true;
@@ -1640,7 +1640,7 @@ static esp_err_t status_handler(httpd_req_t *req)
                  * in the page keeps ONE rule: a second copy in JavaScript is
                  * exactly what produced the difference. */
                 if (cfg.spots_mode_filter) {
-                    spot_mode_t want = spot_mode_from_cat(cat_get_mode_str());
+                    spot_mode_t want = spot_mode_from_cat(ui_demod_mode_str());
                     if (want != SPOT_MODE_OTHER) {
                         int keep = 0;
                         for (int i = 0; i < ns; i++)
@@ -2441,7 +2441,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         }
         /* R030: on the RTTY page the radio is in DiGi, which is not an ADIF
          * mode - the same rule as manual_log_modal.c's radio_mode(). */
-        const char *mode = ui_mode_get() == UI_MODE_RTTY ? "RTTY" : cat_get_mode_str();
+        const char *mode = ui_mode_get() == UI_MODE_RTTY ? "RTTY" : ui_demod_mode_str();
         const char *err = NULL;
         if (!ucall[0])            err = "Enter a callsign";
         else if (!mode || !mode[0]) err = "No CAT - the radio must be connected to log";
