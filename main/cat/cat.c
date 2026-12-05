@@ -704,7 +704,10 @@ void cat_request_mode(const char *mode)
 
 void cat_request_cw_passband(uint32_t hz)
 {
-    s_pending_cw_passband = hz;
+    /* QDX: the width is the Tab5 demodulator's own. The radio has no CW
+     * filter (MMCW is not on its allowlist) and its FW; answers a fixed 3200,
+     * so nothing is queued and the FW handler must not overwrite this. */
+    if (s_radio_type != CAT_RADIO_QDX) s_pending_cw_passband = hz;
     ui_update_passband_width(hz);  // optimistic; FW; poll confirms within ~150 ms
 }
 
@@ -802,8 +805,10 @@ bool cat_pa_voltage_settled(void)
 
 void cat_request_ssb_bandwidth(uint32_t hz)
 {
-    s_pending_ssb_bw = hz;
-    s_ssb_bw_pinned  = hz;
+    if (s_radio_type != CAT_RADIO_QDX) {   /* QDX: Tab5 filter only, see cat_request_cw_passband */
+        s_pending_ssb_bw = hz;
+        s_ssb_bw_pinned  = hz;
+    }
     // Drive the BW label optimistically from the requested value. While a width
     // is pinned, FW; is dropped from the poll (it makes the QMX revert the live
     // filter), so no FW response ever arrives to refresh the label via
@@ -1773,7 +1778,11 @@ static void process_cat_message(const char *msg, size_t len)
             }
             hz = hz * 10 + (d - '0');
         }
-        ui_update_passband_width(hz);
+        /* QDX: FW; always answers 3200 and the width the operator picked is the
+         * Tab5's own filter. Taking the answer reverted every web and glass BW
+         * change within ~0.5 s (N8MH, 2026-12-05: logs show 250/300 Hz, then
+         * 3200 Hz, 0.4-0.7 s later). */
+        if (s_radio_type != CAT_RADIO_QDX) ui_update_passband_width(hz);
         /* ⛔ ON THE EDGE, NOT ON EVERY FW. This handler runs for every FW
          * response, and the poll task cycles FA/MD/FW continuously - so
          * setting the query here unconditionally asked the radio for its
