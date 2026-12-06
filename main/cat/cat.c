@@ -74,6 +74,9 @@ static volatile bool s_cat_ready = false;
 /* QDX receive support (ported from Mark Hammond N8MH's QDX port, receive part).
  * s_radio_type is written by the RX task (VN; reply) and by link_task (reset). */
 static volatile cat_radio_type_t s_radio_type = CAT_RADIO_UNKNOWN;
+/* True from link-up until the VN; wait ends: FA/MD/FW replies are dropped
+ * (stale replies from the dead link). Written by link_task, read by RX. */
+static volatile bool s_identifying = false;
 cat_radio_type_t cat_radio_type(void) { return s_radio_type; }
 bool cat_is_qdx(void) { return s_radio_type == CAT_RADIO_QDX; }
 /* The attached radio's name for user-visible text: "QMX", "QDX", or "radio"
@@ -1552,6 +1555,21 @@ static void process_cat_message(const char *msg, size_t len)
      * (cat_rx_policy.c), so it can never drive a QMX-only parser below. */
     if (s_radio_type == CAT_RADIO_QDX && !cat_rx_policy_qdx_admits(msg, len))
         return;
+    /* ⛔ NO FA/MD/FW STATE BEFORE WE KNOW WHICH RADIO IS TALKING.
+     * At link-up the radio's IN FIFO can still hold replies to polls sent
+     * while the old link was dead. Read as UNKNOWN (= QMX path) they were
+     * taken at face value: a QDX's raw VFO became the dial 12 kHz low, its
+     * IQ-mode MD3 became CW, and both were written to band memory - Mark
+     * N8MH 2026-12-06: "band memory: 7074000 Hz band -> 7026600 Hz LSB",
+     * "Mode = CW", "left CW - cleared the decoded line", 100 ms before VN
+     * identified the QDX. The poll asks again within 150 ms of start-up. */
+    if (s_identifying && len >= 2 &&
+        ((msg[0] == 'F' && (msg[1] == 'A' || msg[1] == 'W')) ||
+         (msg[0] == 'M' && msg[1] == 'D'))) {
+        ESP_LOGI(TAG, "link-up: dropped '%.*s' - radio not identified yet",
+                 (int)(len > 16 ? 16 : len), msg);
+        return;
+    }
     // TB: decoded CW from the radio's own decoder. First, because it is the
     // only response whose payload is arbitrary text - it can legitimately
     // contain the punctuation the QMX decodes (? . , " ` ( ) + - : @ $ < ! >),
@@ -4346,12 +4364,14 @@ static void link_task(void *arg)
              * parses as a QDX leaves the QMX path. */
             s_radio_type = CAT_RADIO_UNKNOWN;
             s_qmx_fw[0]  = '\0';
+            s_identifying = true;   /* see process_cat_message */
             (void)cat_tx("RX;", 3, 200);
             vTaskDelay(pdMS_TO_TICKS(50));
             if (cat_tx("VN;", 3, 200) == ESP_OK) {
                 for (int w = 0; w < 50 && s_qmx_fw[0] == '\0'; w++)
                     vTaskDelay(pdMS_TO_TICKS(20));
             }
+            s_identifying = false;
             ESP_LOGI(TAG, "link-up: VN '%s' -> %s", s_qmx_fw[0] ? s_qmx_fw : "(no answer)",
                      s_radio_type == CAT_RADIO_QDX ? "QDX" :
                      s_radio_type == CAT_RADIO_QMX ? "QMX" : "unknown, QMX path");
