@@ -2182,7 +2182,19 @@ static esp_err_t try_open_qmx(void)
     };
     err = cdc_acm_host_line_coding_set(s_cdc_dev, &lc);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "line_coding_set failed: 0x%x", err);
+        /* CLOSE what we opened. Until 2026-12-06 this returned with the device
+         * still open: link_task retried every 2 s, every retry found the leaked
+         * entry in the driver's device list and failed "Could not claim
+         * interface", and when the radio was finally unplugged or powered off
+         * that entry still held the freed USB device handle - the next open
+         * walked the list and crashed (Load access fault in usbh_dev_get_info,
+         * cdc_acm_host.c:329, task cat_link). Mark N8MH, QDX, 2026-12-06: the
+         * QDX's USB hung at a WSPR key-down, the reopen got this far, and
+         * pulling the QDX's power then rebooted the Tab5. */
+        ESP_LOGE(TAG, "line_coding_set failed: 0x%x - closing the half-open port", err);
+        cdc_acm_dev_hdl_t dev = s_cdc_dev;
+        s_cdc_dev = NULL;
+        cdc_acm_host_close(dev);
         return err;
     }
 
@@ -4222,6 +4234,21 @@ esp_err_t cat_qdx_key_up(void)
         if (e == ESP_OK) break;
         ESP_LOGE(TAG, "QDX TX: RX; failed (0x%x), attempt %d/3", e, a);
         vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    /* The QDX is keyed by CAT "TX;" and stays keyed until it receives "RX;".
+     * If its USB has died, nothing the Tab5 sends can reach it. Mark N8MH,
+     * 2026-12-06, twice: the QDX's USB failed at a WSPR key-down, RX; could
+     * not be written, and the QDX sat with its PTT LED on (two quick flashes:
+     * "PTT active, audio too low") for half an hour until he came back. The
+     * Tab5 only showed "turn on or reboot QMX or QDX". Every caller of this
+     * function logs the failure; this is the one place that tells the
+     * operator, so all TX modes (WSPR, FT8, CW, RTTY, Tune) get it. */
+    if (e != ESP_OK) {
+        ui_notice("QDX may still be keyed",
+                  "The Tab5 could not send the QDX its end-of-transmit command - "
+                  "the USB link to the QDX failed while it was transmitting.\n\n"
+                  "Check the QDX's LED. If it shows transmit, remove the QDX's "
+                  "power, then reconnect it.");
     }
     return e;
 }
