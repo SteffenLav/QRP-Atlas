@@ -541,6 +541,20 @@ const char *dxcc_lookup_alpha3(const char *callsign)
 
 const char *dxcc_lookup(const char *callsign)
 {
+    return dxcc_lookup_n(callsign, NULL);
+}
+
+bool dxcc_has_name(const char *name)
+{
+    if (!name) return false;
+    for (int i = 0; i < TBL_N; i++)
+        if (strcmp(TBL[i].name, name) == 0) return true;
+    return false;
+}
+
+const char *dxcc_lookup_n(const char *callsign, int *match_len)
+{
+    if (match_len) *match_len = 0;
     if (!callsign) return NULL;
     char head[16];
     dxcc_location_part(callsign, head, sizeof(head));
@@ -558,6 +572,7 @@ const char *dxcc_lookup(const char *callsign)
             const char *p = TBL[i].p;
             if ((int)strlen(p) != plen) continue;
             if (strncmp(head, p, plen) == 0) {
+                if (match_len) *match_len = plen;
                 return TBL[i].name;
             }
         }
