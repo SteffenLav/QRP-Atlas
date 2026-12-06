@@ -16301,7 +16301,10 @@ void ui_set_cw_pitch_hz(uint16_t hz)
     // Sync to QMX CW offset setting via Menu Manager CAT command.
     // With Auto-offset/tone=YES (QMX default), setting CW center also
     // updates CW offset and sidetone to match.
-    cat_send_raw_cmd("MMCW|CW center=%u;", (unsigned)hz);
+    // Not on a QDX: its CW pitch is the Tab5's own (qdx_cw), and the QDX
+    // allowlist refused this write 44 times in Mark N8MH's logs.
+    if (!cat_is_qdx())
+        cat_send_raw_cmd("MMCW|CW center=%u;", (unsigned)hz);
 }
 
 // Hook into ui_update_frequency to track latest known QMX frequency
