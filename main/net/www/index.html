@@ -6089,6 +6089,9 @@ function setBuildForm(cfg, ft8Opts) {
     const inFt8Opts = FT8_OPTS_GROUPS.includes(grp);
     if (ft8Opts ? !inFt8Opts : inFt8Opts) continue;
     if (cfg.radio === "QDX" && QDX_HIDDEN_FIELDS.has(path)) continue;
+    /* And the reverse: the QDX model row only with a QDX, as the Tab5 drawer
+       does (Mark N8MH saw it with a QMX+ attached, 2026-12-11). */
+    if (cfg.radio !== "QDX" && path === "qdx_model") continue;
     /* FT8/FT4 hopping rows only when the device sends them - it does not while
        hopping is switched off in the firmware (FT8_HOP_ENABLED, settings.h). */
     if (path.startsWith("ft8_hop_") && setGet(cfg, path) === undefined) continue;
