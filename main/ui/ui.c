@@ -5831,6 +5831,9 @@ static void cw_strip_tick_cb(lv_timer_t *t)
                 (strcmp(mode, "CW") == 0 || strcmp(mode, "CW-R") == 0) &&
                 !s_drawer_open && !reader_view_is_active() &&
                 !help_triage_is_open() && !any_modal_open();
+    /* QDX: the decoder (cw_rx.c) also runs under this strip, and the audio
+     * chain may be asleep with no listener - wake it, as the CW page does. */
+    if (want && cat_is_qdx()) rx_audio_wake();
     if (!want) {
         /* Unconditional, not gated on any one object's own flag: a lower row's
          * pair can be visible while the top row is hidden, so testing one of

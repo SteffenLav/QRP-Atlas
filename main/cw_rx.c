@@ -16,6 +16,8 @@
 #include "cat.h"
 #include "dsp.h"          // DSP_FFT_SIZE, DSP_SAMPLE_RATE_HZ
 #include "ui.h"           // ui_get_if_offset_hz() - the display's dial mapping
+#include "ui_mode.h"      // ui_mode_get() - panadapter or CW page
+#include "storage/settings.h"  // settings_get_cw_decode_en()
 
 static const char *TAG = "cw_rx";
 
@@ -43,7 +45,15 @@ static int64_t    s_last_tick_us;
 
 bool cw_rx_wanted(void)
 {
-    return cat_is_qdx() && cat_cw_page_active();
+    if (!cat_is_qdx()) return false;
+    if (cat_cw_page_active()) return true;
+    /* The panadapter draws a "CW ~??wpm" strip along the bottom in CW mode
+     * ("Show decoded CW"). On a QDX it used to stay empty there, because the
+     * decoder ran on the CW page only (Mark N8MH, 2026-12-18: "it SHOULD be
+     * decoding"). Same condition as the strip itself (ui.c, cw_strip tick). */
+    if (ui_mode_get() != UI_MODE_PANADAPTER || !settings_get_cw_decode_en()) return false;
+    const char *m = ui_demod_mode_str();
+    return m && (strcmp(m, "CW") == 0 || strcmp(m, "CW-R") == 0);
 }
 
 static bool fe_init(void)
