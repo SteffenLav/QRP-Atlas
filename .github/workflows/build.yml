@@ -57,6 +57,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
+      # The build container shares the runner's disk, and the ESP-IDF build plus
+      # the component cache filled it ("No space left on device", 2026-12-19,
+      # Tests 33-35). Remove preinstalled toolchains this job never uses.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

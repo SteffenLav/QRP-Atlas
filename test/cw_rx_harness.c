@@ -3,7 +3,7 @@
 // after it (cw_squelch_push), so the noise test measures what reaches the
 // screen.
 //
-//   gcc -std=c11 -O2 -Wall -Wextra -I main -o cw_rx_harness test/cw_rx_harness.c main/cw_rx_core.c main/cw_decode.c -lm
+//   gcc -std=c11 -O2 -Wall -Wextra -I main -I test/stub -o cw_rx_harness test/cw_rx_harness.c main/cw_rx_core.c main/cw_decode.c -lm
 //   ./cw_rx_harness            # synthetic suite, exit 0 = pass
 //   ./cw_rx_harness --sweep    # also print CER vs SNR at 12/20/30 WPM
 //
