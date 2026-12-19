@@ -1528,7 +1528,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
                                ftx_protocol_name(req->protocol),
                                band_err, sizeof band_err);
     /* A QDX keys through qdx_ft8_burst(), and only with its playback claimed. */
-    const bool qdx_burst = cat_is_qdx() && !sim;
+    const bool qdx_burst = cat_is_qdx() && !settings_get_sim_mode_en();
     if (!hop_confirmed) {
         ESP_LOGW(TAG, "TX skipped before key-down: the radio did not confirm the band hop within 1 s");
         ft8_status_set("TX skipped: band hop not confirmed");
