@@ -7,6 +7,8 @@
 // radio goes back to DiGi afterwards.
 #include "psk31_tx.h"
 #include "psk31_tx_core.h"
+#include "psk31_qdx_seg.h"
+#include "audio/qdx_usb_tx.h"
 #include "psk31_mode.h"
 #include "olivia.h"
 #include "olivia_mode.h"
@@ -57,10 +59,10 @@ void psk31_tx_iface(uint8_t addr, uint8_t iface)
     s_have_tx = true;
 }
 
-/* QDX: these modes key a QMX through its own USB audio and a CAT mode change.
- * A QDX transmits through qdx_usb_tx.c and cat_qdx_key_down(), which these
- * paths do not call yet, so on a QDX every one of them is refused BEFORE
- * anything keys. Receive is unaffected. (Merge of main into feat/qdx-iq.) */
+/* QDX: SSTV and voice key a QMX through its own USB audio and a CAT mode
+ * change; they ask for that audio handle here, and on a QDX they are refused
+ * BEFORE anything keys. PSK31/PSK63 on a QDX does not use this handle: it goes
+ * through qdx_over() below. Olivia on a QDX is refused in start_over(). */
 bool psk31_tx_audio(uint8_t *addr, uint8_t *iface)
 {
     if (cat_is_qdx()) return false;
@@ -78,7 +80,12 @@ static void unlock(void) { xSemaphoreGive(s_lock); }
 
 static const char *mode_name(void) { return s_is_oliv ? "Olivia TX" : "PSK31 TX"; }
 // Half the RF width the band guard must allow round the centre.
-static int half_width(void) { return (s_is_oliv ? s_om.bw / 2 : 0) + 40; }
+// A QDX also sends the frequency pulse of a reversal, above the carrier.
+static int half_width(void)
+{
+    return (s_is_oliv ? s_om.bw / 2 : 0) + 40 +
+           (cat_is_qdx() && !s_is_oliv ? psk31_qdx_peak_hz(s_is_63) : 0);
+}
 
 // The modulator of this over. All under s_lock.
 static void core_init(void)
@@ -170,8 +177,96 @@ static bool set_mode(const char *request, const char *readback)
     return strcmp(cat_get_mode_str(), readback) == 0;
 }
 
+/* ---- QDX: PSK31/63 as a constant-amplitude carrier with frequency pulses ---- */
+typedef struct { psk31_qdx_seg_t g; } qdx_psk_ctx_t;
+
+static bool qdx_psk_seg(void *ctx, qdx_tx_seg_t *seg)
+{
+    qdx_psk_ctx_t *q = (qdx_psk_ctx_t *)ctx;
+    float hz; uint32_t n;
+    lock();
+    bool more = psk31_qdx_seg_next(&q->g, on_char, NULL, &hz, &n);
+    unlock();
+    if (!more) return false;
+    seg->hz = hz; seg->samples = n; seg->ramp = 0;
+    s_seconds = (int)(q->g.samples / PSK31_QDX_RATE_HZ);
+    return true;
+}
+
+/* Runs with the CAT poll held. Returns the end reason, or NULL with err set
+ * when nothing was keyed. HYPOTHESIS: whether a QDX turns this into PSK31 is
+ * what the test build is for (host model only so far). */
+static const char *qdx_over(char *err, size_t err_len)
+{
+    if (cat_qdx_tx_enter(s_dial) != ESP_OK) {
+        snprintf(err, err_len, "the QDX did not confirm the TX dial");
+        cat_qdx_tx_exit(s_dial);
+        return NULL;
+    }
+    if (cat_qdx_key_down(s_dial, s_dial + (uint32_t)(s_centre - half_width()),
+                         s_dial + (uint32_t)(s_centre + half_width()),
+                         mode_name(), err, err_len) != ESP_OK) {
+        if (!err[0]) snprintf(err, err_len, "TX; failed");
+        (void)cat_qdx_key_up();
+        cat_qdx_tx_exit(s_dial);
+        return NULL;
+    }
+    ESP_LOGI(TAG, "QDX KEYING: %s, %d Hz, dial %lu (frequency pulses per reversal)",
+             s_is_63 ? "PSK63" : "PSK31", s_centre, (unsigned long)s_dial);
+    static qdx_psk_ctx_t q;
+    memset(&q, 0, sizeof q);
+    lock();
+    psk31_txc_set_audio(&s_core, QDX_USB_TX_RATE_HZ, (float)s_centre);   /* keeps .fast */
+    psk31_qdx_seg_init(&q.g, &s_core, (float)s_centre,
+                       s_is_63 ? IDLE_SYMS_63 : IDLE_SYMS_31, RTTY_TX_MAX_S);
+    unlock();
+    esp_err_t perr = ESP_OK;
+    (void)qdx_usb_tx_play_segments(qdx_psk_seg, &q, (RTTY_TX_MAX_S + 2) * 1000u, &s_stop, &perr);
+    if (perr != ESP_OK) ESP_LOGW(TAG, "QDX PSK audio: first error %s", esp_err_to_name(perr));
+    const char *why = s_stop ? "stopped"
+                    : (q.g.samples >= (uint64_t)RTTY_TX_MAX_S * PSK31_QDX_RATE_HZ ? "180 s limit" : "queue empty");
+    if (cat_qdx_key_up() != ESP_OK)
+        ESP_LOGE(TAG, "QDX PSK: RX; NOT confirmed sent - check the QDX is receiving");
+    cat_qdx_tx_exit(s_dial);
+    return why;
+}
+
+static void qdx_over_task(void)
+{
+    char err[96] = "";
+    const char *why = NULL;
+    do {
+        if (!qdx_usb_tx_ready()) { snprintf(err, sizeof err, "the QDX's USB audio output is not open"); break; }
+        if (cat_poll_held_by_other(CAT_HOLD_TX_BURST)) {
+            snprintf(err, sizeof err, "another transmission holds the radio"); break;
+        }
+        /* ⛔ BAND GUARD, right above key-down, on the dial actually in force. */
+        s_dial = cat_get_frequency();
+        if (!s_dial) { snprintf(err, sizeof err, "no dial reading from the radio"); break; }
+        if (!tx_band_guard_allows(s_dial + (uint32_t)(s_centre - half_width()),
+                                  s_dial + (uint32_t)(s_centre + half_width()),
+                                  mode_name(), err, sizeof err)) break;
+        if (s_stop) { why = "stopped"; break; }
+        cat_poll_hold(CAT_HOLD_TX_BURST);
+        why = qdx_over(err, sizeof err);
+        cat_poll_release(CAT_HOLD_TX_BURST);
+    } while (0);
+    lock();
+    int dropped = core_cancel();
+    unlock();
+    if (err[0]) {
+        ESP_LOGW(TAG, "%s", err);
+        rtty_tx_set_error(err);
+    }
+    ESP_LOGI(TAG, "QDX over ended (%s): %d s, %d chars dropped",
+             err[0] ? err : (why ? why : "refused"), (int)s_seconds, dropped);
+    s_keyed = false;
+    vTaskDelete(NULL);
+}
+
 static void over_task(void *arg)
 {
+    if (cat_is_qdx()) { qdx_over_task(); return; }
     static EXT_RAM_BSS_ATTR float mono[RATE_DEFAULT / 1000 * CHUNK_MS];
     static EXT_RAM_BSS_ATTR uint8_t pcm[RATE_DEFAULT / 1000 * CHUNK_MS * 2 * 4];
     char err[96] = "";
@@ -337,8 +432,9 @@ static esp_err_t start_over(char *err, size_t err_len)
     if (!call[0])                   { snprintf(err, err_len, "no callsign set"); return ESP_ERR_INVALID_STATE; }
     if (settings_get_sim_mode_en()) { snprintf(err, err_len, "simulation mode is on"); return ESP_ERR_INVALID_STATE; }
     if (!cat_is_ready())            { snprintf(err, err_len, "no radio connected"); return ESP_ERR_INVALID_STATE; }
-    if (cat_is_qdx())               { snprintf(err, err_len, "not available on a QDX"); return ESP_ERR_INVALID_STATE; }
-    if (!s_have_tx)                 { snprintf(err, err_len, "no USB audio out on the radio"); return ESP_ERR_INVALID_STATE; }
+    if (cat_is_qdx() && s_is_oliv)  { snprintf(err, err_len, "Olivia is not available on a QDX"); return ESP_ERR_INVALID_STATE; }
+    if (cat_is_qdx() && !qdx_usb_tx_ready()) { snprintf(err, err_len, "the QDX's USB audio output is not open"); return ESP_ERR_INVALID_STATE; }
+    if (!cat_is_qdx() && !s_have_tx)                { snprintf(err, err_len, "no USB audio out on the radio"); return ESP_ERR_INVALID_STATE; }
     if (cat_poll_held_by_other(CAT_HOLD_TX_BURST)) {
         snprintf(err, err_len, "another transmission holds the radio"); return ESP_ERR_INVALID_STATE;
     }

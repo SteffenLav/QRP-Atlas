@@ -15,6 +15,7 @@ idf_component_register(
         "feat/psk31.c"
         "feat/psk31_mode.c"
         "feat/psk31_tx_core.c"
+        "feat/psk31_qdx_seg.c"
         "feat/psk31_tx.c"
         "feat/olivia.c"
         "feat/olivia_mode.c"
