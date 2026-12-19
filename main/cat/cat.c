@@ -32,6 +32,7 @@
 #include "ui_mode.h"          // QDX: DiGi label on the FT8/WSPR screens
 #include "cw_screen_view.h"   // cw_screen_feed_decoded() (TB; RX path)
 #include "diag_log.h"
+#include "cw_speed.h"
 #include "cw_decode.h"   // TB; - the QMX decodes CW itself, we just read it
 #include "settings.h"     // cw_tx_offset_hz - the CW split maintainer reads it live
 #include "cat_identity_parse.h"   // VN; -> QMX / QDX
@@ -315,6 +316,11 @@ static volatile int s_af_gain = -1;
  * manual 4.5), so a 0 sentinel here would make a real setting
  * indistinguishable from never having asked. */
 static volatile int s_keyer_wpm = -1;
+/* F36: while a keyboard send runs, the radio holds the SEND speed. See
+ * cw_speed.h. Written by the poll task only; s_tb_rx_us says whether the TB
+ * t-field below is recent enough to mean "still keying". */
+static cw_speed_t       s_cw_speed;
+static volatile int64_t s_tb_rx_us = 0;
 // Last RF gain read back via RG;, in dB (the radio's own unit here - unlike AG
 // there is no quarter-dB scaling). -1 = never read. This is the per-band "RF
 // gain (dB)" from the QMX's Band Configuration, 0-99, default 54.
@@ -396,6 +402,10 @@ static bool s_qmx_gps_source_internal = false;
  * them the same is what let us overwrite a GPS radio's clock in the first ~20 s
  * of a session, before the query had landed. See push_to_qmx() in time_sync.c. */
 static bool s_qmx_gps_source_known = false;
+
+/* "USB serial ports" on the radio (1 or 2), read at link-up and set to 2 when
+ * it says 1 - see the link-up step. -1 = not asked, or not reported. */
+static int s_qmx_usb_ports = -1;
 
 /* Position from the last GP reply we understood. 0,0 is a real place in the
  * Atlantic, so "never had one" is a flag, not a magic value. */
@@ -920,7 +930,14 @@ void cat_query_keyer_wpm(void)
     s_keyer_query_pending = true;
 }
 
-int cat_get_keyer_wpm(void) { return cat_is_qdx() ? qdx_cw_tx_wpm() : s_keyer_wpm; }
+/* ⚠ The PADDLE speed, also while the radio is at the send speed (F36) - every
+ * surface that shows or steps "WPM" means the paddle. A QDX has no paddle: the
+ * speed is the Tab5's own Morse keyer (qdx_cw_tx.c). */
+int cat_get_keyer_wpm(void)
+{
+    if (cat_is_qdx()) return qdx_cw_tx_wpm();
+    return s_cw_speed.over ? s_cw_speed.key_wpm : s_keyer_wpm;
+}
 
 void cat_query_af_gain(void)
 {
@@ -985,6 +1002,7 @@ void cat_sidetone_mirror_from_af_gain(uint16_t ag)
 int cat_get_cw_offset_hz(void) { return s_cw_offset_hz; }
 bool cat_qmx_gps_source_internal(void) { return s_qmx_gps_source_internal; }
 bool cat_qmx_gps_source_known(void)    { return s_qmx_gps_source_known; }
+int  cat_qmx_usb_serial_ports(void)    { return s_qmx_usb_ports; }
 const char *cat_get_qmx_fw(void) { return s_qmx_fw; }
 const char *cat_get_qmx_uid(void) { return s_qmx_uid; }
 bool cat_get_iq_mode_confirmed(void) { return s_iq_mode_confirmed; }
@@ -1047,6 +1065,9 @@ bool cat_request_cw_send(const char *text)
     /* QDX: no KY - the text is keyed as audio Morse by qdx_cw_tx.c, which
      * keys through cat_qdx_key_down() (QDX model bands + band guard). */
     if (cat_is_qdx()) return qdx_cw_tx_push(text);
+    /* F36: the speed may have been turned on the radio since the last read, and
+     * it is the one to restore. The query goes out before the queue drains. */
+    if (settings_get_cw_send_wpm() && !s_cw_speed.over) s_keyer_query_pending = true;
     portENTER_CRITICAL(&s_cw_send_mux);
     bool ok = cw_txq_push(&s_cw_txq, text);
     portEXIT_CRITICAL(&s_cw_send_mux);
@@ -1597,6 +1618,7 @@ static void process_cat_message(const char *msg, size_t len)
         int  cw_n = cw_decode_parse_tb(msg, cw_buf, sizeof(cw_buf), &tx_pending);
         if (cw_n >= 0) {
             s_cw_tx_remaining = tx_pending;
+            s_tb_rx_us = esp_timer_get_time();
             /* The type-ahead queue's only clock: the next chunk goes when this
              * reads empty (cw_txq.h). */
             portENTER_CRITICAL(&s_cw_send_mux);
@@ -1815,6 +1837,14 @@ static void process_cat_message(const char *msg, size_t len)
         s_cat_ready = true;
         /* QMX only: the QDX has no keyer, and only the QMX poll_task drains it. */
         if (!was_ready && s_radio_type != CAT_RADIO_QDX) s_keyer_query_pending = true;
+        /* F36: the Tab5 restarted during a send, so the radio is still at the
+         * send speed. The idle path below puts the paddle speed back. A QDX has
+         * no radio-side keyer, so nothing to restore. */
+        uint8_t ks_restore = (was_ready || s_radio_type == CAT_RADIO_QDX) ? 0 : settings_get_cw_ks_restore();
+        if (ks_restore && !s_cw_speed.over) {
+            s_cw_speed = (cw_speed_t){ .over = true, .key_wpm = ks_restore - 1 };
+            ESP_LOGI(TAG, "Keyer speed: restoring %d WPM after a restart", ks_restore - 1);
+        }
         return;
     }
     /* GP response: GPS coordinates + date + time, straight from the receiver
@@ -2119,7 +2149,7 @@ int cat_probe_extra_cdc_ports(void)
 // plain re-sent lines? That decides whether the Tab5 needs a small VT100 parser
 // or can simply paint rows.
 #define TERMPROBE_CAP 1024
-static uint8_t  s_termprobe_buf[TERMPROBE_CAP];
+static EXT_RAM_BSS_ATTR uint8_t  s_termprobe_buf[TERMPROBE_CAP];
 static volatile int s_termprobe_len;
 
 static bool termprobe_rx(const uint8_t *data, size_t len, void *arg)
@@ -3326,6 +3356,13 @@ static void poll_task(void *arg)
         if (ks_p1 != 0) {
             s_pending_keyer_p1 = 0;
             unsigned ks = (unsigned)(ks_p1 - 1);
+            /* F36: during a send, a new paddle speed is what gets restored
+             * afterwards. Writing it now would change the send in progress. */
+            if (s_cw_speed.over) {
+                s_cw_speed.key_wpm = (int)ks;
+                settings_set_cw_ks_restore((uint8_t)(ks > 254 ? 255 : ks + 1));
+                continue;
+            }
             /* 3 digits, the Kenwood TS-480 form this radio emulates and the
              * same shape its AG/RG commands use. */
             char cmd[16];
@@ -3564,6 +3601,45 @@ static void poll_task(void *arg)
         if (cw_profile_apply_pending()) {
             vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
             continue;
+        }
+        /* F36: the send speed goes to the radio BEFORE the chunk, and the
+         * paddle speed goes back after the last character. */
+        {
+            int64_t now = esp_timer_get_time();
+            portENTER_CRITICAL(&s_cw_send_mux);
+            bool waiting = cw_txq_queued(&s_cw_txq) > 0 && !s_cw_txq.in_flight;
+            bool busy    = cw_txq_busy(&s_cw_txq);
+            portEXIT_CRITICAL(&s_cw_send_mux);
+            if (s_cw_tx_remaining > 0 && now - s_tb_rx_us < 3000000) busy = true;
+            bool was_over = s_cw_speed.over;
+            int ks = waiting
+                ? cw_speed_before_send(&s_cw_speed, s_keyer_wpm, settings_get_cw_send_wpm())
+                : cw_speed_poll(&s_cw_speed, busy, now);
+            if (ks >= 0) {
+                /* Saved before the radio is changed, so a restart in between
+                 * still knows the paddle speed. */
+                if (s_cw_speed.over && !was_over)
+                    settings_set_cw_ks_restore((uint8_t)(s_cw_speed.key_wpm + 1));
+                char cmd[16];
+                int n = snprintf(cmd, sizeof cmd, "KS%03u;", (unsigned)ks);
+                esp_err_t err = cat_tx(cmd, (size_t)n, 200);
+                ESP_LOGI(TAG, "Keyer speed for send -> %s (%s)", cmd, err == ESP_OK ? "ok" : "fail");
+                if (!s_cw_speed.over) {                 /* that was the restore */
+                    if (err == ESP_OK) {
+                        s_keyer_wpm = ks;
+                        settings_set_cw_ks_restore(0);
+                        s_keyer_query_pending = true;
+                    } else {
+                        s_cw_speed.over = true;         /* try again */
+                        s_cw_speed.idle_us = 0;
+                    }
+                } else if (err != ESP_OK && !was_over) {
+                    s_cw_speed.over = false;            /* nothing changed */
+                    settings_set_cw_ks_restore(0);
+                }
+                vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
+                if (err == ESP_OK) continue;
+            }
         }
         // CW page: drain a staged KY message ("KY <text>;" - the radio does the
         // keying), a keyer-speed set/query, and, while the page is visible,
@@ -4725,6 +4801,45 @@ static void link_task(void *arg)
                 } else {
                     ESP_LOGW(TAG, "Failed to query GPS source: 0x%x", gerr);
                 }
+            }
+            /* RADIO MENUS NEED THE SECOND USB SERIAL PORT - SET IT HERE.
+             *
+             * The radio menus (qmx_term.c) run on the QMX's second CDC port,
+             * which exists only with "USB serial ports" = 2, and the radio
+             * ships with 1. The operator (2026-12-06): the panadapter must set
+             * it, not ask the user to. One EEPROM write per radio, ever: it is
+             * written only when the radio answers 1.
+             *
+             * Measured on the operator's QMX 2026-12-06: the write is stored
+             * (read back MM2;) but USB does NOT change - Windows still listed
+             * one port 20 s later. The radio offers the new port only after a
+             * power cycle, so the menus views say that, by this value.
+             *
+             * No MU; after it: the setting matters only at the next USB
+             * enumeration, and MU; drops IQ mode (see the PA-voltage write). */
+            {
+                const char *uq = "MMSystem config|GPS & Ser. ports|USB serial ports;";
+                s_qmx_usb_ports = -1;
+                s_mm_resp_len = 0;
+                if (cat_tx(uq, strlen(uq), 200) == ESP_OK && mm_answer_wait(150)) {
+                    s_qmx_usb_ports = atoi(s_mm_resp + 2);
+                    if (s_qmx_usb_ports == 1) {
+                        const char *uw = "MMSystem config|GPS & Ser. ports|USB serial ports=2;";
+                        cat_tx(uw, strlen(uw), 200);
+                        vTaskDelay(pdMS_TO_TICKS(150));
+                        s_mm_resp_len = 0;
+                        if (cat_tx(uq, strlen(uq), 200) == ESP_OK && mm_answer_wait(150))
+                            s_qmx_usb_ports = atoi(s_mm_resp + 2);
+                        ESP_LOGW(TAG, "USB serial ports was 1 - set to 2 for the radio menus "
+                                      "(read back %d); the radio offers the port after its next "
+                                      "power cycle", s_qmx_usb_ports);
+                    } else {
+                        ESP_LOGI(TAG, "QMX USB serial ports: %d", s_qmx_usb_ports);
+                    }
+                } else {
+                    ESP_LOGI(TAG, "USB serial ports not reported by this firmware");
+                }
+                s_rx_len = 0;
             }
             // Query band list from QMX band config (up to 16 slots).
             // Right after CAT link-up (especially after a cold QMX power-on)

@@ -4,7 +4,7 @@
 
 A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX/QMX+](https://www.qrp-labs.com/qmxp.html) HF transceiver, running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display).
 
-The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Tab5 connects to the QMX as a USB host, decodes the I/Q in real time on the ESP32-P4, and renders a touch-driven panadapter with tap-to-tune, pinch-zoom, onboard FT8, FT4, JS8, RTTY and WSPR decoding and transmit, a CW page, ADIF logging, and a matching browser web UI.
+The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Tab5 connects to the QMX as a USB host, decodes the I/Q in real time on the ESP32-P4, and renders a touch-driven panadapter with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
 
 **Documentation:** [tab5.lav.dk](https://tab5.lav.dk) — the user guide, quick-start, and reference as plain web pages. A more approachable read than this page if you just want to set the device up; the source code and release downloads stay here on GitHub.
 
@@ -12,13 +12,13 @@ The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Ta
 
 *40 m CW, zoomed x2 around 7.019.470 MHz, with RBN/DXC spots labelled directly on the trace (v1.16.7). The spectrum trace tracks a per-bin noise floor so real signals pop sharp above a calm baseline. Top bar: band, mode, bandwidth, centre freq, S-meter, zoom. Bottom bar: battery, SD, firmware version, UTC clock, WiFi, callsign, IP. The same view streams live to any browser on the LAN — see [Web UI](#web-ui).*
 
-> **Release — v2.3.0.** v2.3.0 adds an FT8 Roster *(Dan AD8LV)*: the COUNTRY cell shows whether an entity is new, worked or confirmed, and a Roster window can hide all but the stations you need - wanted entities, States and provinces, LoTW users - with confirmations from your LoTW report or your own Wavelog server. The FT8 Options window is rebuilt - see [FT8 Receive](#ft8-receive). v2.2.1 fixes FT8 Fox/Hound and re-calls - pending re-calls show on the Tab5 and in the browser, and Cancel clears them - gives a slashed call such as VP2V/WE9G the right country, and reports every WSPR decode to wsprnet, as WSJT-X does. v2.2.0 puts the QMX, a USB mouse and a USB keyboard on one port through any USB hub, so Bluetooth can stay off - see [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard). FT8 and FT4 can hop between bands on a schedule, Radio menus never press Enter on a menu they cannot see, and a tap on the battery gives Power off and Restart. v2.1.2 makes WSPR receive again after v2.1.1 ran it out of memory, and "Who has heard me" keeps the whole day of PSK Reporter reports. v2.1.1 brings a busy-dropped FT8 pounce back - it resumes if the station answers within 5 minutes, and calls again when they finish - plus Tap to Auto-work, a draggable spectrum/waterfall boundary, stereo binaural CW in the browser, and a Bluetooth mouse wheel that no longer breaks up the audio. v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal set at the start of the project is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
+> **Release — v2.4.0.** v2.4.0 adds a mode picker (12 tiles on one screen), the keyboard and picture modes PSK31, PSK63, Olivia, SSTV, WeFax and NavTex, tools for portable activation (Self-spot, On air now, Places nearby, spot alerts, NCDXF beacons), SSB voice messages, an RX recorder, WSJT-X UDP output and a rebuilt Web Radio - see [Keyboard modes](#keyboard-modes) and [Activations](#activations). v2.3.0 adds an FT8 Roster *(Dan AD8LV)*: the COUNTRY cell shows whether an entity is new, worked or confirmed, and a Roster window can hide all but the stations you need - wanted entities, States and provinces, LoTW users - with confirmations from your LoTW report or your own Wavelog server. The FT8 Options window is rebuilt - see [FT8 Receive](#ft8-receive). v2.2.1 fixes FT8 Fox/Hound and re-calls - pending re-calls show on the Tab5 and in the browser, and Cancel clears them - gives a slashed call such as VP2V/WE9G the right country, and reports every WSPR decode to wsprnet, as WSJT-X does. v2.2.0 puts the QMX, a USB mouse and a USB keyboard on one port through any USB hub, so Bluetooth can stay off - see [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard). FT8 and FT4 can hop between bands on a schedule, Radio menus never press Enter on a menu they cannot see, and a tap on the battery gives Power off and Restart. v2.1.2 makes WSPR receive again after v2.1.1 ran it out of memory, and "Who has heard me" keeps the whole day of PSK Reporter reports. v2.1.1 brings a busy-dropped FT8 pounce back - it resumes if the station answers within 5 minutes, and calls again when they finish - plus Tap to Auto-work, a draggable spectrum/waterfall boundary, stereo binaural CW in the browser, and a Bluetooth mouse wheel that no longer breaks up the audio. v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal set at the start of the project is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
 >
 > ⚠ **Switch your QMX on only after the Tab5 has settled** — once the spectrum is running and WiFi shows a network. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
 >
 > **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The section below describes what the firmware does **today**, not what any one release added.
 
-Prefer a single printable file? [Download the User Guide PDF](docs/QMX-Panadapter-UserGuide-v2.3.0.pdf).
+Prefer a single printable file? [Download the User Guide PDF](docs/QMX-Panadapter-UserGuide-v2.4.0.pdf).
 
 <!-- USERGUIDE:START -->
 
@@ -33,9 +33,8 @@ items marked *(needs WiFi)* need a network.
 
 ### The short version
 
-- **A complete station with no PC.** A panadapter, the digital modes **FT8, FT4, JS8, RTTY
-  and WSPR**, and a CW page - each one a page of its own in the left drawer - on a
-  5-inch tablet that connects to the QMX with one USB cable. Decoding, transmitting,
+- **A complete station with no PC.** A panadapter, the digital modes **FT8, FT4, JS8, RTTY,
+  PSK31, PSK63, Olivia and WSPR**, and a CW page, on a 5-inch tablet that connects to the QMX with one USB cable. Decoding, transmitting,
   logging and uploading all run on the device.
 - **A real panadapter.** 48 kHz of spectrum and waterfall at 30 frames a second, a true
   zoom-FFT to ×24, tap and drag to tune, and a spectrum that holds still while you tune
@@ -55,6 +54,15 @@ items marked *(needs WiFi)* need a network.
   type live - on the Tab5 or in the browser.
 - **You see who is there, and who hears you** *(needs WiFi)*. POTA, RBN and DX cluster
   spots drawn on the trace, and a world map of the stations that reported your signal.
+- **One tap to any of 12 modes.** Swipe in from the left edge, or tap the **MODE:** title, and a
+  wall of tiles opens, grouped Operate, Weak signal, Keyboard text and Pictures and charts. The
+  browser has the same board.
+- **Keyboard text and pictures, decoded on the device.** PSK31, PSK63 and Olivia send and receive
+  text. SSTV, WeFax and NavTex receive pictures, weather charts and maritime messages; SSTV also sends.
+- **Portable activation** *(needs WiFi)*. Self-spot, On air now, Places nearby (stored on the SD
+  card per grid square), spot alerts and NCDXF beacons on the spot map.
+- **Voice messages and a recorder.** Four SSB voice messages you record in the browser, and an
+  RX audio recorder to the SD card. WSJT-X UDP output feeds GridTracker and JTAlert.
 - **WSPR with measured power.** The Tab5 measures real RF output per band, so the power
   you declare is the power that goes out.
 - **The QMX's own menus on the screen.** For a QMX+ with no control panel this is the only
@@ -164,8 +172,8 @@ auto-notch are measured and not yet judged by ear on a live band *(Samuel W7STF)
 [Web DSP](#web-dsp).
 
 **Web Radio** *(needs WiFi)* — An internet radio player on the Tab5, for when the bands
-are quiet: search and a genre filter over the radio-browser.info directory, six memory
-slots, and playback that continues after you close the player. See
+are quiet: search and a genre filter over the radio-browser.info directory, six favourite
+tiles, and playback that stops when you close the player's window. See
 [Web Radio](#web-radio).
 
 ### Tune and control the radio
@@ -286,7 +294,7 @@ or use the composer on the web page; both report how many frames the message tak
 and how many seconds it holds the frequency before the radio is keyed. Directed messages
 and heartbeats are shown with the sender's callsign and grid. Full detail in [JS8](#js8).
 
-**WSPR** — A page of its own, opened from the page picker: tap **MODE: WSPR**. WSPR
+**WSPR** — A page of its own, opened from the page picker: tap the **WSPR** tile. WSPR
 is a propagation beacon rather than a contact mode — a very slow, very weak signal
 carrying only your callsign, grid and power, which stations worldwide report hearing, so
 over an evening you get a picture of where your antenna and your band actually reach at
@@ -482,6 +490,10 @@ restore as a text file; and a settings reset that does not need a reflash.
 - [FT8 Receive](#ft8-receive) — onboard decoder, decode list
 - [FT8 Transmit](#ft8-transmit) — reply, CQ-run, auto-QSO, ADIF logging
 - [JS8](#js8) — keyboard mode on the device: decode, free text, CQ
+- [Keyboard modes](#keyboard-modes) — PSK31, PSK63, Olivia, NavTex, WeFax and SSTV on one page
+- [Activations](#activations) — Self-spot, On air now, Places nearby and Spot alerts
+- [WSJT-X UDP](#wsjt-x-udp) — decodes and logged contacts to GridTracker, JTAlert and others
+- [Voice and recorder](#voice-and-recorder) — SSB voice messages and the receive recorder
 - [Time sync](#time-sync) — Unit GPS on PORT.A, WiFi/SNTP, Tab5 RTC, POTA/offline use
 - [Settings](#settings) — every drawer control, group by group
 - [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
@@ -559,7 +571,7 @@ The whole app is driven by **one-finger swipes from the screen edges** and **tap
 
 | Gesture | From | Does |
 |---------|------|------|
-| Swipe → | Left edge | Open the **page picker** — tap Panadapter, CW, RTTY, FT8, FT4, JS8 or WSPR |
+| Swipe → | Left edge | Open the **page picker**: a full-screen wall of 12 mode tiles in four colour groups (Operate, Weak signal, Keyboard text, Pictures and charts). One tap opens the mode |
 | Swipe ← | Right edge | Open settings drawer |
 | Swipe ↑ | Bottom edge | Open memory channel picker |
 | Tap or swipe ↓ | Any top-bar item | Open that item's selector |
@@ -622,7 +634,7 @@ Then it's yours: **tap** a channel to recall it (the QMX retunes instantly), **t
 
 ### Step 6 — FT8 (if that's your thing)
 
-Open the page picker (swipe in from the **left edge**, or tap the left grip) and tap **MODE: FT8**. The Tab5 starts decoding 15-second slots immediately — no PC, no WSJT-X required.
+Open the page picker (swipe in from the **left edge**, or tap the left grip) and tap the **FT8** tile. The Tab5 starts decoding 15-second slots immediately — no PC, no WSJT-X required.
 
 1. Tap the **Preset** button and pick your band's conventional FT8 dial frequency (e.g. 14.074 MHz for 20 m).
 2. Watch the decode list fill. CQ stations appear at the top sorted by SNR; exchanges and replies below.
@@ -834,10 +846,9 @@ Full chapter: [tab5.lav.dk/guide/rtty](https://tab5.lav.dk/guide/rtty/)
 An internet radio player on the Tab5, for when the bands are quiet *(from v1.24.0)*. Opens from **Web Radio** in the settings drawer. Browses the
 [radio-browser.info](https://www.radio-browser.info) directory with a text
 search and a genre filter that compose together, shows the station's ICY
-title as it changes track to track, and keeps **six memory slots**: tap plays
-a saved station, long-press stores whatever is currently playing. Closing the
-player does not stop it — playback is a background task, so you can go back
-to the panadapter and keep listening. Decoding runs on the Tab5 itself; the
+title as it changes track to track, and keeps **six favourite tiles**: tap plays
+a saved station, long-press stores whatever is currently playing. **It plays only
+while its window is open**: closing the window stops the stream. Decoding runs on the Tab5 itself; the
 radio and its I/Q are untouched.
 
 Full chapter: [tab5.lav.dk/guide/webradio](https://tab5.lav.dk/guide/webradio/)
@@ -977,7 +988,7 @@ Full chapter: [tab5.lav.dk/reference/rigctld](https://tab5.lav.dk/reference/rigc
 *Live FT8 reception on 20 m. Left pane: mode, preset frequency, UTC, the slot
 countdown with parity, your identity and Call CQ. Right pane: the decode list.*
 
-Open the page picker (swipe in from the left edge, or tap the left grip) and tap **MODE: FT8**. The Tab5 decodes 15-second
+Open the page picker (swipe in from the left edge, or tap the left grip) and tap the **FT8** tile. The Tab5 decodes 15-second
 FT8 slots on the ESP32-P4 itself - no PC, no WSJT-X - and shows each station
 with its country, distance, bearing and signal report.
 
@@ -1052,6 +1063,38 @@ Full detail, including exactly what is and is not proven: the JS8 chapter of the
 
 ---
 
+## Keyboard modes
+
+PSK31, PSK63, Olivia, NavTex, WeFax and SSTV share one page with RTTY. The Tab5 decodes them itself from the radio's audio. Open the **mode picker** (swipe in from the left edge, or tap the **MODE:** title) and tap a tile.
+
+Full chapter: [tab5.lav.dk/guide/keyboard-modes](https://tab5.lav.dk/guide/keyboard-modes/)
+
+---
+
+## Activations
+
+Four tools around the Activation window: **Self-spot**, **On air now**, **Places nearby** and **Spot alerts**. All four need an internet connection and work on the Tab5 and in the browser.
+
+Full chapter: [tab5.lav.dk/guide/field-work](https://tab5.lav.dk/guide/field-work/)
+
+---
+
+## WSJT-X UDP
+
+The Tab5 can send its FT8 and FT4 decodes and your logged contacts to a program on another computer in the WSJT-X UDP format. It is off until you give it an address.
+
+Full chapter: [tab5.lav.dk/guide/wsjtx-udp](https://tab5.lav.dk/guide/wsjtx-udp/)
+
+---
+
+## Voice and recorder
+
+Four SSB voice messages (CQ, Report, QRZ, 73) and a recorder for the received audio. Both need the SD card.
+
+Full chapter: [tab5.lav.dk/guide/voice-recording](https://tab5.lav.dk/guide/voice-recording/)
+
+---
+
 ## Time sync
 
 The Tab5 needs accurate UTC for FT8 slot timing. Sources in priority order (highest first):
@@ -1100,7 +1143,7 @@ hunt for.
 
 A propagation beacon rather than a contact mode: a very slow, very weak signal
 carrying only your callsign, grid and declared power, reported by stations
-worldwide. Swipe → from the left edge opens the **page picker**; tap **MODE: WSPR** to go straight there.
+worldwide. Swipe → from the left edge opens the **page picker**; tap the **WSPR** tile to go straight there.
 Receiving is the default and worth doing on its own; transmitting is opt-in.
 
 **Calibrate Power measures what your QMX actually does, on your antenna
@@ -1199,7 +1242,7 @@ clock that is wrong, WiFi that will not hold, a card that stops being written.
 | Double-tap | Spectrum / waterfall | Reset zoom and pan to ×1.0 / centred |
 | Pinch (two fingers) | Spectrum / waterfall, Panadapter and CW pages | Zoom ×1.0–×24.0 **and** pan together — the midpoint between your fingers drives the pan, the spread drives the zoom |
 | Three-finger hold | Spectrum, any page with a simulator | Toggle Simulation Mode on/off (FT8's, or CW's on the CW page) |
-| Swipe → from left edge | Left edge strip | Open the **page picker** — tap any of the pages directly, including CW and RTTY |
+| Swipe → from left edge | Left edge strip | Open the **page picker** — tap a mode tile |
 | Swipe ← from right edge | Right edge strip | Open settings drawer |
 | Tap left grip handle | Left edge | Open the page picker (alternative) |
 | Tap right grip handle | Right edge | Open settings drawer (alternative) |
@@ -1456,7 +1499,7 @@ The full per-version changelog — every release from v0.1.0 onward — lives in
 | **NVS** | Non-Volatile Storage — persistent memory on the ESP32 (survives power cycles) |
 | **PA** | Power Amplifier — the radio's final transmit stage. **Max. PA voltage** sets how hard it is driven, and so how much power comes out; see [WSPR](docs/mkdocs/guide/wspr.md) and Calibrate Power |
 | **OTA** | Over-The-Air update - the Tab5 fetching and installing new firmware over WiFi, with no cable |
-| **Page picker** | The list of pages (Panadapter, CW, RTTY, FT8, FT4, JS8, WSPR) that opens with a swipe from the left edge or a tap on the left grip |
+| **Page picker** | The full-screen wall of mode tiles (one per mode, grouped by colour) that opens with a swipe from the left edge or a tap on the left grip |
 | **Pileup** | Everyone calling you at once. The Tab5 collects them in a list so you can work them in turn |
 | **POTA** | Parks on the Air — portable operating activity from designated parks |
 | **PSK Reporter** | A worldwide database of who heard whom. The panadapter can send it your decodes, and reads it back to show who has heard **you** |

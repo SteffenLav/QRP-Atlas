@@ -599,6 +599,11 @@ typedef struct {
     // at A+offset for as long as the feature is on and the mode is CW.
     // Yaesu calls the equivalent "CLAR TX"; the QMX has no XIT of its own.
     int16_t  cw_tx_offset_hz;
+    // F36: WPM for keyboard and memory sends, 5..40; 0 = same as the paddle.
+    uint8_t  cw_send_wpm;
+    // F36: paddle speed + 1 while the radio is at the send speed, else 0. Not
+    // exported: it is the state of one radio, not a preference.
+    uint8_t  cw_ks_restore;
     // SWR protection during transmit, in units of 0.1 (25 = 2.5:1). 0 = off.
     // The QMX reports SWR over CAT (SW;) while keyed, so a burst can be cut
     // short and latched off rather than driving a mismatched load for the
@@ -831,6 +836,7 @@ typedef struct {
     // change DURING an activation, which is the case that matters.
     uint8_t  act_type;
     char     act_ref[16];     // "DL-0123" (POTA) or "OZ/SJ-001" (SOTA)
+    char     act_sig[10];     // programme name when act_type is SETTINGS_ACT_OTHER
     char     fd_class[4];     // Field Day class, e.g. "16A" (1-2 digit transmitter count + category letter)
     char     fd_section[4];   // Field Day ARRL/RAC section abbreviation, e.g. "EMA"
     bool     sim_mode_en;     // FT8 simulation mode: phantom stations, real radio never keyed (default false)
@@ -1126,6 +1132,16 @@ void settings_init(void);
 // written. Always succeeds (falls back to defaults silently).
 void settings_load_all(qmx_settings_t *out);
 
+/* T228: qmx_settings_t is 4376 bytes (measured 2026-12-13). Never put one on a
+ * task stack. SETTINGS_ON_HEAP(s) gives a zeroed PSRAM buffer that is freed
+ * when s goes out of scope; fill it with settings_load_all(s). Never NULL:
+ * without memory it returns one shared spare, so a reader still works.
+ * check_settings_stack.py refuses a build that declares one on the stack. */
+qmx_settings_t *settings_buf_alloc(void);
+void settings_buf_free(qmx_settings_t **p);
+#define SETTINGS_ON_HEAP(name) \
+    qmx_settings_t *name __attribute__((cleanup(settings_buf_free))) = settings_buf_alloc()
+
 // Per-field setters. Each schedules a debounced flush to NVS — fast
 // repeated calls (e.g. a slider drag) only result in one flash write
 // after the user pauses.
@@ -1309,6 +1325,10 @@ void settings_set_qmx_vol_db(uint8_t db);
  * ui.c's drawer control by restating its own copy of the number. */
 #define CW_TX_OFFSET_MAX_HZ 300
 void settings_set_cw_tx_offset_hz(int16_t hz);
+void    settings_set_cw_send_wpm(uint8_t wpm);      /* 0 = same as the paddle */
+uint8_t settings_get_cw_send_wpm(void);
+void    settings_set_cw_ks_restore(uint8_t wpm_p1); /* cat.c only */
+uint8_t settings_get_cw_ks_restore(void);
 /* Scalar read of the same value. Exists so cat.c's poll task can check it every
  * 50 ms WITHOUT putting a ~500-byte qmx_settings_t on its 4 KB stack - the same
  * reason settings_wifi_known_count() exists (see CLAUDE.md, "Task stacks on
@@ -1570,7 +1590,13 @@ bool settings_get_activation_ref(char *out, size_t out_sz);
 // "POTA" / "SOTA" / NULL. The exact strings ADIF's MY_SIG expects.
 const char *settings_activation_sig_name(void);
 // How many programmes the table holds, including index 0 ("not activating").
+#define SETTINGS_ACT_OTHER 8            // k_act[] id, persisted
+// Programme name used by SETTINGS_ACT_OTHER ("LLOTA", "COTA", ...).
+void settings_set_activation_sig(const char *sig);
 uint8_t settings_activation_type_count(void);
+// Text of the Other button: the programme picked for it, or "Other" when none
+// was picked or the saved one now has a button of its own.
+const char *settings_activation_other_label(void);
 // "POTA"/"SOTA"/"WWFF"/"IOTA"/"GMA"/"WCA"/"WWBOTA" for a type id, else NULL.
 const char *settings_activation_sig_name_for(uint8_t type);
 // An example reference for that programme, for the entry field's placeholder.

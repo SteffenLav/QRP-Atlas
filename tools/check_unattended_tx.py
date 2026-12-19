@@ -47,9 +47,10 @@ INVENTORY = os.path.join(REPO, "docs", "unattended-tx-inventory.md")
 # cat_request_cw_send: CW - KY on a QMX, audio Morse on a QDX (qdx_cw_tx.c).
 #   Missing here until 2026-11-25: the KY path keyed the radio without a row
 #   in the inventory.
-ARMING_CALLS = ("ft8_tx_arm", "wspr_tx_arm", "rtty_tx_send", "rtty_tx_macro",
-                "cat_request_cw_send")
-IMPL_FILES = ("main/ft8_tx.c", "main/wspr_tx.c", "main/rtty_tx.c", "main/cat/cat.c")
+ARMING_CALLS = ("voice_tx_send", "ft8_tx_arm", "wspr_tx_arm", "rtty_tx_send", "rtty_tx_macro",
+                "cat_request_cw_send", "sstv_tx_send")
+IMPL_FILES = ("main/ft8_tx.c", "main/wspr_tx.c", "main/rtty_tx.c", "main/cat/cat.c",
+              "main/feat/sstv_tx.c")
 
 SKIP_DIRS = {".git", "build", "managed_components",
              ".claude", "__pycache__", "scratchpad", "node_modules", "test"}

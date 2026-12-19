@@ -260,6 +260,12 @@ static void write_readme(void)
         "  qmx-log.1.txt   reports); .1 is the previous segment after rotation.\r\n"
         "  cw-decode.txt   Decoded CW, UTC-stamped per line. Gaps are expected\r\n"
         "                  - see the note at the top of that file.\r\n"
+        "  rec/            RX recordings (WAV, 12 kHz, mono).\r\n"
+        "  voice/          The four SSB voice messages (WAV).\r\n"
+        "  sstv/           Received SSTV pictures (BMP). tx/ holds the\r\n"
+        "                  pictures you can send.\r\n"
+        "  wefax/          Received WeFax pictures (BMP).\r\n"
+        "  places/         Places lists, one file per grid square.\r\n"
         "\r\n"
         "*** CONTAINS CREDENTIALS ***\r\n"
         "qmx-config.txt stores your WiFi password and QRZ/eQSL logins in clear\r\n"
@@ -1891,9 +1897,9 @@ static void sd_archive_task(void *arg)
         // WiFi-aware gating. Read the user's on/off INTENT live (not
         // wifi_is_connected) - the interference comes from esp_hosted/SDIO being
         // active at all, which includes scanning and reconnect attempts.
-        qmx_settings_t gs;
-        settings_load_all(&gs);
-        const bool wifi_on = gs.wifi_enabled;
+        SETTINGS_ON_HEAP(gs);
+        settings_load_all(gs);
+        const bool wifi_on = gs->wifi_enabled;
 
         /* Bottom-bar dot, reconciled every pass from what the card actually
          * did - see s_last_write_ok_us. GREEN = a write landed inside the

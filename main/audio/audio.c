@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "feat/psk31_tx.h"
 #include "cat.h"          // cat_is_ready - the dead-stream watchdog's CAT-alive test
 #include "usb_replug.h"   // the dead-stream watchdog's escalation
 #include "util/usb_patch_counters.h"  // #189: report the silent USB patches' counts
@@ -527,11 +528,12 @@ static void uac_lib_event_cb(uint8_t addr, uint8_t iface_num,
         if (s_evt_queue) xQueueSend(s_evt_queue, &e, 0);
         break;
     case UAC_HOST_DRIVER_EVENT_TX_CONNECTED:
-        /* Remembered only. audio_task opens it, and only after CAT has
-         * identified a QDX: a QMX's playback interface is never touched. */
+        /* Remembered only, twice. PSK31/Olivia/SSTV open it on a QMX for one
+         * over (F07). audio_task opens it for the QDX transmit paths, and only
+         * after CAT has identified a QDX. */
+        psk31_tx_iface(addr, iface_num);
         e.kind = AE_TX_CONNECTED;
-        ESP_LOGI(TAG, "Lib event: TX_CONNECTED addr=%u iface=%u (used only for a QDX)",
-                 addr, iface_num);
+        ESP_LOGI(TAG, "Lib event: TX_CONNECTED addr=%u iface=%u", addr, iface_num);
         if (s_evt_queue) xQueueSend(s_evt_queue, &e, 0);
         break;
     default:
