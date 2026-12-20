@@ -19,13 +19,14 @@
 
 #define PSK31_QDX_RATE_HZ      48000
 #define PSK31_QDX_SLICES       10      // segments per reversal pulse
-// Pulse width in samples: 10 ms (PSK31), 2.5 ms (PSK63). Host model: PSK31
+// Pulse width in samples: 20 ms (PSK31), 2.5 ms (PSK63). Host model: PSK31
 // reads at the QDX default measurement window up to 24 ms; PSK63 only at
-// 2.5 ms or less.
-#define PSK31_QDX_PULSE_31     480
+// 2.5 ms or less. 20 ms instead of 10 ms (Test 35) cuts the power beyond
+// +-100 Hz from -21 dBc to -43 dBc in the host model (2026-12-20).
+#define PSK31_QDX_PULSE_31     960
 #define PSK31_QDX_PULSE_63     120
 // Peak audio frequency above the carrier during a pulse: (pi/4)/width.
-#define PSK31_QDX_PEAK_31_HZ   80
+#define PSK31_QDX_PEAK_31_HZ   40
 #define PSK31_QDX_PEAK_63_HZ   320
 
 typedef struct {
