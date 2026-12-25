@@ -16,6 +16,7 @@
 #include "freertos/FreeRTOS.h"
 #include "lvgl.h"
 
+#include "audio/rx_audio.h"
 #include "cat/cat.h"
 #include "ft8_tx.h"
 #include "net/webserver.h"
@@ -50,6 +51,7 @@ static float              s_smp[SAMPLES];
 static int                s_nsmp, s_empty;
 static bool               s_asked;          /* PC;SW; sent for this key-down */
 static uint32_t           s_orig_hz;
+static bool               s_was_muted;      /* speaker, before the sweep */
 static char               s_prior_mode[8] = "USB";
 static swr_sweep_state_t  s_end_state;
 static esp_timer_handle_t s_safety;
@@ -107,38 +109,101 @@ int swr_sweep_band(int idx, uint32_t *lo_hz, uint32_t *hi_hz, const char **name)
     return idx;
 }
 
-int swr_sweep_points(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz)
+int swr_sweep_band_of(uint32_t freq_hz)
 {
-    if (step_hz == 0 || hi_hz <= lo_hz + 2 * EDGE_INSET_HZ) return 0;
-    const uint32_t span = hi_hz - lo_hz - 2 * EDGE_INSET_HZ;
-    return (int)((span + step_hz - 1) / step_hz) + 1;
+    const int n = swr_sweep_band_count();
+    for (int i = 0; i < n; i++) {
+        uint32_t lo, hi;
+        if (swr_sweep_band(i, &lo, &hi, NULL) >= 0 && freq_hz >= lo && freq_hz <= hi) return i;
+    }
+    return -1;
 }
 
-static bool step_fits(uint32_t lo, uint32_t hi, uint32_t step)
+/* The widest block of one kind in a band (6 m has two Phone blocks). */
+static bool segment_of(uint32_t lo, uint32_t hi, swr_range_t range, uint32_t *a, uint32_t *b)
 {
-    const int n = swr_sweep_points(lo, hi, step);
-    return n >= 5 && n <= SWR_SWEEP_MAX_PTS;
+    bandplan_region_t reg;
+    if (!region_now(&reg)) return false;
+    const bp_seg_t *seg = NULL;
+    const int n = bandplan_get_segments((lo + hi) / 2, reg, &seg);
+    const bp_seg_type_t want = range == SWR_RANGE_CW ? BP_CW
+                             : range == SWR_RANGE_DIGI ? BP_DIGI : BP_PHONE;
+    uint32_t widest = 0;
+    for (int i = 0; i < n; i++) {
+        if (seg[i].type != want || seg[i].hi_hz - seg[i].lo_hz <= widest) continue;
+        widest = seg[i].hi_hz - seg[i].lo_hz;
+        *a = seg[i].lo_hz;
+        *b = seg[i].hi_hz;
+    }
+    return widest > 2 * EDGE_INSET_HZ;
 }
 
-uint32_t swr_sweep_default_step(uint32_t lo_hz, uint32_t hi_hz)
+bool swr_sweep_has_range(int band, swr_range_t range)
+{
+    uint32_t lo, hi, a, b;
+    if (swr_sweep_band(band, &lo, &hi, NULL) < 0) return false;
+    return range == SWR_RANGE_ALL || range == SWR_RANGE_CUSTOM
+        || segment_of(lo, hi, range, &a, &b);
+}
+
+int swr_sweep_resolve(int band, swr_range_t range, uint32_t from_hz, uint32_t to_hz,
+                      uint32_t *first_hz, uint32_t *last_hz)
+{
+    uint32_t lo, hi;
+    band = swr_sweep_band(band, &lo, &hi, NULL);
+    if (band < 0) return -1;
+    const uint32_t min = lo + EDGE_INSET_HZ, max = hi - EDGE_INSET_HZ;
+    uint32_t a = min, b = max;
+    if (range == SWR_RANGE_CUSTOM) {
+        if (from_hz) a = from_hz;
+        if (to_hz)   b = to_hz;
+        if (a > b) { const uint32_t x = a; a = b; b = x; }
+    } else if (range != SWR_RANGE_ALL) {
+        if (!segment_of(lo, hi, range, &a, &b)) return -1;
+        a += EDGE_INSET_HZ;
+        b -= EDGE_INSET_HZ;
+    }
+    if (a < min) a = min;
+    if (a > max) a = max;
+    if (b > max) b = max;
+    if (b < a + EDGE_INSET_HZ) {                 /* never less than 1 kHz wide */
+        if (a + EDGE_INSET_HZ <= max) b = a + EDGE_INSET_HZ;
+        else { b = max; a = max - EDGE_INSET_HZ; }
+    }
+    if (first_hz) *first_hz = a;
+    if (last_hz)  *last_hz = b;
+    return band;
+}
+
+int swr_sweep_points(uint32_t first_hz, uint32_t last_hz, uint32_t step_hz)
+{
+    if (step_hz == 0 || last_hz <= first_hz) return 0;
+    return (int)((last_hz - first_hz + step_hz - 1) / step_hz) + 1;
+}
+
+static bool step_fits(uint32_t first, uint32_t last, uint32_t step)
+{
+    const int n = swr_sweep_points(first, last, step);
+    /* A step wider than the range would only measure its two ends. */
+    return n >= 2 && n <= SWR_SWEEP_MAX_PTS && (step < last - first || step == STEPS[0]);
+}
+
+uint32_t swr_sweep_default_step(uint32_t first_hz, uint32_t last_hz)
 {
     /* The finest step that needs no more than 21 points (about half a minute). */
-    for (int i = 0; i < NSTEPS; i++) {
-        const int n = swr_sweep_points(lo_hz, hi_hz, STEPS[i]);
-        if (step_fits(lo_hz, hi_hz, STEPS[i]) && n <= 21) return STEPS[i];
-    }
+    for (int i = 0; i < NSTEPS; i++)
+        if (step_fits(first_hz, last_hz, STEPS[i])
+            && swr_sweep_points(first_hz, last_hz, STEPS[i]) <= 21) return STEPS[i];
     return STEPS[NSTEPS - 1];
 }
 
-uint32_t swr_sweep_next_step(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz)
+uint32_t swr_sweep_next_step(uint32_t first_hz, uint32_t last_hz, uint32_t step_hz)
 {
-    int at = 0;
-    for (int i = 0; i < NSTEPS; i++) if (STEPS[i] == step_hz) at = i;
-    for (int k = 1; k <= NSTEPS; k++) {
-        const uint32_t s = STEPS[(at + k) % NSTEPS];
-        if (step_fits(lo_hz, hi_hz, s)) return s;
-    }
-    return step_hz;
+    int i = 0;
+    if (step_hz) while (i < NSTEPS && STEPS[i] <= step_hz) i++;
+    for (; i < NSTEPS; i++)
+        if (step_fits(first_hz, last_hz, STEPS[i])) return STEPS[i];
+    return 0;                                    /* back to automatic */
 }
 
 uint32_t swr_sweep_freq_at(const swr_sweep_t *s, int i)
@@ -167,7 +232,7 @@ static const char *blocked_reason(void)
     return NULL;
 }
 
-bool swr_sweep_start(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz,
+bool swr_sweep_start(uint32_t first_hz, uint32_t last_hz, uint32_t step_hz,
                      char *err, size_t err_len)
 {
     if (err && err_len) err[0] = 0;
@@ -176,14 +241,14 @@ bool swr_sweep_start(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz,
     bandplan_region_t reg;
     if (!why && !region_now(&reg))
         why = "Set the IARU region first (Settings), or let the GPS set your grid.";
-    const int n = swr_sweep_points(lo_hz, hi_hz, step_hz);
-    if (!why && (n < 2 || n > SWR_SWEEP_MAX_PTS)) why = "That step does not fit the band.";
+    if (!step_hz) step_hz = swr_sweep_default_step(first_hz, last_hz);
+    const int n = swr_sweep_points(first_hz, last_hz, step_hz);
+    if (!why && (n < 2 || n > SWR_SWEEP_MAX_PTS)) why = "That step does not fit the range.";
     if (why) {
         if (err && err_len) snprintf(err, err_len, "%s", why);
         return false;
     }
-    if (!tx_band_guard_allows(lo_hz + EDGE_INSET_HZ, hi_hz - EDGE_INSET_HZ,
-                              "SWR sweep", err, err_len))
+    if (!tx_band_guard_allows(first_hz, last_hz, "SWR sweep", err, err_len))
         return false;
 
     portENTER_CRITICAL(&s_mux);
@@ -191,15 +256,15 @@ bool swr_sweep_start(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz,
     memset(&s_pub, 0, sizeof s_pub);
     s_pub.state   = SWR_SWEEP_RUNNING;
     s_pub.seq     = seq;
-    s_pub.lo_hz   = lo_hz + EDGE_INSET_HZ;
-    s_pub.hi_hz   = hi_hz - EDGE_INSET_HZ;
+    s_pub.lo_hz   = first_hz;
+    s_pub.hi_hz   = last_hz;
     s_pub.step_hz = step_hz;
     s_pub.n       = n;
     s_stop_req    = false;
     s_start_req   = true;
     portEXIT_CRITICAL(&s_mux);
     ESP_LOGW(TAG, "sweep requested: %lu-%lu Hz, step %lu, %d points",
-             (unsigned long)lo_hz, (unsigned long)hi_hz, (unsigned long)step_hz, n);
+             (unsigned long)first_hz, (unsigned long)last_hz, (unsigned long)step_hz, n);
     return true;
 }
 
@@ -277,6 +342,9 @@ static void tick(lv_timer_t *t)
         s_orig_hz = cat_get_frequency();
         s_end_state = SWR_SWEEP_DONE;
         s_empty = 0;
+        /* The receiver between two carriers is only bursts of noise. */
+        s_was_muted = rx_audio_is_muted();
+        rx_audio_set_muted(true);
         enter(P_SET);
     }
     if (s_phase == P_IDLE) return;
@@ -292,6 +360,7 @@ static void tick(lv_timer_t *t)
         }
         if (s_orig_hz && cat_is_ready() && !cat_user_pause_active())
             cat_set_frequency_forced(s_orig_hz);
+        rx_audio_set_muted(s_was_muted);
         s_phase = P_IDLE;
         s_pub.state = (s_end_state == SWR_SWEEP_DONE && s_stop_req)
                           ? SWR_SWEEP_STOPPED : s_end_state;

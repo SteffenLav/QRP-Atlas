@@ -1960,6 +1960,38 @@ static bool cmd_num_arg(httpd_req_t *req, cJSON *root, const char *key, double *
     return false;
 }
 
+/* The SWR sweep's band / range / from / to / step, as the browser sent them. */
+typedef struct { int band; swr_range_t range; uint32_t first, last, step; } sweep_choice_t;
+
+static sweep_choice_t sweep_choice(const cJSON *root)
+{
+    const cJSON *jb = cJSON_GetObjectItem(root, "band");
+    const cJSON *jr = cJSON_GetObjectItem(root, "range");
+    const cJSON *jf = cJSON_GetObjectItem(root, "from");
+    const cJSON *jt = cJSON_GetObjectItem(root, "to");
+    const cJSON *js = cJSON_GetObjectItem(root, "step");
+    sweep_choice_t c = { .range = SWR_RANGE_ALL };
+    if (cJSON_IsNumber(jr) && jr->valueint >= SWR_RANGE_ALL && jr->valueint <= SWR_RANGE_CUSTOM)
+        c.range = (swr_range_t)jr->valueint;
+    const uint32_t from = cJSON_IsNumber(jf) && jf->valuedouble > 0 ? (uint32_t)jf->valuedouble : 0;
+    const uint32_t to   = cJSON_IsNumber(jt) && jt->valuedouble > 0 ? (uint32_t)jt->valuedouble : 0;
+    int band = cJSON_IsNumber(jb) ? jb->valueint : -1;
+    /* A typed frequency decides the band. */
+    if (c.range == SWR_RANGE_CUSTOM && (from || to)) {
+        const int fb = swr_sweep_band_of(from ? from : to);
+        if (fb >= 0) band = fb;
+    }
+    c.band = swr_sweep_resolve(band, c.range, from, to, &c.first, &c.last);
+    if (c.band < 0) {                       /* this band has no such segment */
+        c.range = SWR_RANGE_ALL;
+        c.band = swr_sweep_resolve(band, c.range, 0, 0, &c.first, &c.last);
+    }
+    if (cJSON_IsNumber(js) && js->valuedouble > 0) c.step = (uint32_t)js->valuedouble;
+    if (c.band >= 0 && c.step
+        && swr_sweep_points(c.first, c.last, c.step) > SWR_SWEEP_MAX_PTS) c.step = 0;
+    return c;
+}
+
 static esp_err_t cmd_handler(httpd_req_t *req)
 {
     /* ⛔ THE WHOLE BODY, NOT THE FIRST 255 BYTES OF IT.
@@ -3366,15 +3398,11 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         /* SWR graph (F47): transmits at every point. Band guard is in the
          * engine; who asked is checked here (T206). */
         if (!tx_subnet_cmd_ok(req, root, "SWR sweep")) return ESP_OK;
-        const cJSON *jb = cJSON_GetObjectItem(root, "band");
-        const cJSON *jst = cJSON_GetObjectItem(root, "step");
-        uint32_t lo = 0, hi = 0;
+        sweep_choice_t c = sweep_choice(root);
         char serr[160] = "";
-        bool ok = swr_sweep_band(cJSON_IsNumber(jb) ? jb->valueint : -1,
-                                 &lo, &hi, NULL) >= 0;
+        bool ok = c.band >= 0;
         if (!ok) snprintf(serr, sizeof serr, "No licensed band there - check the IARU region and the dial.");
-        else ok = swr_sweep_start(lo, hi, cJSON_IsNumber(jst) ? (uint32_t)jst->valuedouble
-                                          : swr_sweep_default_step(lo, hi), serr, sizeof serr);
+        else ok = swr_sweep_start(c.first, c.last, c.step, serr, sizeof serr);
         cJSON_Delete(root);
         cJSON *rj = cJSON_CreateObject();
         cJSON_AddBoolToObject(rj, "ok", ok);
@@ -3389,14 +3417,10 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         swr_sweep_stop();      /* a stop is never interlocked */
     } else if (action && strcmp(action, "sweep_get") == 0) {
         /* Read only: the band list, the chosen band's limits and the points. */
-        const cJSON *jb = cJSON_GetObjectItem(root, "band");
-        const cJSON *jst = cJSON_GetObjectItem(root, "step");
-        const cJSON *jn = cJSON_GetObjectItem(root, "next_step");
         static swr_sweep_t sw;          /* httpd is one task; keep it off its stack */
         swr_sweep_get(&sw);
-        uint32_t lo = 0, hi = 0;
-        const char *name = "";
-        const int band = swr_sweep_band(cJSON_IsNumber(jb) ? jb->valueint : -1, &lo, &hi, &name);
+        const sweep_choice_t c = sweep_choice(root);
+        const int band = c.band;
         cJSON *rj = cJSON_CreateObject();
         cJSON_AddBoolToObject(rj, "ok", true);
         cJSON_AddNumberToObject(rj, "band", band);
@@ -3407,13 +3431,21 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             if (swr_sweep_band(i, &a, &b, &bn) >= 0)
                 cJSON_AddItemToArray(bl, cJSON_CreateString(bn));
         }
+        cJSON_AddNumberToObject(rj, "limit", settings_get_swr_limit_x10() / 10.0);
         if (band >= 0) {
-            uint32_t step = cJSON_IsNumber(jst) ? (uint32_t)jst->valuedouble : 0;
-            if (!step) step = swr_sweep_default_step(lo, hi);
-            else if (cJSON_IsTrue(jn)) step = swr_sweep_next_step(lo, hi, step);
-            cJSON_AddNumberToObject(rj, "lo", lo);
-            cJSON_AddNumberToObject(rj, "hi", hi);
-            cJSON_AddNumberToObject(rj, "step", step);
+            cJSON_AddNumberToObject(rj, "range", c.range);
+            cJSON_AddNumberToObject(rj, "lo", c.first);
+            cJSON_AddNumberToObject(rj, "hi", c.last);
+            cJSON_AddNumberToObject(rj, "auto_step", swr_sweep_default_step(c.first, c.last));
+            /* The ranges this band has, and the steps that fit this one. */
+            cJSON *rl = cJSON_AddArrayToObject(rj, "ranges");
+            for (int r = SWR_RANGE_ALL; r <= SWR_RANGE_CUSTOM; r++)
+                if (swr_sweep_has_range(band, (swr_range_t)r))
+                    cJSON_AddItemToArray(rl, cJSON_CreateNumber(r));
+            cJSON *sl = cJSON_AddArrayToObject(rj, "steps");
+            for (uint32_t st = swr_sweep_next_step(c.first, c.last, 0); st;
+                 st = swr_sweep_next_step(c.first, c.last, st))
+                cJSON_AddItemToArray(sl, cJSON_CreateNumber(st));
         }
         cJSON_AddNumberToObject(rj, "state", sw.state);
         cJSON_AddBoolToObject(rj, "keyed", sw.keyed);

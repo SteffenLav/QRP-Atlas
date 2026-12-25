@@ -7,6 +7,7 @@
 #include "lvgl.h"
 
 #include "cat/cat.h"
+#include "storage/settings.h"
 #include "swr_sweep.h"
 #include "ui.h"
 #include "ui_theme.h"
@@ -16,17 +17,21 @@
 #define PLOT_X  90
 #define PLOT_Y  110
 #define PLOT_W  1150
-#define PLOT_H  440
-#define SWR_TOP 3.0f
-#define NYLAB   5
+#define PLOT_H  360
+#define NYLAB   7       /* 1.0 to 4.0 in halves */
 #define NXLAB   5
 
 static lv_obj_t *s_root, *s_title, *s_summary, *s_plot, *s_dial_lbl, *s_point_lbl;
 static lv_obj_t *s_xlab[NXLAB];
-static lv_obj_t *s_band_btn, *s_band_lbl, *s_step_lbl, *s_go_btn, *s_go_lbl;
+static lv_obj_t *s_band_lbl, *s_range_lbl, *s_from_lbl, *s_to_lbl;
+static lv_obj_t *s_step_lbl, *s_go_btn, *s_go_lbl;
+static lv_obj_t *s_ylab[NYLAB];
 
 static int       s_band = -1;
-static uint32_t  s_lo, s_hi, s_step;
+static uint32_t  s_lo, s_hi;         /* first and last sweep point = the X axis */
+static uint32_t  s_step;             /* 0 = automatic */
+static swr_range_t s_range = SWR_RANGE_ALL;
+static float     s_top = 3.0f;       /* top of the SWR axis */
 static const char *s_name = "";
 static swr_sweep_t s_s;              /* last snapshot drawn */
 static int       s_sel = -1;         /* tapped point */
@@ -35,7 +40,7 @@ static uint32_t  s_seen_seq;
 /* The snapshot belongs to the band on screen? */
 static bool has_data(void)
 {
-    return s_s.n > 0 && s_s.lo_hz > s_lo && s_s.hi_hz < s_hi;
+    return s_s.n > 0 && s_s.lo_hz >= s_lo && s_s.hi_hz <= s_hi;
 }
 
 static int x_of(uint32_t f)
@@ -46,9 +51,9 @@ static int x_of(uint32_t f)
 
 static int y_of(float swr)
 {
-    if (swr > SWR_TOP) swr = SWR_TOP;
+    if (swr > s_top) swr = s_top;
     if (swr < 1.0f) swr = 1.0f;
-    return (int)((SWR_TOP - swr) / (SWR_TOP - 1.0f) * (PLOT_H - 1));
+    return (int)((s_top - swr) / (s_top - 1.0f) * (PLOT_H - 1));
 }
 
 static void draw_line(lv_layer_t *layer, const lv_area_t *a, int x1, int y1,
@@ -86,12 +91,13 @@ static void plot_draw_cb(lv_event_t *e)
     lv_area_t a;
     lv_obj_get_coords(s_plot, &a);
 
-    for (int i = 0; i < NYLAB; i++) {
-        const float v = 1.0f + 0.5f * i;
-        const bool two = (i == 2);
-        draw_line(layer, &a, 0, y_of(v), PLOT_W - 1, y_of(v),
-                  two ? UI_COLOR_BT_RESTART : UI_COLOR_BORDER, two ? 2 : 1, two);
-    }
+    for (float v = 1.0f; v <= s_top; v += 0.5f)
+        draw_line(layer, &a, 0, y_of(v), PLOT_W - 1, y_of(v), UI_COLOR_BORDER, 1, false);
+    /* The drawer's SWR protection limit. None drawn when protection is off. */
+    const uint8_t lim = settings_get_swr_limit_x10();
+    if (lim)
+        draw_line(layer, &a, 0, y_of(lim / 10.0f), PLOT_W - 1, y_of(lim / 10.0f),
+                  UI_COLOR_BT_RESTART, 2, true);
     for (int i = 0; i < NXLAB; i++) {
         const int x = i * (PLOT_W - 1) / (NXLAB - 1);
         draw_line(layer, &a, x, 0, x, PLOT_H - 1, UI_COLOR_BORDER, 1, false);
@@ -133,13 +139,34 @@ static void fmt_mhz(char *out, size_t n, uint32_t hz)
              (unsigned long)((hz % 1000000u) / 1000u));
 }
 
+static void set_axis(void)
+{
+    const float top = settings_get_swr_limit_x10() > 30 ? 4.0f : 3.0f;
+    s_top = top;
+    for (int i = 0; i < NYLAB; i++) {
+        const float v = 1.0f + 0.5f * i;
+        if (v > top) { lv_obj_add_flag(s_ylab[i], LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_set_pos(s_ylab[i], 30, PLOT_Y + y_of(v) - 13);
+        lv_obj_clear_flag(s_ylab[i], LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static const char *range_name(swr_range_t r)
+{
+    static const char *N[] = { "All", "CW", "Digi", "Phone", "Custom" };
+    return N[r];
+}
+
 static void refresh(void)
 {
     char buf[160], f1[16], f2[16];
 
     snprintf(buf, sizeof buf, "SWR sweep - %s", s_name);
     lv_label_set_text(s_title, buf);
+    set_axis();
 
+    const uint8_t lim = settings_get_swr_limit_x10();
+    const int lim100 = lim * 10;
     const int best = best_point();
     if (s_s.state == SWR_SWEEP_FAILED && s_s.msg[0]) {
         snprintf(buf, sizeof buf, "%s", s_s.msg);
@@ -148,18 +175,19 @@ static void refresh(void)
                  s_s.done, s_s.n);
     } else if (best >= 0) {
         fmt_mhz(f1, sizeof f1, swr_sweep_freq_at(&s_s, best));
-        /* The run of points under 2.0 around the best one. */
+        /* The run of points under the protection limit around the best one. */
         int a = best, b = best;
-        if (s_s.swr_x100[best] < 200) {
-            while (a > 0 && s_s.swr_x100[a - 1] && s_s.swr_x100[a - 1] < 200) a--;
-            while (b < s_s.done - 1 && s_s.swr_x100[b + 1] && s_s.swr_x100[b + 1] < 200) b++;
+        if (lim && s_s.swr_x100[best] < lim100) {
+            while (a > 0 && s_s.swr_x100[a - 1] && s_s.swr_x100[a - 1] < lim100) a--;
+            while (b < s_s.done - 1 && s_s.swr_x100[b + 1] && s_s.swr_x100[b + 1] < lim100) b++;
         }
         const int len = snprintf(buf, sizeof buf, "Best %.2f at %s",
                                  s_s.swr_x100[best] / 100.0, f1);
         if (b > a) {
             fmt_mhz(f1, sizeof f1, swr_sweep_freq_at(&s_s, a));
             fmt_mhz(f2, sizeof f2, swr_sweep_freq_at(&s_s, b));
-            snprintf(buf + len, sizeof buf - len, " - under 2.0 from %s to %s", f1, f2);
+            snprintf(buf + len, sizeof buf - len, " - under %.1f from %s to %s",
+                     lim / 10.0, f1, f2);
         }
     } else {
         snprintf(buf, sizeof buf, "Press Start sweep");
@@ -201,7 +229,17 @@ static void refresh(void)
 
     snprintf(buf, sizeof buf, "Band: %s", s_name);
     lv_label_set_text(s_band_lbl, buf);
-    snprintf(buf, sizeof buf, "Step: %lu kHz", (unsigned long)(s_step / 1000u));
+    snprintf(buf, sizeof buf, "Range: %s", range_name(s_range));
+    lv_label_set_text(s_range_lbl, buf);
+    fmt_mhz(f1, sizeof f1, s_lo);
+    snprintf(buf, sizeof buf, "From %s", f1);
+    lv_label_set_text(s_from_lbl, buf);
+    fmt_mhz(f1, sizeof f1, s_hi);
+    snprintf(buf, sizeof buf, "To %s", f1);
+    lv_label_set_text(s_to_lbl, buf);
+    const uint32_t step = s_step ? s_step : swr_sweep_default_step(s_lo, s_hi);
+    snprintf(buf, sizeof buf, "Step: %s%lu kHz", s_step ? "" : "auto ",
+             (unsigned long)(step / 1000u));
     lv_label_set_text(s_step_lbl, buf);
     const bool run = (s_s.state == SWR_SWEEP_RUNNING);
     lv_label_set_text(s_go_lbl, run ? "Stop" : "Start sweep");
@@ -210,31 +248,31 @@ static void refresh(void)
     lv_obj_invalidate(s_plot);
 }
 
-static void set_band(int idx)
+/* Take a band and range. A range the band does not have becomes All. */
+static void set_range(int band, swr_range_t range, uint32_t from, uint32_t to)
 {
-    uint32_t lo, hi;
-    const char *name;
-    const int got = swr_sweep_band(idx, &lo, &hi, &name);
+    uint32_t a, b;
+    int got = swr_sweep_resolve(band, range, from, to, &a, &b);
+    if (got < 0) {
+        range = SWR_RANGE_ALL;
+        got = swr_sweep_resolve(band, range, 0, 0, &a, &b);
+    }
     if (got < 0) return;
-    s_band = got; s_lo = lo; s_hi = hi; s_name = name;
-    s_step = swr_sweep_default_step(lo, hi);
+    uint32_t lo, hi;
+    swr_sweep_band(got, &lo, &hi, &s_name);
+    s_band = got; s_lo = a; s_hi = b; s_range = range;
+    /* The operator's step stays while it fits the new range. */
+    if (s_step && swr_sweep_points(a, b, s_step) > SWR_SWEEP_MAX_PTS) s_step = 0;
+    if (s_step && s_step >= b - a) s_step = 0;
     s_sel = -1;
 }
 
-/* Show the band of the sweep in s_s - it may have been started from the web. */
+/* Show the range of the sweep in s_s - it may have been started from the web. */
 static void follow_sweep(void)
 {
-    const int n = swr_sweep_band_count();
-    for (int i = 0; i < n; i++) {
-        uint32_t lo, hi;
-        const char *name;
-        if (swr_sweep_band(i, &lo, &hi, &name) < 0) continue;
-        if (s_s.lo_hz > lo && s_s.hi_hz < hi) {
-            s_band = i; s_lo = lo; s_hi = hi; s_name = name;
-            s_step = s_s.step_hz;
-            return;
-        }
-    }
+    if (has_data()) return;                  /* it is inside what is on screen */
+    const int band = swr_sweep_band_of(s_s.lo_hz);
+    if (band >= 0) set_range(band, SWR_RANGE_CUSTOM, s_s.lo_hz, s_s.hi_hz);
 }
 
 static void timer_cb(lv_timer_t *t)
@@ -284,8 +322,50 @@ static void band_cb(lv_event_t *e)
     if (swr_sweep_running()) return;
     const int n = swr_sweep_band_count();
     if (n <= 0) return;
-    set_band((s_band + 1) % n);
+    set_range((s_band + 1) % n,
+              s_range == SWR_RANGE_CUSTOM ? SWR_RANGE_ALL : s_range, 0, 0);
     refresh();
+}
+
+static void range_cb(lv_event_t *e)
+{
+    (void)e;
+    if (swr_sweep_running()) return;
+    swr_range_t r = s_range;
+    do {
+        r = (r >= SWR_RANGE_PHONE) ? SWR_RANGE_ALL : (swr_range_t)(r + 1);
+    } while (!swr_sweep_has_range(s_band, r));
+    set_range(s_band, r, 0, 0);
+    refresh();
+}
+
+/* From / To are typed on the frequency keypad. A frequency in another band
+ * moves the whole window there, with that band's other end. */
+static bool typed_end(uint32_t hz, bool accepted, bool is_from)
+{
+    if (!accepted) return true;
+    const int band = swr_sweep_band_of(hz);
+    if (band < 0) { ui_toast("That is not in a licensed band"); return false; }
+    const bool same = (band == s_band);
+    set_range(band, SWR_RANGE_CUSTOM,
+              is_from ? hz : (same ? s_lo : 0), is_from ? (same ? s_hi : 0) : hz);
+    refresh();
+    return true;
+}
+
+static bool from_typed(uint32_t hz, const char *mode, bool ok) { (void)mode; return typed_end(hz, ok, true); }
+static bool to_typed(uint32_t hz, const char *mode, bool ok)   { (void)mode; return typed_end(hz, ok, false); }
+
+static void from_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!swr_sweep_running()) ui_freq_picker_open(s_lo, "", from_typed);
+}
+
+static void to_cb(lv_event_t *e)
+{
+    (void)e;
+    if (!swr_sweep_running()) ui_freq_picker_open(s_hi, "", to_typed);
 }
 
 static void step_cb(lv_event_t *e)
@@ -396,9 +476,8 @@ void swr_sweep_view_init(void)
         char t[8];
         const float v = 1.0f + 0.5f * i;
         snprintf(t, sizeof t, "%.1f", (double)v);
-        lv_obj_t *l = mk_label(s_root, &lv_font_montserrat_24, UI_COLOR_TEXT_SECONDARY);
-        lv_label_set_text(l, t);
-        lv_obj_set_pos(l, 30, PLOT_Y + y_of(v) - 13);
+        s_ylab[i] = mk_label(s_root, &lv_font_montserrat_24, UI_COLOR_TEXT_SECONDARY);
+        lv_label_set_text(s_ylab[i], t);
     }
     for (int i = 0; i < NXLAB; i++) {
         s_xlab[i] = mk_label(s_root, &lv_font_montserrat_24, UI_COLOR_TEXT_SECONDARY);
@@ -409,18 +488,23 @@ void swr_sweep_view_init(void)
         lv_obj_set_pos(s_xlab[i], x, PLOT_Y + PLOT_H + 12);
     }
 
-    s_band_btn = mk_btn(30, 610, 220, 90, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
-                        "Band", band_cb, &s_band_lbl);
-    mk_btn(270, 610, 260, 90, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+    /* Row 1: what to sweep. Row 2: how, and go. */
+    mk_btn(30, 524, 280, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+           "Band", band_cb, &s_band_lbl);
+    mk_btn(330, 524, 300, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+           "Range", range_cb, &s_range_lbl);
+    mk_btn(650, 524, 290, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+           "From", from_cb, &s_from_lbl);
+    mk_btn(960, 524, 290, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+           "To", to_cb, &s_to_lbl);
+    mk_btn(30, 620, 340, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
            "Step", step_cb, &s_step_lbl);
     lv_obj_t *warn = mk_label(s_root, &lv_font_montserrat_24, UI_COLOR_TEXT_SECONDARY);
-    lv_label_set_text(warn, LV_SYMBOL_WARNING " Transmits at\nevery point");
-    lv_obj_set_width(warn, 210);
-    lv_obj_set_style_text_align(warn, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_pos(warn, 540, 625);
-    mk_btn(760, 610, 230, 90, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
+    lv_label_set_text(warn, LV_SYMBOL_WARNING " Transmits at every point");
+    lv_obj_set_pos(warn, 405, 646);
+    mk_btn(750, 620, 230, 80, UI_COLOR_SURFACE_RAISED, UI_COLOR_BORDER,
            "Tune here", tune_here_cb, NULL);
-    s_go_btn = mk_btn(1010, 610, 240, 90, UI_COLOR_PRIMARY, UI_COLOR_PRIMARY_BORDER,
+    s_go_btn = mk_btn(1000, 620, 250, 80, UI_COLOR_PRIMARY, UI_COLOR_PRIMARY_BORDER,
                       "Start sweep", go_cb, &s_go_lbl);
 
     /* Esc closes (and stops). No Enter: nothing here may start by a keypress. */
@@ -438,11 +522,10 @@ void swr_sweep_view_show(void)
     }
     swr_sweep_get(&s_s);
     s_seen_seq = s_s.seq;
-    uint32_t lo, hi;
-    const char *name;
-    const int cur = swr_sweep_band(-1, &lo, &hi, &name);
-    if (cur >= 0 && cur != s_band) set_band(cur);
-    else if (s_band < 0) set_band(0);
+    const int cur = swr_sweep_band(-1, NULL, NULL, NULL);
+    if (cur >= 0 && cur != s_band)
+        set_range(cur, s_range == SWR_RANGE_CUSTOM ? SWR_RANGE_ALL : s_range, 0, 0);
+    else if (s_band < 0) set_range(0, SWR_RANGE_ALL, 0, 0);
     lv_obj_clear_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_root);
     refresh();

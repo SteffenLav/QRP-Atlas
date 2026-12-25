@@ -2078,7 +2078,10 @@
     <canvas id="sweep-cv" width="870" height="340"></canvas>
     <div class="row">
       <select id="sweep-band" title="Band"></select>
-      <button type="button" id="sweep-step">Step</button>
+      <select id="sweep-range" title="Range"></select>
+      <label>From <input type="number" id="sweep-from" step="0.001" style="width:6.5em"></label>
+      <label>To <input type="number" id="sweep-to" step="0.001" style="width:6.5em"> MHz</label>
+      <select id="sweep-step" title="Step"></select>
       <span style="color:#c0c0c0">&#9888; Transmits at every point</span>
       <span style="margin-left:auto"></span>
       <button type="button" id="sweep-tune">Tune here</button>
@@ -9077,20 +9080,26 @@ document.getElementById("tune-ant-btn").addEventListener("click", async () => {
 });
 
 /* SWR sweep (F47). The Tab5 does the work; this only asks and draws. */
-const sweep = { band: -1, step: 0, d: null, sel: -1, timer: null, mine: false };
+const sweep = { band: -1, range: 0, from: 0, to: 0, step: 0, d: null, sel: -1, timer: null, mine: false };
 function sweepSync(s) {
   document.getElementById("sweep-btn").style.display = s.tune_ok ? "" : "none";
   /* A sweep started elsewhere opens the panel: the radio is transmitting. */
   if (s.sweep && !sweep.timer) sweepOpen();
 }
 async function sweepLoad(extra) {
-  const q = Object.assign({ action: "sweep_get", band: sweep.band }, extra || {});
-  if (sweep.step) q.step = sweep.step;
+  const q = Object.assign({ action: "sweep_get" }, sweepChoice(), extra || {});
   const j = await sendCmd(q, { quiet: true });
   if (!j || !j.ok) return;
   sweep.d = j;
-  if (j.band >= 0) { sweep.band = j.band; sweep.step = j.step; }
+  if (j.band >= 0) { sweep.band = j.band; sweep.range = j.range; }
+  /* A sweep started on the Tab5 may lie outside what is chosen here. */
+  if (j.band >= 0 && j.state === 1 && j.pts.length && (j.pts[0][0] < j.lo || j.pts[0][0] > j.hi)) {
+    sweep.range = 4; sweep.from = j.pts[0][0]; sweep.to = 0;
+  }
   sweepDraw();
+}
+function sweepChoice() {
+  return { band: sweep.band, range: sweep.range, from: sweep.from, to: sweep.to, step: sweep.step };
 }
 function sweepOpen() {
   document.getElementById("sweep-panel").hidden = false;
@@ -9106,10 +9115,11 @@ function sweepClose() {
   sweep.timer = null;
 }
 const sweepX = f => 50 + (f - sweep.d.lo) / (sweep.d.hi - sweep.d.lo) * 800;
-const sweepY = v => 10 + (3 - Math.min(3, Math.max(1, v))) / 2 * 290;
+const sweepTop = () => sweep.d && sweep.d.limit > 3 ? 4 : 3;
+const sweepY = v => 10 + (sweepTop() - Math.min(sweepTop(), Math.max(1, v))) / (sweepTop() - 1) * 290;
 function sweepPts() {
   const d = sweep.d;
-  return d ? d.pts.filter(p => p[0] > d.lo && p[0] < d.hi) : [];
+  return d ? d.pts.filter(p => p[0] >= d.lo && p[0] <= d.hi) : [];
 }
 function sweepDraw() {
   const d = sweep.d, c = document.getElementById("sweep-cv").getContext("2d");
@@ -9123,18 +9133,40 @@ function sweepDraw() {
   }
   sel.value = d.band;
   const run = d.state === 1;
-  document.getElementById("sweep-step").textContent = "Step: " + (d.step / 1000) + " kHz";
+  const rs = document.getElementById("sweep-range");
+  const names = ["All", "CW", "Digi", "Phone", "Custom"];
+  const fill = (el, opts) => {
+    const key = opts.map(o => o.join("=")).join();
+    if (el.dataset.key === key) return;          /* do not rebuild an open list */
+    el.dataset.key = key; el.innerHTML = "";
+    opts.forEach(o => el.add(new Option(o[0], o[1])));
+  };
+  fill(rs, d.ranges.map(r => [names[r], r]));
+  rs.value = d.range;
+  const ss = document.getElementById("sweep-step");
+  fill(ss, [["Step: auto " + d.auto_step / 1000 + " kHz", 0]]
+    .concat(d.steps.map(v => ["Step: " + v / 1000 + " kHz", v])));
+  ss.value = d.steps.includes(sweep.step) ? sweep.step : 0;
+  [["sweep-from", d.lo], ["sweep-to", d.hi]].forEach(([id, hz]) => {
+    const el = document.getElementById(id);
+    if (document.activeElement !== el) el.value = (hz / 1e6).toFixed(3);
+  });
   const go = document.getElementById("sweep-go");
   go.textContent = run ? "Stop" : "Start sweep";
   go.style.background = run ? "#ff6020" : "#2a6fb0";
   c.font = "14px sans-serif"; c.lineWidth = 1;
   c.textAlign = "right";
-  [1, 1.5, 2, 2.5, 3].forEach(v => {
-    c.strokeStyle = v === 2 ? "#ffb020" : "#555"; c.setLineDash(v === 2 ? [8, 6] : []);
+  for (let v = 1; v <= sweepTop(); v += 0.5) {
+    c.strokeStyle = "#555";
     c.beginPath(); c.moveTo(50, sweepY(v)); c.lineTo(850, sweepY(v)); c.stroke();
     c.fillStyle = "#c0c0c0"; c.fillText(v.toFixed(1), 42, sweepY(v) + 5);
-  });
-  c.setLineDash([]); c.textAlign = "center";
+  }
+  if (d.limit) {          /* the SWR protection limit; none when it is off */
+    c.strokeStyle = "#ffb020"; c.setLineDash([8, 6]);
+    c.beginPath(); c.moveTo(50, sweepY(d.limit)); c.lineTo(850, sweepY(d.limit)); c.stroke();
+    c.setLineDash([]);
+  }
+  c.textAlign = "center";
   for (let i = 0; i < 5; i++) {
     const x = 50 + i * 200, f = d.lo + (d.hi - d.lo) * i / 4;
     c.strokeStyle = "#555"; c.beginPath(); c.moveTo(x, 10); c.lineTo(x, 300); c.stroke();
@@ -9165,16 +9197,37 @@ function sweepDraw() {
 document.getElementById("sweep-btn").addEventListener("click", e => { e.preventDefault(); sweepOpen(); });
 document.getElementById("sweep-close").addEventListener("click", sweepClose);
 document.getElementById("sweep-band").addEventListener("change", e => {
-  sweep.band = Number(e.target.value); sweep.step = 0; sweep.sel = -1; sweepLoad();
+  sweep.band = Number(e.target.value); sweep.sel = -1;
+  if (sweep.range === 4) sweep.range = 0;
+  sweep.from = sweep.to = 0; sweepLoad();
 });
-document.getElementById("sweep-step").addEventListener("click", () => {
-  if (sweep.d && sweep.d.state !== 1) sweepLoad({ next_step: true });
+document.getElementById("sweep-range").addEventListener("change", e => {
+  sweep.range = Number(e.target.value); sweep.sel = -1;
+  if (sweep.range === 4 && sweep.d) { sweep.from = sweep.d.lo; sweep.to = sweep.d.hi; }
+  else sweep.from = sweep.to = 0;
+  sweepLoad();
+});
+["sweep-from", "sweep-to"].forEach(id => document.getElementById(id).addEventListener("change", e => {
+  const hz = Math.round(Number(e.target.value) * 1e6);
+  if (!(hz > 0) || !sweep.d) return;
+  const from = id === "sweep-from";
+  if (sweep.range !== 4) { sweep.from = sweep.d.lo; sweep.to = sweep.d.hi; }
+  sweep.range = 4; sweep.sel = -1;
+  if (from) sweep.from = hz; else sweep.to = hz;
+  /* Outside this band: the other end belongs to the old one, so drop it. */
+  if (hz < sweep.d.lo - 1000 || hz > sweep.d.hi + 1000) {
+    if (from) sweep.to = 0; else sweep.from = 0;
+  }
+  sweepLoad();
+}));
+document.getElementById("sweep-step").addEventListener("change", e => {
+  sweep.step = Number(e.target.value); sweepLoad();
 });
 document.getElementById("sweep-go").addEventListener("click", async () => {
   if (sweep.d && sweep.d.state === 1) { await sendCmd({ action: "sweep_stop" }); }
   else {
     sweep.sel = -1;
-    const j = await sendCmd({ action: "sweep_start", band: sweep.band, step: sweep.step });
+    const j = await sendCmd(Object.assign({ action: "sweep_start" }, sweepChoice()));
     sweep.mine = !!(j && j.ok);
   }
   sweepLoad();

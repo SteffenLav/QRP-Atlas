@@ -38,15 +38,35 @@ void swr_sweep_init(void);
 int  swr_sweep_band(int idx, uint32_t *lo_hz, uint32_t *hi_hz, const char **name);
 int  swr_sweep_band_count(void);
 
-/* Step sizes that fit a band. next_step() cycles through them. */
+/* What part of the band to sweep. The segments are the coarse band plan's. */
+typedef enum {
+    SWR_RANGE_ALL = 0,
+    SWR_RANGE_CW,
+    SWR_RANGE_DIGI,
+    SWR_RANGE_PHONE,
+    SWR_RANGE_CUSTOM,
+} swr_range_t;
+
+/* First and last frequency of the CARRIER for a choice, kept 1 kHz inside the
+ * band. Custom takes from/to (0 = the band's end). band -1 = the dial's band.
+ * Returns the band index, or -1 if there is no band or it has no such segment. */
+int  swr_sweep_resolve(int band, swr_range_t range, uint32_t from_hz, uint32_t to_hz,
+                       uint32_t *first_hz, uint32_t *last_hz);
+bool swr_sweep_has_range(int band, swr_range_t range);
+/* The band that holds a frequency, or -1. */
+int  swr_sweep_band_of(uint32_t freq_hz);
+
+/* Step sizes that fit a range. 0 means "choose for me" (default_step);
+ * next_step() cycles 0, then every step that fits, then 0 again. */
 uint32_t swr_sweep_default_step(uint32_t lo_hz, uint32_t hi_hz);
 uint32_t swr_sweep_next_step(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz);
 
 int      swr_sweep_points(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz);
 uint32_t swr_sweep_freq_at(const swr_sweep_t *s, int i);
 
-/* lo/hi are the band edges; the sweep stays 1 kHz inside them. Any task. */
-bool swr_sweep_start(uint32_t lo_hz, uint32_t hi_hz, uint32_t step_hz,
+/* first/last are sweep points (see swr_sweep_resolve), step 0 = automatic.
+ * The Tab5 speaker is muted until the sweep ends. Any task. */
+bool swr_sweep_start(uint32_t first_hz, uint32_t last_hz, uint32_t step_hz,
                      char *err, size_t err_len);
 /* Any task. Never refused. */
 void swr_sweep_stop(void);
