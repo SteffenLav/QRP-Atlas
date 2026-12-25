@@ -7,6 +7,8 @@
 // logic. See docs/qmx-1_04-cat-comparison.md for the CAT-level design.
 
 #include "tune_modal.h"
+#include "swr_sweep.h"
+#include "swr_sweep_view.h"
 #include "ui_theme.h"
 #include "ui.h"
 #include "cat.h"
@@ -101,6 +103,7 @@ static void action_btn_cb(lv_event_t *e)
         do_stop(NULL);  // status label + button already show the exit; no toast
         return;
     }
+    if (swr_sweep_running()) { ui_toast("An SWR sweep is running"); return; }
     // Tune keys a steady carrier. Not while the operator has released the radio
     // to its own menu - the mode write would land in whatever they are doing.
     if (cat_user_pause_active()) {
@@ -144,6 +147,12 @@ static void cancel_btn_cb(lv_event_t *e)
         do_stop(NULL);  // no toast - the window is closing anyway
     }
     if (s_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void sweep_btn_cb(lv_event_t *e)
+{
+    cancel_btn_cb(e);   /* stops a running tune first, then hides this window */
+    swr_sweep_view_show();
 }
 
 static void modal_build(void)
@@ -203,11 +212,26 @@ static void modal_build(void)
     lv_obj_set_style_text_font(s_action_lbl, &lv_font_montserrat_28, 0);
     lv_obj_center(s_action_lbl);
 
+    // SWR graph (F47). Its own window; this one steps aside.
+    lv_obj_t *sweep_btn = lv_btn_create(s_panel);
+    lv_obj_set_size(sweep_btn, 240, 72);
+    lv_obj_align(sweep_btn, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_set_style_bg_color(sweep_btn, lv_color_hex(UI_COLOR_SURFACE_RAISED), 0);
+    lv_obj_set_style_border_color(sweep_btn, lv_color_hex(UI_COLOR_BORDER), 0);
+    lv_obj_set_style_border_width(sweep_btn, 2, 0);
+    lv_obj_set_style_radius(sweep_btn, 8, 0);
+    lv_obj_add_event_cb(sweep_btn, sweep_btn_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *sweep_lbl = lv_label_create(sweep_btn);
+    lv_label_set_text(sweep_lbl, "SWR sweep");
+    lv_obj_set_style_text_color(sweep_lbl, lv_color_hex(0xffffff), 0);
+    lv_obj_set_style_text_font(sweep_lbl, &lv_font_montserrat_24, 0);
+    lv_obj_center(sweep_lbl);
+
     // Red Cancel - bottom, matching the rest of this app's destructive/dismiss
     // button styling (wifi_config.c, ft8_tx_modal.c, etc.)
     lv_obj_t *cancel_btn = lv_btn_create(s_panel);
     lv_obj_set_size(cancel_btn, 240, 72);
-    lv_obj_align(cancel_btn, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_align(cancel_btn, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     lv_obj_set_style_bg_color(cancel_btn, lv_color_hex(0x962020), 0);
     lv_obj_set_style_border_color(cancel_btn, lv_color_hex(0xc04040), 0);
     lv_obj_set_style_border_width(cancel_btn, 2, 0);

@@ -84,6 +84,7 @@
 #include "adif/cloudlog_upload.h" // cloudlog_upload_pending (#171)
 #include "adif/wavelog_radio.h"  // F43
 #include "util/net_guard.h"   // net_url_parse - save-time URL sanity only
+#include "swr_sweep.h"
 #include "tx_subnet.h"        // T206 TX interlock - off-subnet requests may not key
 #include "feat/voice_tx.h"     // F17b
 #include "web_activation.h"
@@ -766,6 +767,8 @@ static void web_tune_stop(bool restore)
     ESP_LOGW(TAG, "web tune: stopped (%s)", restore ? "mode restored" : "radio already out");
 }
 
+bool webserver_tune_active(void) { return s_web_tune_active; }
+
 static void web_tune_timeout_cb(void *arg)
 {
     (void)arg;
@@ -782,6 +785,10 @@ static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len
     if (tune_err && tune_err_len) tune_err[0] = 0;
     if (!cat_qmx_fw_at_least(1, 4, 0)) return false;
     if (s_web_tune_active) return true;               // idempotent
+    if (swr_sweep_running()) {
+        if (tune_err && tune_err_len) snprintf(tune_err, tune_err_len, "An SWR sweep is running");
+        return false;
+    }
     // Never over an FT8 burst - the poll pause and the mode write would fight.
     if (ft8_tx_get_status(NULL, 0, NULL) == FT8_TX_ACTIVE) return false;
     // Never while the operator has released the radio: Tune keys a carrier, and
@@ -1787,6 +1794,7 @@ static esp_err_t status_handler(httpd_req_t *req)
         }
     }
     cJSON_AddBoolToObject(root, "tune_ok", cat_qmx_fw_at_least(1, 4, 0));
+    cJSON_AddBoolToObject(root, "sweep", swr_sweep_running());
     // Paused = the operator has released the radio to its own menu. Everything
     // frequency-, mode- and decode-shaped in this payload is frozen while it is
     // true, so the browser needs to say so rather than show stale numbers as if
@@ -3354,6 +3362,77 @@ static esp_err_t cmd_handler(httpd_req_t *req)
                 "Tune needs QMX firmware 1.04+ and an idle transmitter");
             return ESP_FAIL;
         }
+    } else if (action && strcmp(action, "sweep_start") == 0) {
+        /* SWR graph (F47): transmits at every point. Band guard is in the
+         * engine; who asked is checked here (T206). */
+        if (!tx_subnet_cmd_ok(req, root, "SWR sweep")) return ESP_OK;
+        const cJSON *jb = cJSON_GetObjectItem(root, "band");
+        const cJSON *jst = cJSON_GetObjectItem(root, "step");
+        uint32_t lo = 0, hi = 0;
+        char serr[160] = "";
+        bool ok = swr_sweep_band(cJSON_IsNumber(jb) ? jb->valueint : -1,
+                                 &lo, &hi, NULL) >= 0;
+        if (!ok) snprintf(serr, sizeof serr, "No licensed band there - check the IARU region and the dial.");
+        else ok = swr_sweep_start(lo, hi, cJSON_IsNumber(jst) ? (uint32_t)jst->valuedouble
+                                          : swr_sweep_default_step(lo, hi), serr, sizeof serr);
+        cJSON_Delete(root);
+        cJSON *rj = cJSON_CreateObject();
+        cJSON_AddBoolToObject(rj, "ok", ok);
+        if (!ok) cJSON_AddStringToObject(rj, "error", serr);
+        char *js = cJSON_PrintUnformatted(rj);
+        cJSON_Delete(rj);
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, js ? js : "{\"ok\":false}");
+        cJSON_free(js);
+        return ESP_OK;
+    } else if (action && strcmp(action, "sweep_stop") == 0) {
+        swr_sweep_stop();      /* a stop is never interlocked */
+    } else if (action && strcmp(action, "sweep_get") == 0) {
+        /* Read only: the band list, the chosen band's limits and the points. */
+        const cJSON *jb = cJSON_GetObjectItem(root, "band");
+        const cJSON *jst = cJSON_GetObjectItem(root, "step");
+        const cJSON *jn = cJSON_GetObjectItem(root, "next_step");
+        static swr_sweep_t sw;          /* httpd is one task; keep it off its stack */
+        swr_sweep_get(&sw);
+        uint32_t lo = 0, hi = 0;
+        const char *name = "";
+        const int band = swr_sweep_band(cJSON_IsNumber(jb) ? jb->valueint : -1, &lo, &hi, &name);
+        cJSON *rj = cJSON_CreateObject();
+        cJSON_AddBoolToObject(rj, "ok", true);
+        cJSON_AddNumberToObject(rj, "band", band);
+        cJSON *bl = cJSON_AddArrayToObject(rj, "bands");
+        for (int i = 0; i < swr_sweep_band_count(); i++) {
+            uint32_t a, b;
+            const char *bn = "";
+            if (swr_sweep_band(i, &a, &b, &bn) >= 0)
+                cJSON_AddItemToArray(bl, cJSON_CreateString(bn));
+        }
+        if (band >= 0) {
+            uint32_t step = cJSON_IsNumber(jst) ? (uint32_t)jst->valuedouble : 0;
+            if (!step) step = swr_sweep_default_step(lo, hi);
+            else if (cJSON_IsTrue(jn)) step = swr_sweep_next_step(lo, hi, step);
+            cJSON_AddNumberToObject(rj, "lo", lo);
+            cJSON_AddNumberToObject(rj, "hi", hi);
+            cJSON_AddNumberToObject(rj, "step", step);
+        }
+        cJSON_AddNumberToObject(rj, "state", sw.state);
+        cJSON_AddBoolToObject(rj, "keyed", sw.keyed);
+        cJSON_AddNumberToObject(rj, "n", sw.n);
+        cJSON_AddStringToObject(rj, "msg", sw.msg);
+        cJSON *pts = cJSON_AddArrayToObject(rj, "pts");
+        for (int i = 0; i < sw.done; i++) {
+            cJSON *pt = cJSON_CreateArray();
+            cJSON_AddItemToArray(pt, cJSON_CreateNumber(swr_sweep_freq_at(&sw, i)));
+            cJSON_AddItemToArray(pt, cJSON_CreateNumber(sw.swr_x100[i] / 100.0));
+            cJSON_AddItemToArray(pts, pt);
+        }
+        cJSON_Delete(root);
+        char *js = cJSON_PrintUnformatted(rj);
+        cJSON_Delete(rj);
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, js ? js : "{\"ok\":false}");
+        cJSON_free(js);
+        return ESP_OK;
     } else if (action && strcmp(action, "tune_stop") == 0) {
         web_tune_stop(true);
     } else if (action && strcmp(action, "greylist_clear") == 0) {

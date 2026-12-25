@@ -55,6 +55,7 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include "wifi_config.h"
 #include "wifi.h"
 #include "tune_modal.h"
+#include "swr_sweep_view.h"
 #include "power_cal_modal.h"   // power_cal_voltage_for_dbm() - filters "Declared power" to achievable levels
 #include "ft8_cq_modal.h"       // Ctrl/Alt shortcut targets (#233)
 #include "ft8_filter_modal.h"
@@ -9682,6 +9683,7 @@ void ui_init(lv_display_t *disp)
     // (~70 KB free post-services). Modals are show/hide singletons.
     wifi_config_modal_init();
     tune_modal_init();
+    swr_sweep_view_init();
     power_cal_modal_init();
     memory_modal_init();
     identity_config_modal_init();

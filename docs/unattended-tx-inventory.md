@@ -60,6 +60,8 @@ and called it "the automatic reply function", which is exactly what it is.
 | `main/js8_ftx.c` | `js8_ftx_tick` | **no** | The second and later frames of a multi-frame JS8 message. Consented as a whole at `js8_ftx_start`, so this is a continuation rather than a new decision. |
 | `main/wspr_rx.c` | `wspr_tx_sched_task` | **no** | The WSPR scheduler, on the UTC grid. Unattended by design - that is what a beacon is. Gated on WSPR TX being enabled, and `feedback_clearing_tx_en_does_not_stop_a_burst` records that clearing the flag does NOT stop a burst in flight. |
 
+**SWR sweep (F47, `main/swr_sweep.c`)** is not an arming call the checker matches, so it is recorded here. A person presses **Start sweep** (Tab5 or web, the web behind the TX interlock). It then keys a tune carrier once per point, at most 61 points, each at most 1.5 s (3 s safety timer), band-guarded before every key-down. **Stop**, closing the Tab5 window, or any other transmission being armed ends it. No automatic trigger.
+
 ## Reading this honestly
 
 - ⛔ **DO NOT WRITE THE TOTALS HERE.** This line read "Six of eleven sites"

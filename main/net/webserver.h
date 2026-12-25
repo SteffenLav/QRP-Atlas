@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 
 #include "esp_err.h"
 
@@ -58,3 +59,6 @@ void webserver_stop(void);
 #ifdef __cplusplus
 }
 #endif
+
+/* A tune carrier started from the browser is up (the SWR sweep waits). */
+bool webserver_tune_active(void);
