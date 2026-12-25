@@ -9,6 +9,7 @@
 #include "swr_sweep.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -76,7 +77,7 @@ static const char *band_name(uint32_t lo)
         { 1800000, "160 m" }, { 3500000, "80 m" }, { 5250000, "60 m" },
         { 7000000, "40 m" }, { 10100000, "30 m" }, { 14000000, "20 m" },
         { 18068000, "17 m" }, { 21000000, "15 m" }, { 24890000, "12 m" },
-        { 28000000, "10 m" }, { 50000000, "6 m" }, { 70000000, "4 m" },
+        { 26900000, "11 m" }, { 28000000, "10 m" }, { 50000000, "6 m" }, { 70000000, "4 m" },
         { 144000000, "2 m" },
     };
     const char *name = "band";
@@ -85,24 +86,44 @@ static const char *band_name(uint32_t lo)
     return name;
 }
 
+/* A licensed band the RADIO does not have is not offered. Until CAT has
+ * reported the radio's list, cat_radio_has_band() allows everything. */
+static bool radio_has(uint32_t lo_hz)
+{
+    char num[8];
+    snprintf(num, sizeof num, "%d", atoi(band_name(lo_hz)));
+    return cat_radio_has_band(num);
+}
+
+/* The i:th band that is both in the region's plan and in the radio. */
+static bool offered_band(bandplan_region_t reg, int i, uint32_t *lo, uint32_t *hi)
+{
+    for (int k = 0; k < bandplan_band_count(reg); k++)
+        if (bandplan_band_at(reg, k, lo, hi) && radio_has(*lo) && i-- == 0) return true;
+    return false;
+}
+
 int swr_sweep_band_count(void)
 {
     bandplan_region_t reg;
-    return region_now(&reg) ? bandplan_band_count(reg) : 0;
+    if (!region_now(&reg)) return 0;
+    uint32_t lo, hi;
+    int n = 0;
+    while (offered_band(reg, n, &lo, &hi)) n++;
+    return n;
 }
 
 int swr_sweep_band(int idx, uint32_t *lo_hz, uint32_t *hi_hz, const char **name)
 {
     bandplan_region_t reg;
     if (!region_now(&reg)) return -1;
-    const int n = bandplan_band_count(reg);
     uint32_t lo = 0, hi = 0;
     if (idx < 0) {
         const uint32_t d = cat_get_frequency();
-        for (idx = 0; idx < n; idx++)
-            if (bandplan_band_at(reg, idx, &lo, &hi) && d >= lo && d <= hi) break;
+        for (idx = 0; offered_band(reg, idx, &lo, &hi); idx++)
+            if (d >= lo && d <= hi) break;
     }
-    if (idx >= n || !bandplan_band_at(reg, idx, &lo, &hi)) return -1;
+    if (!offered_band(reg, idx, &lo, &hi)) return -1;
     if (lo_hz) *lo_hz = lo;
     if (hi_hz) *hi_hz = hi;
     if (name)  *name = band_name(lo);

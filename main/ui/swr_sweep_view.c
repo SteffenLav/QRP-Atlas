@@ -522,6 +522,9 @@ void swr_sweep_view_show(void)
     }
     swr_sweep_get(&s_s);
     s_seen_seq = s_s.seq;
+    /* The radio's band list may have arrived since the window was last open,
+     * which renumbers the bands: find the old choice again by frequency. */
+    if (s_band >= 0) s_band = swr_sweep_band_of(s_lo);
     const int cur = swr_sweep_band(-1, NULL, NULL, NULL);
     if (cur >= 0 && cur != s_band)
         set_range(cur, s_range == SWR_RANGE_CUSTOM ? SWR_RANGE_ALL : s_range, 0, 0);
