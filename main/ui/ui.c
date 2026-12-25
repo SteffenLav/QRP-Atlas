@@ -4031,6 +4031,9 @@ static const drawer_item_t GRP_STATION[] = {
     { DRAWER_SEC_BPREGION, "Band-plan region", false },
 };
 static const drawer_item_t GRP_RADIO[] = {
+    /* First in the group (operator, 2026-12-25): the antenna pair. */
+    { DRAWER_SEC_SWRLIM, "SWR protection", true },
+    { DRAWER_SEC_TUNE2, "Antenna Tune", true },
     { DRAWER_SEC_QMXVOL, "QMX volume", true },
     { DRAWER_SEC_QMXRF, "RF gain (radio's own audio)", true },
     /* T139: under the two gains because it only makes sense read against them
@@ -4057,8 +4060,6 @@ static const drawer_item_t GRP_RADIO[] = {
     { DRAWER_SEC_CW, "CW centre & transmit offset", false },
     { DRAWER_SEC_CWPROF, "CW profiles", false },
     { DRAWER_SEC_RITPILL, "Show RIT button", false },
-    { DRAWER_SEC_SWRLIM, "SWR protection", true },
-    { DRAWER_SEC_TUNE2, "Antenna Tune", true },
     { DRAWER_SEC_OUTPWR, "Output power", true },
     { DRAWER_SEC_PAUSE, "Release radio", false },
     { DRAWER_SEC_TERM, "Radio menus", false },
