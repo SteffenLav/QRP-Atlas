@@ -5695,6 +5695,8 @@ static void qmx_wait_start_breathing(lv_obj_t *lbl)
 // -1 = nothing pending. See ui_request_base_mode() for why it is deferred.
 static volatile int s_web_base_mode_req = -1;
 static volatile int s_web_variant_req = -1;
+static volatile int s_web_board_req = -1;   /* mode board: 1 open, 0 close */
+static bool s_home_ready;                   /* start-up finished, see ui_home_ready() */
 static void web_variant_go(int variant);
 static void ui_set_base_mode(ui_mode_t next, bool animate);
 static void mb_status_paint(void);
@@ -6192,7 +6194,9 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
     // acted on here because ui_set_base_mode() spawns/tears down ft8_task and
     // moves LVGL widgets - both LVGL-thread work. Same deferral pattern as
     // ft8_screen_view_request_cq(). -1 means nothing pending.
-    if (s_web_variant_req >= 0) {
+    /* Held until start-up is finished, the same gate as a tap on a tile. The
+     * browser shows the mode board from boot, so a choice can come early. */
+    if (s_home_ready && s_web_variant_req >= 0) {
         const int v = s_web_variant_req;
         s_web_variant_req = -1;
         /* The mode board is a full-screen overlay raised above every page.
@@ -6202,7 +6206,7 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
         left_drawer_close();
         web_variant_go(v);
     }
-    if (s_web_base_mode_req >= 0) {
+    if (s_home_ready && s_web_base_mode_req >= 0) {
         ui_mode_t want = (ui_mode_t)s_web_base_mode_req;
         s_web_base_mode_req = -1;
         left_drawer_close();   /* also when the page is already the wanted one */
@@ -6218,6 +6222,17 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
             // from a browser in another room, and the slide costs frames.
             ui_set_base_mode(want, false);
             drawer_close();
+        }
+    }
+    /* After the page requests: they clear this one when they are newer. */
+    if (s_home_ready && s_web_board_req >= 0) {
+        const bool open = s_web_board_req == 1;
+        s_web_board_req = -1;
+        if (open) {
+            drawer_close();
+            left_drawer_open();
+        } else {
+            left_drawer_close();
         }
     }
 
@@ -23768,6 +23783,7 @@ static void ui_set_base_mode(ui_mode_t next, bool animate)
 // idempotent for a browser that has a stale idea of the current screen.
 void ui_request_base_mode(bool ft8)
 {
+    s_web_board_req = -1;
     s_web_base_mode_req = ft8 ? (int)UI_MODE_FT8 : (int)UI_MODE_PANADAPTER;
 }
 
@@ -23775,6 +23791,7 @@ void ui_request_base_mode(bool ft8)
 // predates WSPR and cannot express it.
 void ui_request_base_mode_m(ui_mode_t m)
 {
+    s_web_board_req = -1;
     s_web_base_mode_req = (int)m;
 }
 
@@ -23828,7 +23845,7 @@ void ui_request_base_mode_m(ui_mode_t m)
 #define MB_ART_BARS      12
 
 static lv_obj_t *s_mb          = NULL;   /* the board, full screen, hidden when closed */
-static bool      s_mb_open     = false;
+static volatile bool s_mb_open = false;   /* also read by /api/status */
 
 static void left_drawer_close(void);
 
@@ -23896,8 +23913,15 @@ static void web_variant_go(int variant)
 
 void ui_request_rtty_variant(int variant)
 {
+    s_web_board_req = -1;
     s_web_variant_req = variant;
 }
+
+/* The mode board is one state shared by the glass and every browser (operator,
+ * 2026-12-27): it opens and closes on all of them. */
+void ui_request_mode_board(bool open) { s_web_board_req = open ? 1 : 0; }
+bool ui_mode_board_shown(void)        { return s_mb_open; }
+bool ui_home_is_ready(void)           { return s_home_ready; }
 
 /* The modes, the group each belongs to and what the tile says under its name.
  * ⛔ THE LABEL CARRIES THE PAGE COLOUR (operator: "it is not the drawer but the
@@ -23975,7 +23999,6 @@ static int mb_current(void)
     }
 }
 
-static bool s_home_ready;   /* start-up finished, see ui_home_ready() */
 static void left_drawer_btn_cb(lv_event_t *e)
 {
     if (!s_home_ready) { ui_toast("Still starting..."); return; }

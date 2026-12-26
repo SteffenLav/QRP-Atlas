@@ -535,6 +535,10 @@ void ui_rit_notify_retune(void);
 // UI's view buttons.
 void ui_request_base_mode(bool ft8);
 void ui_request_base_mode_m(ui_mode_t m);
+// Any task: open or close the mode board, and read it. The browser follows it.
+void ui_request_mode_board(bool open);
+bool ui_mode_board_shown(void);
+bool ui_home_is_ready(void);   // start-up finished: a mode can be chosen
 // Any task: show the keyboard-mode page as this variant (rtty_variant_t).
 void ui_request_rtty_variant(int variant);   // names any of the three pages
 

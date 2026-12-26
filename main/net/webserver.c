@@ -1022,6 +1022,9 @@ static esp_err_t status_handler(httpd_req_t *req)
         ui_mode_get() == UI_MODE_WSPR ? "wspr" :
         ui_mode_get() == UI_MODE_CW   ? "cw"   :
         ui_mode_get() == UI_MODE_RTTY ? "rtty" : "panadapter");
+    /* The mode board lies OVER the page named above, so it is its own field. */
+    cJSON_AddBoolToObject(root, "mode_board", ui_mode_board_shown());
+    cJSON_AddBoolToObject(root, "home_ready", ui_home_is_ready());
     /* F09-F11: which of the keyboard-mode page's variants is up, and which of
      * the picture pages the drawer offers. */
     {
@@ -2900,6 +2903,16 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         // the same single piece of state, so the two surfaces cannot drift.
         cJSON *v = cJSON_GetObjectItem(root, "value");
         ft8_screen_view_set_cq_parity(cJSON_IsNumber(v) ? v->valueint : -1);
+    } else if (action && strcmp(action, "mode_board") == 0) {
+        cJSON *o = cJSON_GetObjectItem(root, "open");
+        if (!cJSON_IsBool(o)) {
+            cJSON_Delete(root);
+            httpd_resp_set_type(req, "application/json");
+            httpd_resp_set_status(req, "400 Bad Request");
+            httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"open must be true or false\"}");
+            return ESP_OK;
+        }
+        ui_request_mode_board(cJSON_IsTrue(o));
     } else if (action && strcmp(action, "set_screen") == 0) {
         // Switch the Tab5 between the panadapter and FT8/FT4 from the browser.
         // Deferred to the LVGL task (see ui_request_base_mode) - the switch

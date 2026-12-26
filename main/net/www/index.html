@@ -9768,14 +9768,36 @@ async function rttySend(body, poll = true) {
 
 /* ⭐ THE MODE BOARD - see the CSS note. Same destinations as the Switch-to
    links (set_screen), Esc or a click on
-   the empty background closes it without choosing. */
-function modeBoardOpen() { const b = document.getElementById("mode-board"); if (b) b.hidden = false; }
-function modeBoardClose() { const b = document.getElementById("mode-board"); if (b) b.hidden = true; }
+   the empty background closes it without choosing.
+
+   ONE BOARD, NOT TWO (operator, 2026-12-27): it is open on the Tab5 and in
+   every browser at the same time, also at start-up. The device owns the state
+   (s.mode_board). A change made here shows at once, and polls that still
+   report the old state are ignored until the Tab5 has followed, 5 s at most. */
+let mbWant = null, mbWantUntil = 0, mbReady = true;
+function modeBoardShow(on) { const b = document.getElementById("mode-board"); if (b) b.hidden = !on; }
+function modeBoardWant(on) { modeBoardShow(on); mbWant = on; mbWantUntil = Date.now() + 5000; }
+function modeBoardStarting() {
+  if (!mbReady) cmdRefusalShow({ error: "The Tab5 is still starting. Try again in a few seconds." });
+  return !mbReady;
+}
+function modeBoardOpen() { modeBoardWant(true); sendCmd({ action: "mode_board", open: true }); }
+function modeBoardClose() {
+  const b = document.getElementById("mode-board");
+  if (!b || b.hidden || modeBoardStarting()) return;
+  modeBoardWant(false);
+  sendCmd({ action: "mode_board", open: false });
+}
 function modeBoardSync(s) {
   /* The corner pill: Panadapter only. Every other page has its MODE heading,
      which opens the board - CW too (operator, 2026-12-23). */
   const pill = document.getElementById("modes-btn");
   if (pill) pill.style.display = (s.screen || "panadapter") === "panadapter" ? "" : "none";
+  mbReady = s.home_ready !== false;
+  if (typeof s.mode_board === "boolean") {
+    if (mbWant !== null && (s.mode_board === mbWant || Date.now() >= mbWantUntil)) mbWant = null;
+    if (mbWant === null) modeBoardShow(s.mode_board);
+  }
   const b = document.getElementById("mode-board");
   if (!b || b.hidden) return;
   const page = (s.screen === "rtty" && s.rtty_var) || s.screen || "panadapter"; /* rtty_var keeps its last value on other pages */
@@ -9793,8 +9815,10 @@ function modeBoardSync(s) {
   b.addEventListener("click", async (e) => {
     const t = e.target.closest(".mb-tile");
     if (!t) { if (e.target === b || e.target.classList.contains("mb-wrap")) modeBoardClose(); return; }
-    modeBoardClose();
-    await sendCmd({ action: "set_screen", screen: t.dataset.screen }, { quiet: true });
+    if (modeBoardStarting()) return;
+    modeBoardWant(false);   /* set_screen closes the Tab5's board too */
+    const r = await sendCmd({ action: "set_screen", screen: t.dataset.screen });
+    if (r && r.ok === false) { mbWant = null; modeBoardShow(true); }   /* refused: still choosing */
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") modeBoardClose(); });
 })();
