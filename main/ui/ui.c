@@ -7,6 +7,7 @@
 #include "util/freq_gridlines.h"
 #include "webradio_modal.h"
 #include "mode_icons.h"
+#include "drawer_icons.h"
 #include "ui_theme.h"
 #include "gps_status_view.h"   // tapping the UTC field opens the GPS page
 #include "cw_decode.h"   /* the QMX decodes CW itself; this just shows it */
@@ -112,6 +113,10 @@ static const char *TAG = "ui";
 // Layout constants (1280x720)
 #define TOP_BAR_H       60
 #define DRAWER_W        520  /* Phase 5.10D Stage 2: settings drawer width (520 in v0.8.x to fit WiFi button + smoothing slider) */
+/* The side rail sits LEFT of the 520 px of settings. It is the drawer's own left
+ * padding, so every section keeps its x=0 and its DRAWER_W layout. */
+#define DRAWER_RAIL_W   150
+#define DRAWER_FULL_W   (DRAWER_W + DRAWER_RAIL_W)
 #define BOTTOM_BAR_H    36
 /* ⭐ THE SPECTRUM HEIGHT IS A VARIABLE, NOT A CONSTANT (T216, Robert VE7ZN).
  *
@@ -4183,7 +4188,30 @@ static const drawer_group_t s_drawer_groups[] = {
 };
 #define N_DRAWER_GROUPS ((int)(sizeof(s_drawer_groups)/sizeof(s_drawer_groups[0])))
 
-static lv_obj_t *s_grp_hdr[N_DRAWER_GROUPS];
+
+/* Side-rail pages (operator, 2026-12-26: "not just a LOOOOONG scrolling to the
+ * bottom to find things"). One page shows at a time. The order is the rail's. */
+enum { DPAGE_FAV, DPAGE_STATION, DPAGE_RADIO, DPAGE_SPECTRUM, DPAGE_SCREEN,
+       DPAGE_MODE, DPAGE_NETWORK, DPAGE_DEVICE, DPAGE_COUNT };
+/* One entry per s_drawer_groups[] row, in the same order. */
+static const uint8_t s_group_page[] = {
+    DPAGE_STATION, DPAGE_DEVICE, DPAGE_RADIO, DPAGE_NETWORK, DPAGE_SCREEN,
+    DPAGE_MODE, DPAGE_MODE, DPAGE_MODE, DPAGE_SPECTRUM,
+};
+_Static_assert(sizeof(s_group_page) == N_DRAWER_GROUPS, "a drawer group has no rail page");
+/* The Favourites page. Fixed until the stars are built. */
+static const uint8_t s_drawer_fav[] = {
+    DRAWER_SEC_TUNE2, DRAWER_SEC_QMXVOL, DRAWER_SEC_BRIGHTNESS,
+    DRAWER_SEC_OUTPWR, DRAWER_SEC_WIFI, DRAWER_SEC_STILL,
+};
+static int       s_drawer_page = DPAGE_FAV;
+static int       s_drawer_scroll_y = 0;   /* where the open page was left */
+static lv_obj_t *s_rail_btn[DPAGE_COUNT];
+static lv_obj_t *s_rail_img[DPAGE_COUNT];
+static lv_obj_t *s_rail_lbl[DPAGE_COUNT];
+static lv_obj_t *s_drawer_title;
+static lv_obj_t *s_drawer_door[4];       /* Manual, Guidance, SelfSpotter, Audio */
+static lv_obj_t *s_drawer_empty_lbl;
 
 // ---------------------------------------------------------------------------
 // WHICH SECTIONS APPEAR IN BASIC, AND WHICH IN ADVANCED (operator, 2026-08-28)
@@ -8976,13 +9004,10 @@ static bool bottom_grip_tap(lv_event_t *e, int start_x)
     /* ⛔ NOT WHILE THE SETTINGS DRAWER IS OPEN, AND THE ADJACENCY BELOW IS NOT
      * A SUBSTITUTE FOR THIS TEST.
      *
-     * The drawer occupies x 760..1279 and s_drawer_scrim x 0..759. This
+     * The drawer occupies x 610..1279 and s_drawer_scrim x 0..609. This
      * function's window is x 520..759 (grip 580..699 plus 60 px of slop), so
-     * the two happen to abut with ONE pixel to spare. That is arithmetic, not
-     * design: DRAWER_W is 520 because the WiFi button and the smoothing slider
-     * have to fit, and the slop is 60 because the grip is a 120 px line and a
-     * finger is not a stylus. Neither number knows about the other. Change
-     * either and the drawer's bottom-left corner silently starts losing taps.
+     * the two OVERLAP and only the test below keeps them apart. Until the side
+     * rail (2026-12-26) they abutted by one pixel, by arithmetic and not design.
      *
      * The scrim cannot defend itself here. It is built during ui_init and
      * ui_raise_edge_strips() puts s_bottom_edge_strip back on top of it (see
@@ -17922,6 +17947,82 @@ static void drawer_refresh_cw_profiles(void)
     }
 }
 
+static const char *const s_page_name[DPAGE_COUNT] = {
+    "Favourites", "Station", "Radio", "Spectrum", "Screen", "Modes", "Network", "Device",
+};
+
+static void drawer_rail_cb(lv_event_t *e)
+{
+    int page = (int)(intptr_t)lv_event_get_user_data(e);
+    if (page == s_drawer_page) return;
+    s_drawer_page = page;
+    s_drawer_scroll_y = 0;
+    drawer_set_mode(ui_mode_get());
+    lv_obj_scroll_to_y(s_drawer, 0, LV_ANIM_OFF);
+}
+
+static void drawer_rail_build(void)
+{
+    lv_obj_t *rail = lv_obj_create(s_drawer);
+    lv_obj_set_size(rail, DRAWER_RAIL_W, DISPLAY_V_RES);
+    lv_obj_add_flag(rail, LV_OBJ_FLAG_FLOATING);     /* does not scroll away */
+    /* negative: back out of the drawer's own padding, to its left edge */
+    lv_obj_align(rail, LV_ALIGN_TOP_LEFT, -(DRAWER_RAIL_W + 16), -16);
+    lv_obj_set_style_bg_color(rail, lv_color_hex(0x0c131c), 0);
+    lv_obj_set_style_bg_opa(rail, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(rail, 0, 0);
+    lv_obj_set_style_radius(rail, 0, 0);
+    lv_obj_set_style_pad_all(rail, 0, 0);
+    lv_obj_clear_flag(rail, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(rail, UI_FLAG_NOT_HOT);
+
+    static const lv_image_dsc_t *const icon[DPAGE_COUNT] = {
+        &drawer_icon_fav, &drawer_icon_station, &drawer_icon_radio, &drawer_icon_spectrum,
+        &drawer_icon_screen, &mode_icon_ft8, &drawer_icon_network, &drawer_icon_device,
+    };
+    for (int i = 0; i < DPAGE_COUNT; i++) {
+        lv_obj_t *b = lv_button_create(rail);
+        lv_obj_set_size(b, DRAWER_RAIL_W - 16, 83);
+        lv_obj_set_style_radius(b, 18, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 0, 0);
+        lv_obj_add_event_cb(b, drawer_rail_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        s_rail_img[i] = lv_image_create(b);
+        lv_image_set_src(s_rail_img[i], icon[i]);
+        lv_obj_align(s_rail_img[i], LV_ALIGN_TOP_MID, 0, 9);
+        s_rail_lbl[i] = lv_label_create(b);
+        lv_label_set_text(s_rail_lbl[i], s_page_name[i]);
+        lv_obj_set_style_text_font(s_rail_lbl[i], &lv_font_montserrat_20, 0);
+        lv_obj_align(s_rail_lbl[i], LV_ALIGN_BOTTOM_MID, 0, -8);
+        s_rail_btn[i] = b;
+    }
+}
+
+/* Stack the visible rail entries and mark the selected one. `mode_name` is NULL
+ * on a page that has no mode settings, and the Modes entry is then absent. */
+static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_img)
+{
+    int slot = 0;
+    for (int i = 0; i < DPAGE_COUNT; i++) {
+        lv_obj_t *b = s_rail_btn[i];
+        if (!b) return;
+        if (i == DPAGE_MODE) {
+            if (!mode_name) { lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN); continue; }
+            lv_obj_clear_flag(b, LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(s_rail_lbl[i], mode_name);
+            lv_image_set_src(s_rail_img[i], mode_img);
+        }
+        lv_obj_set_pos(b, 8, 7 + slot++ * 89);
+        const bool sel = (i == s_drawer_page);
+        const lv_color_t fg = lv_color_hex(sel ? 0x2a1c00 : 0xc9d8e6);
+        lv_obj_set_style_bg_color(b, lv_color_hex(0xf0b429), 0);
+        lv_obj_set_style_bg_opa(b, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+        lv_obj_set_style_text_color(s_rail_lbl[i], fg, 0);
+        lv_obj_set_style_image_recolor(s_rail_img[i], fg, 0);
+        lv_obj_set_style_image_recolor_opa(s_rail_img[i], LV_OPA_COVER, 0);
+    }
+}
+
 static void drawer_build(void)
 {
     if (s_drawer) return;
@@ -17934,7 +18035,7 @@ static void drawer_build(void)
     lv_timer_create(lv_pass_probe_cb, 1, NULL);
 #endif
     s_drawer_scrim = lv_obj_create(scr);
-    lv_obj_set_size(s_drawer_scrim, DISPLAY_H_RES - DRAWER_W, DISPLAY_V_RES);
+    lv_obj_set_size(s_drawer_scrim, DISPLAY_H_RES - DRAWER_FULL_W, DISPLAY_V_RES);
     lv_obj_set_pos(s_drawer_scrim, 0, 0);
     lv_obj_set_style_bg_opa(s_drawer_scrim, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_drawer_scrim, 0, 0);
@@ -17956,7 +18057,7 @@ static void drawer_build(void)
     // Arrows / PgUp / PgDn scroll the drawer - the operator's own suggestion,
     // and the drawer is the longest scroll in the app.
     ui_kbd_add_scrollable(s_drawer);
-    lv_obj_set_size(s_drawer, DRAWER_W, DISPLAY_V_RES);
+    lv_obj_set_size(s_drawer, DRAWER_FULL_W, DISPLAY_V_RES);
     // Park off-screen to the right
     lv_obj_set_pos(s_drawer, DISPLAY_H_RES, 0);
     lv_obj_set_style_bg_color(s_drawer, lv_color_hex(0x1c2128), 0);
@@ -17966,6 +18067,7 @@ static void drawer_build(void)
     lv_obj_set_style_border_side(s_drawer, LV_BORDER_SIDE_LEFT, 0);
     lv_obj_set_style_radius(s_drawer, 0, 0);
     lv_obj_set_style_pad_all(s_drawer, 16, 0);
+    lv_obj_set_style_pad_left(s_drawer, DRAWER_RAIL_W + 16, 0);
     // Drawer scrolls vertically — content overflows once CW section is added.
     lv_obj_set_scroll_dir(s_drawer, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(s_drawer, LV_SCROLLBAR_MODE_AUTO);
@@ -17991,11 +18093,12 @@ static void drawer_build(void)
     // handle that scrolled away with the content would be gone exactly when it
     // was wanted. ext_click_area makes it a comfortable target (LVGL clips that
     // to the parent, so it cannot reach out over the scrim).
+    drawer_rail_build();
     s_drawer_grip = lv_obj_create(s_drawer);
     lv_obj_set_size(s_drawer_grip, 10, 120);
-    // -16 cancels the drawer's own 16 px padding, putting the handle flush with
+    // Cancels the drawer's left padding, putting the handle flush with
     // the drawer's left edge, just inside the border it draws there.
-    lv_obj_align(s_drawer_grip, LV_ALIGN_LEFT_MID, -16, 0);
+    lv_obj_align(s_drawer_grip, LV_ALIGN_LEFT_MID, -(DRAWER_RAIL_W + 16), 0);
     lv_obj_set_style_bg_color(s_drawer_grip, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
     lv_obj_set_style_bg_opa(s_drawer_grip, LV_OPA_30, 0);
     lv_obj_set_style_border_width(s_drawer_grip, 0, 0);
@@ -18030,6 +18133,7 @@ static void drawer_build(void)
     lv_obj_set_scrollbar_mode(hdr_bg, LV_SCROLLBAR_MODE_OFF);
 
     lv_obj_t *title = lv_label_create(hdr_bg);
+    s_drawer_title = title;
     lv_label_set_text(title, "Settings");
     lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_48, 0);
@@ -18079,6 +18183,7 @@ static void drawer_build(void)
     // everything else). Full-width primary button.
     {
         lv_obj_t *btn = lv_button_create(s_drawer);
+        s_drawer_door[0] = btn;
         lv_obj_set_size(btn, DRAWER_W - 32, 60);
         lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
         lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COLOR_PRIMARY), 0);
@@ -18097,6 +18202,7 @@ static void drawer_build(void)
     // the same door seen from two sides: one for browsing, one for a problem.
     {
         lv_obj_t *btn = lv_button_create(s_drawer);
+        s_drawer_door[1] = btn;
         lv_obj_set_size(btn, DRAWER_W - 32, 60);
         lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
@@ -18122,6 +18228,7 @@ static void drawer_build(void)
     // the app", not a setting to tune.
     {
         lv_obj_t *btn = lv_button_create(s_drawer);
+        s_drawer_door[2] = btn;
         lv_obj_set_size(btn, DRAWER_W - 32, 60);
         lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
@@ -18157,6 +18264,7 @@ static void drawer_build(void)
      * trade one complaint for another. */
     {
         lv_obj_t *btn = lv_button_create(s_drawer);
+        s_drawer_door[3] = btn;
         lv_obj_set_size(btn, DRAWER_W - 32, 60);
         lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
         lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
@@ -18171,19 +18279,14 @@ static void drawer_build(void)
         y += 60 + 20;
     }
 
-    // Group headings. Created once here and POSITIONED by the layout pass, in
-    // the same walk that places the sections - so a heading can never end up
-    // over a group it does not belong to.
-    for (int g = 0; g < N_DRAWER_GROUPS; g++) {
-        lv_obj_t *h = lv_label_create(s_drawer);
-        lv_label_set_text(h, s_drawer_groups[g].title);
-        // 32, above the 28 px body text: a heading smaller than what it heads
-        // reads as a caption. Gold + larger is what makes it scan as a section.
-        lv_obj_set_style_text_font(h, &lv_font_montserrat_32, 0);
-        lv_obj_set_style_text_color(h, lv_color_hex(UI_COLOR_ACCENT_GOLD), 0);
-        lv_obj_add_flag(h, LV_OBJ_FLAG_HIDDEN);
-        s_grp_hdr[g] = h;
-    }
+    s_drawer_empty_lbl = lv_label_create(s_drawer);
+    lv_label_set_long_mode(s_drawer_empty_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(s_drawer_empty_lbl, DRAWER_W - 32);
+    lv_label_set_text(s_drawer_empty_lbl,
+                      "Nothing here in the Basic view.\nTap Basic, top right.");
+    lv_obj_set_style_text_font(s_drawer_empty_lbl, &lv_font_montserrat_28, 0);
+    lv_obj_set_style_text_color(s_drawer_empty_lbl, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
+    lv_obj_add_flag(s_drawer_empty_lbl, LV_OBJ_FLAG_HIDDEN);
 
     // Everything above is fixed header; the sections start here. Recorded so the
     // FT8 reflow cannot fall out of step with this layout again.
@@ -20753,7 +20856,7 @@ static void drawer_build(void)
  *
  * It is also reset by anything that RESTACKS the sections, because a remembered
  * offset means nothing once the content above it has changed height. */
-static int s_drawer_scroll_y = 0;
+/* The variable is s_drawer_scroll_y, declared beside the rail state. */
 
 static void drawer_open(void)
 {
@@ -20779,7 +20882,7 @@ static void drawer_open(void)
     lv_anim_init(&a);
     lv_anim_set_var(&a, s_drawer);
     lv_anim_set_exec_cb(&a, drawer_anim_x_cb);
-    lv_anim_set_values(&a, DISPLAY_H_RES, DISPLAY_H_RES - DRAWER_W);
+    lv_anim_set_values(&a, DISPLAY_H_RES, DISPLAY_H_RES - DRAWER_FULL_W);
     lv_anim_set_time(&a, 250);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
 #if DRAWER_TIMING_DIAG
@@ -20877,6 +20980,16 @@ void ui_drawer_relayout(void)
     }
 }
 
+/* Dev action only, so each rail page can be checked on a screenshot. */
+void ui_set_drawer_page(int page)
+{
+    if (!s_drawer || page < 0 || page >= DPAGE_COUNT) return;
+    s_drawer_page = page;
+    s_drawer_scroll_y = 0;
+    drawer_set_mode(ui_mode_get());
+    lv_obj_scroll_to_y(s_drawer, 0, LV_ANIM_OFF);
+}
+
 void ui_set_drawer_scroll_y(int y)
 {
     if (!s_drawer || !s_drawer_open) return;
@@ -20896,7 +21009,7 @@ static void drawer_close(void)
     lv_anim_init(&a);
     lv_anim_set_var(&a, s_drawer);
     lv_anim_set_exec_cb(&a, drawer_anim_x_cb);
-    lv_anim_set_values(&a, DISPLAY_H_RES - DRAWER_W, DISPLAY_H_RES);
+    lv_anim_set_values(&a, DISPLAY_H_RES - DRAWER_FULL_W, DISPLAY_H_RES);
     lv_anim_set_time(&a, 250);
     lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
 #if DRAWER_TIMING_DIAG
@@ -20972,47 +21085,72 @@ static void drawer_set_mode(ui_mode_t mode)
     for (int i = 0; i < N_DRAWER_SECTIONS; i++)
         if (s_drawer_sections[i]) lv_obj_add_flag(s_drawer_sections[i], LV_OBJ_FLAG_HIDDEN);
 
-    // Start below the always-present header buttons (User Manual + What's
-    // wrong?). This USED to be a hardcoded 176 with a comment warning that it
-    // had to be kept in step with the build-time layout by hand - and the very
-    // next person to add a header button (2026-08-06) did not, so the FT8
-    // reflow stacked Flip 180 straight on top of it. The build records where
-    // the sections actually begin; do not reintroduce a literal here.
-    int y = s_drawer_sec_y0;
+    /* The Modes entry exists only where the current screen has settings. */
+    int mode_vis = 0;
     for (int g = 0; g < N_DRAWER_GROUPS; g++) {
-        const drawer_group_t *grp = &s_drawer_groups[g];
-        // Membership is per section (drawer_sec_visible consults the masks), so
-        // there is nothing group-wide left to test here.
-        bool show_group = true;
-
-        // Count what would actually appear, so an empty group never leaves a
-        // heading with nothing under it (Spectrum in FT8 mode, for one).
-        int n_vis = 0;
-        if (show_group) {
-            for (int k = 0; k < grp->n; k++)
-                if (s_drawer_sections[grp->items[k].id] &&
-                    drawer_sec_visible(grp->items[k].id, mode, tune_ok)) n_vis++;
+        if (s_group_page[g] != DPAGE_MODE) continue;
+        for (int k = 0; k < s_drawer_groups[g].n; k++) {
+            int id = s_drawer_groups[g].items[k].id;
+            if (s_drawer_sections[id] && drawer_sec_visible(id, mode, tune_ok)) mode_vis++;
         }
+    }
+    const char *mode_name = NULL;
+    const lv_image_dsc_t *mode_img = &mode_icon_ft8;
+    if (mode_vis > 0) {
+        if (mode == UI_MODE_WSPR)    { mode_name = "WSPR"; mode_img = &mode_icon_wspr; }
+        else if (mode == UI_MODE_CW) { mode_name = "CW";   mode_img = &mode_icon_cw; }
+        else if (mode == UI_MODE_FT8) {
+            if      (ft8_op_mode_get() == FT8_OP_MODE_JS8) { mode_name = "JS8"; mode_img = &mode_icon_js8; }
+            else if (ft8_op_mode_get() == FT8_OP_MODE_FT4) { mode_name = "FT4"; mode_img = &mode_icon_ft4; }
+            else                                           { mode_name = "FT8"; }
+        } else mode_name = "Mode";
+    }
+    if (!mode_name && s_drawer_page == DPAGE_MODE) s_drawer_page = DPAGE_FAV;
+    drawer_rail_paint(mode_name, mode_img);
+    if (s_drawer_title)
+        lv_label_set_text(s_drawer_title, s_drawer_page == DPAGE_MODE ? mode_name
+                                                                      : s_page_name[s_drawer_page]);
 
-        if (s_grp_hdr[g]) {
-            if (n_vis > 0) {
-                lv_obj_clear_flag(s_grp_hdr[g], LV_OBJ_FLAG_HIDDEN);
-                lv_obj_set_pos(s_grp_hdr[g], 0, y + 4);
-                y += 54;
-            } else {
-                lv_obj_add_flag(s_grp_hdr[g], LV_OBJ_FLAG_HIDDEN);
-            }
-        }
-        if (n_vis == 0) continue;
+    /* The four doors belong to the Favourites page; the others start under the
+     * title band. s_drawer_sec_y0 is where the build left room for the doors. */
+    const bool fav = (s_drawer_page == DPAGE_FAV);
+    for (int i = 0; i < 4; i++) {
+        if (!s_drawer_door[i]) continue;
+        if (fav) lv_obj_clear_flag(s_drawer_door[i], LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_add_flag(s_drawer_door[i], LV_OBJ_FLAG_HIDDEN);
+    }
 
-        for (int k = 0; k < grp->n; k++) {
-            int id = grp->items[k].id;
+    int y = fav ? s_drawer_sec_y0 : 96;
+    int placed = 0;
+    if (fav) {
+        for (int i = 0; i < (int)sizeof(s_drawer_fav); i++) {
+            int id = s_drawer_fav[i];
             if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
             lv_obj_clear_flag(s_drawer_sections[id], LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_pos(s_drawer_sections[id], 0, y);
-            y += s_drawer_section_h[id];
+            y += s_drawer_section_h[id] + 8;
+            placed++;
         }
-        y += 12;   // air between groups
+    } else {
+        for (int g = 0; g < N_DRAWER_GROUPS; g++) {
+            if (s_group_page[g] != s_drawer_page) continue;
+            for (int k = 0; k < s_drawer_groups[g].n; k++) {
+                int id = s_drawer_groups[g].items[k].id;
+                if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
+                lv_obj_clear_flag(s_drawer_sections[id], LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_pos(s_drawer_sections[id], 0, y);
+                y += s_drawer_section_h[id] + 8;
+                placed++;
+            }
+        }
+    }
+    if (s_drawer_empty_lbl) {
+        if (placed == 0 && !fav) {
+            lv_obj_set_pos(s_drawer_empty_lbl, 0, y);
+            lv_obj_clear_flag(s_drawer_empty_lbl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_drawer_empty_lbl, LV_OBJ_FLAG_HIDDEN);
+        }
     }
 }
 
