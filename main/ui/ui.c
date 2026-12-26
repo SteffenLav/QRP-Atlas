@@ -17156,86 +17156,20 @@ static void wspr_pa_cal_apply_and_show(int8_t dbm)
     }
 }
 
-/* ⛔ STACK WHAT IS VISIBLE - do not lay this section out at fixed y's.
- *
- * Operator, 2026-09-20, on an uncalibrated 60 m: "please clean up these lines
- * around the button in this case where there is no Declared power dropdown.....
- * also there is a lot of free space below it in both Basic and Advanced".
- *
- * Both complaints are the same cause. The section was built with every widget
- * at a hardcoded y and a height big enough for the WORST case (dropdown + two
- * wrapped labels + button), so the uncalibrated state - which shows two of
- * those five - left ~130 px of nothing, and the calibration-status line sat
- * under the button repeating what the orange prompt above it had just said.
- *
- * One pass now positions only the visible children, each under the last, and
- * sizes the section to what it actually used. The precedent is the Bluetooth
- * section, which already resizes itself and re-runs the section walk; the walk
- * reads s_drawer_section_h[], so everything below moves with it.
- *
- * ⚠ lv_obj_update_layout() FIRST, or a wrapped label still reports its
- * pre-wrap height and every object below it is placed on top of the next. */
-static void wspr_dbm_stack(lv_obj_t *o, int *y, int pad)
+/* A card sizes itself; only the column walk has to run again when its height
+ * changes. Never give a card a fixed height: it clips (Output power did).
+ * Before the cards are applied, at build time, there is nothing to do. */
+static void drawer_refit(int id)
 {
-    if (!o || !lv_obj_is_valid(o) || lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
-    lv_obj_align(o, LV_ALIGN_TOP_LEFT, 0, *y);
-    *y += lv_obj_get_height(o) + pad;
-}
-
-static void wspr_dbm_relayout(void)
-{
-    lv_obj_t *sec = s_drawer_sections[DRAWER_SEC_WSPRTX];
+    lv_obj_t *sec = s_drawer_sections[id];
     if (!sec || !lv_obj_is_valid(sec)) return;
-
+    if (lv_obj_get_style_height(sec, LV_PART_MAIN) != LV_SIZE_CONTENT) return;
     lv_obj_update_layout(sec);
-
-    int y = 86;   /* under the section header and the "Declared power" label */
-    wspr_dbm_stack(s_wspr_dbm_nc_lbl,    &y, 8);
-    wspr_dbm_stack(s_wspr_dbm_dd,        &y, 8);
-    wspr_dbm_stack(s_wspr_dbm_cal_btn,   &y, 10);
-    wspr_dbm_stack(s_wspr_dbm_adv_hint,  &y, 6);
-    wspr_dbm_stack(s_wspr_pa_cal_hint,   &y, 8);
-    wspr_dbm_stack(s_wspr_dbm_warn_lbl,  &y, 10);
-    wspr_dbm_stack(s_wspr_dbm_recal_btn, &y, 0);
-
-    const int h = y + 8;
-    if (s_drawer_section_h[DRAWER_SEC_WSPRTX] == h) return;   /* layout unchanged */
-    lv_obj_set_height(sec, h);
-    s_drawer_section_h[DRAWER_SEC_WSPRTX] = h;
-    /* Everything below has to move with it - re-run the one walk that knows
-     * where each section goes, exactly as drawer_bt_restart_refresh() does.
-     * The height test above is also what stops this recursing. */
-    drawer_set_mode(ui_mode_get());
+    if (lv_obj_get_height(sec) != s_drawer_section_h[id]) drawer_set_mode(ui_mode_get());
 }
 
-/* Same pass as wspr_dbm_relayout(), for the general Output power section -
- * see that function's header for why fixed y's and a worst-case height are
- * wrong here. This section shows either (prompt + Calibrate) or (slider +
- * value + optional warning + Recalibrate), so the unused half was dead space
- * either way. */
-static void outpwr_relayout(void)
-{
-    lv_obj_t *sec = s_drawer_sections[DRAWER_SEC_OUTPWR];
-    if (!sec || !lv_obj_is_valid(sec)) return;
-
-    lv_obj_update_layout(sec);
-
-    int y = 40;   /* under the "Output power" header */
-    wspr_dbm_stack(s_outpwr_nc_lbl,    &y, 8);
-    wspr_dbm_stack(s_outpwr_slider,    &y, 8);
-    wspr_dbm_stack(s_outpwr_val_lbl,   &y, 8);
-    wspr_dbm_stack(s_pacap_lbl,        &y, 8);
-    wspr_dbm_stack(s_pacap_dd,         &y, 8);
-    wspr_dbm_stack(s_outpwr_cal_btn,   &y, 0);
-    wspr_dbm_stack(s_outpwr_warn_lbl,  &y, 10);
-    wspr_dbm_stack(s_outpwr_recal_btn, &y, 0);
-
-    const int h = y + 8;
-    if (s_drawer_section_h[DRAWER_SEC_OUTPWR] == h) return;
-    lv_obj_set_height(sec, h);
-    s_drawer_section_h[DRAWER_SEC_OUTPWR] = h;
-    drawer_set_mode(ui_mode_get());
-}
+static void wspr_dbm_relayout(void) { drawer_refit(DRAWER_SEC_WSPRTX); }
+static void outpwr_relayout(void)   { drawer_refit(DRAWER_SEC_OUTPWR); }
 
 /* Decide whether the CURRENT band has anything real to declare, and show
  * the right widget for it - the dropdown, or the "not calibrated" prompt.
@@ -19311,7 +19245,7 @@ static void drawer_build(void)
         lv_obj_set_style_bg_color(s_activation_btn, lv_color_hex(UI_COLOR_PRIMARY), 0);
         lv_obj_add_event_cb(s_activation_btn, drawer_activation_btn_cb, LV_EVENT_CLICKED, NULL);
         s_activation_lbl = lv_label_create(s_activation_btn);
-        lv_label_set_text(s_activation_lbl, "Activation (POTA, SOTA etc...)");
+        lv_label_set_text(s_activation_lbl, "POTA, SOTA etc.");
         lv_obj_set_style_text_font(s_activation_lbl, &lv_font_montserrat_28, 0);
         lv_obj_set_style_text_color(s_activation_lbl, lv_color_hex(0xffffff), 0);
         lv_obj_center(s_activation_lbl);
@@ -21469,7 +21403,7 @@ static void drawer_refresh_activation(void)
         lv_label_set_text(s_activation_lbl, b);
         lv_obj_set_style_bg_color(s_activation_btn, lv_color_hex(0x2e8b3a), 0);
     } else {
-        lv_label_set_text(s_activation_lbl, "Activation (POTA, SOTA etc...)");
+        lv_label_set_text(s_activation_lbl, "POTA, SOTA etc.");
         lv_obj_set_style_bg_color(s_activation_btn, lv_color_hex(UI_COLOR_PRIMARY), 0);
     }
 }
@@ -22390,7 +22324,6 @@ static void drawer_bt_restart_refresh(void)
     }
 
     const bool pending = (s->bt_mouse_en != bt_hid_mouse_enabled_at_boot());
-    const int  h       = pending ? DRAWER_BT_H_PENDING : DRAWER_BT_H_PLAIN;
 
     // ⛔ RE-ASSERT THE ANIMATION EVERY TIME, ABOVE THE "nothing moved" GUARD.
     //
@@ -22424,13 +22357,7 @@ static void drawer_bt_restart_refresh(void)
         }
     }
 
-    if (s_drawer_section_h[DRAWER_SEC_BT] == h) return;   // layout unchanged
-    lv_obj_set_height(s_drawer_sections[DRAWER_SEC_BT], h);
-    s_drawer_section_h[DRAWER_SEC_BT] = h;
-    // Everything below this section has to move with it. The section walk is
-    // the one place that knows where each section goes, so re-run it rather
-    // than nudging the neighbours by hand.
-    drawer_set_mode(ui_mode_get());
+    drawer_refit(DRAWER_SEC_BT);
 }
 
 static void drawer_bt_restart_cb(lv_event_t *e)
