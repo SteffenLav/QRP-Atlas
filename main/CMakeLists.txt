@@ -2,6 +2,8 @@ idf_component_register(
     SRCS
         "main.c"
         "cw_decode.c"
+        "cw_rx_core.c"
+        "cw_rx.c"
         "rtty_baudot.c"
         "rtty_demod.c"
         "rtty_auto.c"
@@ -13,6 +15,7 @@ idf_component_register(
         "feat/psk31.c"
         "feat/psk31_mode.c"
         "feat/psk31_tx_core.c"
+        "feat/psk31_qdx_seg.c"
         "feat/psk31_tx.c"
         "feat/olivia.c"
         "feat/olivia_mode.c"
@@ -37,6 +40,7 @@ idf_component_register(
         "rtty_qso.c"
         "rtty_log.c"
         "cw_txq.c"
+        "qdx_cw_tx.c"
         "cw_speed.c"
         "display/display.c"
         "ui/ui.c"
@@ -145,9 +149,13 @@ idf_component_register(
         "adif/adif_rotate.c"  # QSO log rotation to the card - portable, host-tested (tools/spiffs_host/rot.c)
         "util/format_freq.c"  # #302 one frequency format, portable
         "cat/cat.c"
+        "cat/cat_identity_parse.c"   # VN; -> QMX / QDX, host-tested
+        "cat/cat_rx_policy.c"        # replies a QDX may deliver, host-tested
+        "cat/cat_transport_policy.c" # commands a QDX may be sent, host-tested
         "cat/cat_keying_cmds.c"  # T64 does runtime CAT text key? host-tested
         "audio/audio.c"
         "audio/rx_audio.c"
+        "audio/qdx_usb_tx.c"
         "audio/line_in.c"
         "dsp/dsp.c"
     "dsp/sb_tune.c"

@@ -16,7 +16,7 @@
     reads nothing from the radio. Writes still succeed, because OUT is a
     separate pipe.
 
-    Measured in Mark N8MH's logs (2026-12-06, 14:17 diag): 48 WSPR
+    Measured in Mark N8MH's QDX logs (2026-12-06, 14:17 diag): 48 WSPR
     key-downs logged "CDC-ACM error: 1", each with one channel-error
     interrupt (patch #7 counter +1). After each one:
       - every CAT reply was lost for the whole 110 s burst;
@@ -93,7 +93,7 @@ $patched = @'
         // QMX_CDC_IN_ERROR_REARM (qmx-panadapter, 2026-12-06): stock code
         // returned here and never polled IN again, so one bus error ended
         // CAT receive until the app tore the link down. The radio's replies
-        // sat in its FIFO (Mark N8MH's radio: 3 queued Q91 read at reopen).
+        // sat in its FIFO (Mark N8MH's QDX: 3 queued Q91 read at reopen).
         // Return the halted pipe to ACTIVE and poll again, at most 5 times
         // in 10 s. See tools/patches/apply_cdc_acm_in_error_rearm.ps1.
         if (transfer->status == USB_TRANSFER_STATUS_ERROR ||

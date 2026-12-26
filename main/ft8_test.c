@@ -2025,7 +2025,7 @@ static void wait_for_cat_ready(void)
         }
         int64_t now = esp_timer_get_time();
         if ((now - last_update) / 1000 >= CAT_STATUS_UPDATE_MS) {
-            ft8_status_set("Waiting for QMX - check USB/power");
+            ft8_status_set("Waiting for the radio - check USB/power");
             last_update = now;
         }
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -4380,9 +4380,9 @@ static void decode_slot(worker_ctx_t *wctx, monitor_t *mon,
                     snprintf(msg, sizeof(msg),
                              "No %s decodes for over %d min. Most likely the band is "
                              "quiet - that is normal, leave it receiving. If you "
-                             "flashed or restarted the Tab5 since the QMX was last "
-                             "powered on, power-cycle the QMX.",
-                             proto, mins);
+                             "flashed or restarted the Tab5 since the %s was last "
+                             "powered on, power-cycle the %s.",
+                             proto, mins, cat_radio_name(), cat_radio_name());
                     ESP_LOGW(TAG, "%s", msg);
                     ui_toast_ms(msg, 30000);
                     snprintf(s_stuck_note, sizeof(s_stuck_note), "%s", msg);
@@ -4721,7 +4721,7 @@ static void ft8_task(void *arg)
     ESP_LOGI(TAG, "OSD order 0 enabled (max ndis %d)", FT8_OSD_MAX_NDIS);
 #endif
 
-    ft8_status_set("Waiting for QMX...");
+    ft8_status_set("Waiting for the radio...");
     ESP_LOGI(TAG, "waiting for CAT (QMX USB + Q9 1; handshake)...");
     wait_for_cat_ready();
 
@@ -4731,9 +4731,11 @@ static void ft8_task(void *arg)
     // synced, since the QMX's onboard RTC is no more accurate than that and
     // (on a plain, non-GPS QMX) drifts freely. Report whichever source is
     // truly authoritative, not just "the CAT query worked".
-    ft8_status_set("Getting time from QMX...");
+    /* A QDX has no clock (TM; is refused), so it is not asked - straight to
+     * SNTP, and the status line never says "from QMX" on a QDX (2026-11-28). */
     bool applied_from_qmx = false;
-    if (set_time_from_qmx_rtc(&applied_from_qmx)) {
+    if (!cat_is_qdx()) ft8_status_set("Getting time from QMX...");
+    if (!cat_is_qdx() && set_time_from_qmx_rtc(&applied_from_qmx)) {
         if (applied_from_qmx) {
             ft8_status_set("Time from QMX GPS/RTC");
             ESP_LOGI(TAG, "time set from QMX RTC/GPS");
@@ -4748,7 +4750,8 @@ static void ft8_task(void *arg)
                  SNTP_WAIT_TIMEOUT_MS);
         if (!wait_for_sntp(SNTP_WAIT_TIMEOUT_MS)) {
             ESP_LOGE(TAG, "No time source (no QMX GPS/RTC, no SNTP) - check WiFi/QMX");
-            ft8_status_set("No time source - check WiFi/QMX");
+            ft8_status_set(cat_is_qdx() ? "No time source - check WiFi"
+                                        : "No time source - check WiFi/QMX");
             /* Every other exit clears this; this one did not, so a boot with no
              * time source left the flag true for ever with no task behind it -
              * FT8 dead for the session AND the respawn watchdog refusing to

@@ -6,6 +6,7 @@
 #include "ui.h"                 // CW_CENTER_* - the grid the radio accepts (#359)
 #include "cw_decode.h"         // row count, applied on set (wrap modulus, not a draw count)
 #include "sd_archive.h"
+#include "cat/qdx_model.h"   // QDX band set: normalize/valid/label
 #include "ft8_msg_guard.h"   // ft8_msg_replace_token - presets follow the identity
 
 #include <string.h>
@@ -140,6 +141,13 @@ static const char *TAG = "settings";
 #define KEY_RXA_ATTACK   "rxa_atk"
 #define KEY_RXA_RELEASE  "rxa_rel"
 #define KEY_RXA_AGCOFF   "rxa_agcoff"
+/* QDX Tab5 filter widths and Hang AGC. The KEY NAMES are Mark Hammond N8MH's
+ * (his fork's settings.c), so a QDX owner swapping between his builds and
+ * these keeps the choice: same partition table, same NVS namespace. */
+#define KEY_QDX_BW_SSB   "qdx_bw_ssb"   /* Tab5 SSB width on a QDX, 100 Hz units (u8) */
+#define KEY_QDX_BW_CW    "qdx_bw_cwhz"  /* Tab5 CW width on a QDX, Hz (u16) */
+#define KEY_QDX_MODEL    "qdx_model"    /* QDX band set, cat/qdx_model.h (0 = low band). Same key as Mark N8MH's fork */
+#define KEY_RXA_AGCHANG  "rxa_agchang"  /* Hang AGC on CW */
 #define KEY_RXA_AMBW     "rxa_ambw"
 #define KEY_HP_MUTE      "hp_mute"
 #define KEY_ACT_TYPE     "act_type"
@@ -303,7 +311,7 @@ static const char *TAG = "settings";
  * taken every one of them while the comment still said 62. Bumped to 5 words
  * rather than land the next person on a full bitmap behind a wrong number.
  * Cost is 4 bytes. Recount before trusting this figure again. */
-#define DIRTY_WORDS      6                        /* 192 bits; highest used 170, 21 spare */
+#define DIRTY_WORDS      6                        /* 192 bits; highest used 175, 16 spare */
 #define DIRTY_BITS_MAX   (DIRTY_WORDS * 32)
 
 typedef struct { uint32_t w[DIRTY_WORDS]; } dirty_t;
@@ -532,6 +540,9 @@ static inline bool dirty_test_any(const dirty_t *d, const uint8_t *bits, size_t 
 #define DIRTY_HQ_PASS         170  /* HamQTH lookup password */
 #define DIRTY_CW_SEND_WPM     171  /* F36 */
 #define DIRTY_CW_KS_REST      172  /* F36 */
+#define DIRTY_QDX_BW          173  /* QDX Tab5 widths (SSB, CW), ONE bit - written together */
+#define DIRTY_RXA_AGCHANG     174  /* Hang AGC on CW */
+#define DIRTY_QDX_MODEL       175  /* QDX band set - limits QDX transmit to its filters */
 #define DIRTY_MY_STATE        144  /* US state, for the directed-CQ filter */
 #define DIRTY_SPEC_PEAK       145  /* spectrum peak-hold window (A4) */
 #define DIRTY_CW_PEAK         146  /* CW audio peak filter width (A4) */
@@ -598,6 +609,7 @@ static const uint8_t s_config_export_bits[] = {
      * memory. config_io_export() prints all four. */
     DIRTY_RXA_GAIN, DIRTY_RXA_PWIDTH, DIRTY_RXA_PBLEND, DIRTY_RXA_POVLP,
     DIRTY_RXA_ATTACK, DIRTY_RXA_RELEASE, DIRTY_RXA_AGCOFF, DIRTY_RXA_AMBW,
+    DIRTY_RXA_AGCHANG, DIRTY_QDX_BW, DIRTY_QDX_MODEL,
     DIRTY_HP_MUTE,
     DIRTY_WIFI_STATIC_SSID,
     DIRTY_PORT_A_MODE,   /* config_io_export() prints port_a_mode; the import
@@ -903,6 +915,13 @@ static void flush_task(void *arg)
         if (dirty_test(&dirty_local, DIRTY_RXA_ATTACK))   nvs_set_u8(s_nvs, KEY_RXA_ATTACK, snap->rxaud_agc_attack_ms);
         if (dirty_test(&dirty_local, DIRTY_RXA_RELEASE))  nvs_set_u16(s_nvs, KEY_RXA_RELEASE, snap->rxaud_agc_release_ms);
         if (dirty_test(&dirty_local, DIRTY_RXA_AGCOFF))   nvs_set_u8(s_nvs, KEY_RXA_AGCOFF, snap->rxaud_agc_off ? 1 : 0);
+        if (dirty_test(&dirty_local, DIRTY_RXA_AGCHANG))  nvs_set_u8(s_nvs, KEY_RXA_AGCHANG, snap->rxaud_agc_hang ? 1 : 0);
+        if (dirty_test(&dirty_local, DIRTY_QDX_BW)) {
+            nvs_set_u8(s_nvs,  KEY_QDX_BW_SSB, snap->qdx_bw_ssb_h100);
+            nvs_set_u16(s_nvs, KEY_QDX_BW_CW,  snap->qdx_bw_cw_hz);
+        }
+        if (dirty_test(&dirty_local, DIRTY_QDX_MODEL))
+            nvs_set_u8(s_nvs, KEY_QDX_MODEL, snap->qdx_model);
         if (dirty_test(&dirty_local, DIRTY_RXA_AMBW))     nvs_set_u8(s_nvs, KEY_RXA_AMBW,   snap->rxaud_am_half_bw_h100);
         if (dirty_test(&dirty_local, DIRTY_HP_MUTE))      nvs_set_u8(s_nvs, KEY_HP_MUTE, snap->hp_mute_en ? 1 : 0);
         if (dirty_test(&dirty_local, DIRTY_ACTIVATION)) {
@@ -1338,6 +1357,10 @@ static void load_from_nvs(qmx_settings_t *out)
     out->rxaud_am_half_bw_h100 = 30;   /* 3000 Hz half-bw = a 6 kHz wide AM signal */
     out->rxaud_agc_release_ms = 150;
     out->rxaud_agc_off        = false;   /* tracking AGC, as before */
+    out->rxaud_agc_hang       = false;
+    out->qdx_bw_ssb_h100      = 27;      /* 2.7 kHz */
+    out->qdx_bw_cw_hz         = 500;
+    out->qdx_model            = QDX_MODEL_LOW;   /* the limit before the setting existed */
     out->hp_mute_en           = true;    /* what everyone expects */
     out->act_type   = 0;          // not activating anything
     out->act_ref[0] = '\0';
@@ -1510,6 +1533,11 @@ static void load_from_nvs(qmx_settings_t *out)
     nvs_get_u8(s_nvs, KEY_RXA_AMBW,    &out->rxaud_am_half_bw_h100);
     nvs_get_u16(s_nvs, KEY_RXA_RELEASE, &out->rxaud_agc_release_ms);
     { uint8_t b; if (nvs_get_u8(s_nvs, KEY_RXA_AGCOFF, &b) == ESP_OK) out->rxaud_agc_off = (b != 0); }
+    { uint8_t b; if (nvs_get_u8(s_nvs, KEY_RXA_AGCHANG, &b) == ESP_OK) out->rxaud_agc_hang = (b != 0); }
+    /* Clamped to THIS build's lists: Mark's fork offers CW to 2.5 kHz. */
+    { uint8_t b;  if (nvs_get_u8(s_nvs,  KEY_QDX_BW_SSB, &b) == ESP_OK && b >= 18 && b <= 30) out->qdx_bw_ssb_h100 = b; }
+    { uint16_t w; if (nvs_get_u16(s_nvs, KEY_QDX_BW_CW,  &w) == ESP_OK && w >= 50 && w <= 1000) out->qdx_bw_cw_hz = w; }
+    { uint8_t b;  if (nvs_get_u8(s_nvs,  KEY_QDX_MODEL,  &b) == ESP_OK) out->qdx_model = qdx_model_normalize(b); }
     { uint8_t b; if (nvs_get_u8(s_nvs, KEY_HP_MUTE,    &b) == ESP_OK) out->hp_mute_en     = (b != 0); }
     nvs_get_u8(s_nvs, KEY_ACT_TYPE, &out->act_type);
     out->act_sig[0] = '\0';
@@ -2040,6 +2068,15 @@ void settings_set_last_vfo(uint32_t hz)
     s_pending.last_vfo_hz = hz;
     xSemaphoreGive(s_mutex);
     mark_dirty(DIRTY_LAST_VFO);
+}
+
+uint32_t settings_get_last_vfo(void)
+{
+    if (!s_ready) return 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t hz = s_pending.last_vfo_hz;
+    xSemaphoreGive(s_mutex);
+    return hz;
 }
 
 void settings_set_ft8_freq_hz(uint32_t hz)
@@ -3906,6 +3943,90 @@ void settings_set_rxaud_agc_off(bool v)
     s_pending.rxaud_agc_off = v;
     xSemaphoreGive(s_mutex);
     mark_dirty(DIRTY_RXA_AGCOFF);
+}
+
+void settings_set_rxaud_agc_hang(bool v)
+{
+    if (!s_ready) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.rxaud_agc_hang == v) { xSemaphoreGive(s_mutex); return; }
+    s_pending.rxaud_agc_hang = v;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_RXA_AGCHANG);
+}
+
+bool settings_get_rxaud_agc_hang(void)
+{
+    if (!s_ready) return false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool v = s_pending.rxaud_agc_hang;
+    xSemaphoreGive(s_mutex);
+    return v;
+}
+
+void settings_set_qdx_bw_cw_hz(uint16_t hz)
+{
+    if (!s_ready || hz < 50 || hz > 1000) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.qdx_bw_cw_hz == hz) { xSemaphoreGive(s_mutex); return; }
+    s_pending.qdx_bw_cw_hz = hz;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_QDX_BW);
+}
+
+uint16_t settings_get_qdx_bw_cw_hz(void)
+{
+    if (!s_ready) return 500;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint16_t v = s_pending.qdx_bw_cw_hz;
+    xSemaphoreGive(s_mutex);
+    return v;
+}
+
+void settings_set_qdx_bw_ssb_h100(uint8_t h100)
+{
+    if (!s_ready || h100 < 18 || h100 > 30) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.qdx_bw_ssb_h100 == h100) { xSemaphoreGive(s_mutex); return; }
+    s_pending.qdx_bw_ssb_h100 = h100;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_QDX_BW);
+}
+
+uint8_t settings_get_qdx_bw_ssb_h100(void)
+{
+    if (!s_ready) return 27;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t v = s_pending.qdx_bw_ssb_h100;
+    xSemaphoreGive(s_mutex);
+    return v;
+}
+
+/* QDX model (Mark N8MH, 2026-11-19): see cat/qdx_model.h. Normalised on read
+ * as well as on load, so a value only a newer build knows resolves to low
+ * band - the narrowest limit - and never to "everything". */
+uint8_t settings_get_qdx_model(void)
+{
+    if (!s_ready) return QDX_MODEL_LOW;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t m = s_pending.qdx_model;
+    xSemaphoreGive(s_mutex);
+    return qdx_model_normalize(m);
+}
+
+bool settings_set_qdx_model(uint8_t model)
+{
+    if (!s_ready || !qdx_model_valid(model)) return false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool changed = (s_pending.qdx_model != model);
+    s_pending.qdx_model = model;
+    xSemaphoreGive(s_mutex);
+    if (changed) {
+        mark_dirty(DIRTY_QDX_MODEL);
+        ESP_LOGI(TAG, "QDX model -> %s (QDX transmit limited to its bands)",
+                 qdx_model_label(model));
+    }
+    return true;
 }
 
 bool settings_get_rxaud_agc_off(void)

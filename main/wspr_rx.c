@@ -3629,6 +3629,16 @@ static bool s_pa_cal_status_ok  = false;
 
 void wspr_pa_apply_declared_dbm(int8_t dbm)
 {
+    /* QDX: no Max. PA voltage to set - its power follows its supply. Without
+     * this every page entry and band hop logged "declared power NOT applied:
+     * not calibrated ... Max. PA voltage unchanged" (Mark N8MH's build-7 log,
+     * 2026-11-25). The dBm is only declared, which is all a QDX can do. */
+    if (cat_is_qdx()) {
+        snprintf(s_pa_cal_status, sizeof(s_pa_cal_status),
+                 "%d dBm declared - a QDX sets its own power", dbm);
+        s_pa_cal_status_ok = true;
+        return;
+    }
     /* ⛔ WSPR MAY ONLY WRITE Max. PA VOLTAGE WHILE IT ACTUALLY OWNS THE RADIO.
      *
      * Operator, 2026-09-17: mid-FT8 at full power, opening the settings drawer

@@ -297,6 +297,12 @@ int help_triage_collect(help_triage_row_t *out, int max)
                                  : ft8        ? c->ft8
                                               : c->panadapter;
             if (!on_this_screen) continue;
+            /* QDX: topics about what only a QMX has - SWR protection (a QDX
+             * reports no SWR), and its own menus. From Mark Hammond N8MH's
+             * M8b (c3d085d6), less the TX and Tune rows: a QDX transmits now. */
+            if (cat_is_qdx() && (c->topic == HELP_SWR_PROTECTION ||
+                                 c->topic == HELP_RELEASE_RADIO  ||
+                                 c->topic == HELP_RADIO_MENUS)) continue;
             bool now = c->happening_now ? c->happening_now() : false;
             if (now != want_flagged) continue;
             out[n].topic   = c->topic;

@@ -246,6 +246,8 @@ static bool other_tx_busy(void)
 static const char *blocked_reason(void)
 {
     if (!cat_is_ready())              return "The radio is not connected.";
+    /* A QDX has no TUNE mode and does not report SWR over CAT. */
+    if (cat_is_qdx())                 return "A sweep is not available on a QDX.";
     if (!cat_qmx_fw_at_least(1, 4, 0)) return "A sweep needs QMX firmware 1.04 or newer.";
     if (cat_user_pause_active())      return "Radio released - take it back first.";
     if (other_tx_busy())              return "A transmission is armed or running.";

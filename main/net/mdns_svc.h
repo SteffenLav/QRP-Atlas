@@ -15,7 +15,15 @@
 // have to look up is not much better than an IP. Two units on one network would
 // collide - if that ever comes up, make it a setting then, and default it to
 // this.
-#define MDNS_SVC_HOSTNAME "qmx"
+//
+// QDX port (2026-11-19, user request): the name follows the radio. "qmx" from
+// boot and while a QMX is identified; "qdx" once a QDX is identified. An unplug
+// keeps the last name (the QDX re-plug must not flicker it); only a DIFFERENT
+// radio changes it. Since 2026-11-27 the last identified radio IS remembered
+// across a restart (NVS), so a QDX user is qdx.local from boot, before the
+// radio is even plugged in. First boot ever, or a never-identified radio: "qmx".
+#define MDNS_SVC_HOSTNAME     "qmx"
+#define MDNS_SVC_HOSTNAME_QDX "qdx"
 
 // Start the responder. Safe to call repeatedly - the got-IP path does, on every
 // connect, reconnect and roam; only the first call does any work.
@@ -26,3 +34,8 @@ void mdns_svc_start(void);
 // True once the responder is running (the name resolves). Reported in the boot
 // diagnostics so a "qmx.local doesn't work" report can be answered from the log.
 bool mdns_svc_is_up(void);
+
+// The identified radio: qdx = true -> "qdx.local", false -> "qmx.local".
+// Safe from any task and before mdns_svc_start() (the name is then used when
+// the responder starts). A call with the current radio does nothing.
+void mdns_svc_set_radio(bool qdx);

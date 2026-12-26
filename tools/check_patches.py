@@ -182,7 +182,7 @@ PATCHES = [
      "QMX_CDC_IN_ERROR_REARM",
      "after one USB transfer error the driver never polls the CAT IN pipe "
      "again: every radio reply is lost until the link is torn down - 48 of "
-     "50 WSPR bursts, 2026-12-06"),
+     "50 QDX WSPR bursts, 2026-12-06"),
 
     ("apply_hcd_bulk_error_recovery.ps1", "idf",
      "components/usb/hcd_dwc.c",
@@ -221,7 +221,7 @@ PATCHES = [
      "components/usb/usb_host.c",
      "g_qmx_usb_stale_ep_error",
      "an endpoint error handled after the CDC IN re-arm already cleared the pipe "
-     "abort()s the device (test build 27, 2026-12-07)"),
+     "abort()s the device (QDX test build 27, 2026-12-07)"),
 
     ("apply_usb_dwc_hal_chan_error_tolerant.ps1", "idf",
      "components/hal/usb_dwc_hal.c",

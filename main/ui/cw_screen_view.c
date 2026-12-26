@@ -35,6 +35,7 @@
 #include "ui.h"
 #include "settings.h"
 #include "cat.h"
+#include "audio/qdx_usb_tx.h"   // qdx_usb_tx_ready() - why a QDX refused a send
 #include "cw_qso.h"
 #include "cw_decode.h"   // cw_squelch_push() - the SHARED noise filter
 #include "util/country.h"
@@ -1154,9 +1155,13 @@ static bool send_cw_text(const char *raw)
         cw_qso_sim_arm();            // phantom answers by pre-advance state
         cw_screen_feed_decoded(" ", 1);   // keep the stream's token boundary honest
     } else {
-        if (!cat_is_ready()) { ui_toast("No QMX connected"); return false; }
+        if (!cat_is_ready()) { ui_toast("No radio connected"); return false; }
         if (!cat_request_cw_send(exp)) {
-            ui_toast("CW queue full - wait for it to drain");
+            /* A QDX also refuses when its USB audio output is not open -
+             * "queue full" would send the operator to wait for nothing. */
+            ui_toast(cat_is_qdx() && !qdx_usb_tx_ready()
+                     ? "QDX audio output not open - CW not sent"
+                     : "CW queue full - wait for it to drain");
             return false;
         }
         // {SERIAL} advances only on a real send that actually keys the radio -
@@ -2014,6 +2019,14 @@ static void txoff_zero_cb(lv_event_t *e)
 
 static void txoff_popup_open(void)
 {
+    /* The offset is the QMX's split (SP/FB, cat.c cw_split_maintain), which a
+     * QDX refuses, and QDX CW (qdx_cw_tx.c) never reads it - so on a QDX this
+     * control would do nothing. Say so instead of opening it (sweep of Mark
+     * N8MH's build-14 QMX-only list, 2026-11-28). */
+    if (cat_is_qdx()) {
+        ui_toast("TX offset uses the QMX's split - not available on a QDX");
+        return;
+    }
     if (!s_txoff_panel) {
         s_txoff_panel = lv_obj_create(lv_scr_act());
         lv_obj_set_size(s_txoff_panel, LV_PCT(100), LV_PCT(100));
@@ -2254,7 +2267,7 @@ static void tick_cb(lv_timer_t *t)
     }
     if (s_lbl_status) {
         if (!cat_is_ready()) {
-            lv_label_set_text(s_lbl_status, "No QMX connected");
+            lv_label_set_text(s_lbl_status, "No radio connected");
             lv_obj_set_style_text_color(s_lbl_status, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
         } else if (rem > 0) {
             lv_label_set_text_fmt(s_lbl_status, "Keying... %d%s chars left",

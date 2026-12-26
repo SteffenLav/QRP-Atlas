@@ -59,6 +59,8 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include "wifi.h"
 #include "tune_modal.h"
 #include "swr_sweep_view.h"
+#include "cat/qdx_model.h"      /* the QDX model dropdown */
+#include "audio/qdx_usb_tx.h"   /* qdx_usb_tx_ready: QDX Tune and WSPR TX sections */
 #include "power_cal_modal.h"   // power_cal_voltage_for_dbm() - filters "Declared power" to achievable levels
 #include "ft8_cq_modal.h"       // Ctrl/Alt shortcut targets (#233)
 #include "ft8_filter_modal.h"
@@ -813,10 +815,18 @@ static lv_obj_t *s_freq_mode_btns[5];
 static char      s_freq_mode_sel[8] = "";
 static bool      s_freq_mode_changed = false;  // set by freq_mode_cb, cleared on open
 
+/* The mode the speaker demodulates: the radio's on a QMX; on a QDX, which
+ * always reports USB, the Tab5's own choice (cat_request_mode on a QDX). */
+const char *ui_demod_mode_str(void)
+{
+    return cat_is_qdx() ? ui_get_mode_str() : cat_get_mode_str();
+}
+
 /* How many of s_freq_modes[] to show: 5 with AM, 4 without. */
 static int freq_mode_count(void)
 {
-    return cat_qmx_fw_at_least(1, 4, 0) ? 5 : 4;
+    /* QDX: AM is demodulated by the Tab5 from the I/Q, so a QDX gets it. */
+    return (cat_qmx_fw_at_least(1, 4, 0) || cat_is_qdx()) ? 5 : 4;
 }
 
 static void freq_mode_highlight(void)
@@ -840,8 +850,19 @@ static void freq_mode_cb(lv_event_t *e)
     freq_mode_highlight();
 }
 
+/* True while the FULL-SIZE frequency keypad is open. render.c then skips the
+ * spectrum/waterfall, which the large pad hides anyway. Ported from Mark
+ * Hammond N8MH (2b37072c): on a QDX each digit took ~1 s to appear with that
+ * redraw running behind the scrim (core 0 idle 16-23 %); test build 1 showed
+ * the same lag (Mark, 2026-11-23). Applies to every radio - nothing visible
+ * is lost, the pad covers it. The small pad keeps the live view: showing the
+ * spectrum behind it is what it is for (Samuel W7STF, #25b). */
+static volatile bool s_freq_kp_pause_pan = false;
+bool ui_freq_keypad_pauses_pan(void) { return s_freq_kp_pause_pan; }
+
 static void freq_popup_close(void)
 {
+    s_freq_kp_pause_pan = false;
     if (s_freq_popup) { lv_obj_delete(s_freq_popup); s_freq_popup = NULL; s_freq_display = NULL; s_freq_panel = NULL; }
 }
 
@@ -940,6 +961,10 @@ static bool freq_buf_group_full(const char *buf)
 static void freq_apply_key(char key, lv_obj_t *target_btn)
 {
     size_t len = strlen(s_freq_buf);
+    /* One line per key with its time, so a lag report can be measured
+     * against the touch trace instead of described (Mark, 2b37072c). */
+    ESP_LOGI(TAG, "freq keypad key '%c' at %lld ms (buffer '%s')", key,
+             (long long)(esp_timer_get_time() / 1000), s_freq_buf);
 
     switch (key) {
         case 'C':  // Cancel
@@ -1144,6 +1169,7 @@ static void freq_popup_build(void)
     // the pointer must stay white over it.
     lv_obj_add_flag(ov, UI_FLAG_NOT_HOT);
     s_freq_popup = ov;
+    s_freq_kp_pause_pan = !s_freq_kp_small;
 
     // Two discrete sizes (pinch toggles between them, see pinch_poll_cb) -
     // not continuous scaling, since LVGL's built-in fonts are fixed bitmap
@@ -1480,7 +1506,7 @@ static void freq_popup_open(void)
     // from scratch). Memory's picker (ui_freq_picker_open) pre-fills instead.
     s_freq_buf[0] = '\0';
     s_freq_mode_changed = false;
-    const char *mode = cat_get_mode_str();
+    const char *mode = ui_demod_mode_str();
     strncpy(s_freq_mode_sel, mode[0] ? mode : "", sizeof(s_freq_mode_sel) - 1);
     s_freq_mode_sel[sizeof(s_freq_mode_sel) - 1] = '\0';
     freq_popup_build();
@@ -1562,11 +1588,48 @@ static void bw_popup_close(void)
     if (s_bw_popup) { lv_obj_delete(s_bw_popup); s_bw_popup = NULL; }
 }
 
-static void bw_preset_cb(lv_event_t *e)
+/* QDX: the Tab5's own speaker filter in CW and SSB. A QDX's I/Q carries no
+ * radio filter, so the width is chosen here and NOTHING is sent to the radio.
+ * Read by ui_get_passband_width_hz(), so rx_audio, the passband overlay and
+ * the BW label all follow. Saved (settings qdx_bw_cw_hz / qdx_bw_ssb_h100,
+ * Mark's NVS key names). Design after Mark Hammond N8MH (b527e996, M10). */
+static uint32_t pb_radio_width_hz(void);   /* beside s_passband_width_hz */
+static void recompute_zoom_pan(void);
+/* Cached: rx_audio_task reads the width through ui_get_passband_width_hz(),
+ * and the audio task must not wait on the settings mutex. 0 = not loaded. */
+static volatile uint32_t s_qdx_bw_cw_hz  = 0;
+static volatile uint32_t s_qdx_bw_ssb_hz = 0;
+static uint32_t qdx_tab5_width_hz(void)
 {
-    uint32_t hz = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
-    bw_popup_close();
-    const char *mode = cat_get_mode_str();
+    if (!cat_is_qdx()) return 0;
+    const char *m = ui_get_mode_str();
+    if (!s_qdx_bw_cw_hz) {          /* first use on a QDX link - load once */
+        s_qdx_bw_ssb_hz = (uint32_t)settings_get_qdx_bw_ssb_h100() * 100u;
+        s_qdx_bw_cw_hz  = settings_get_qdx_bw_cw_hz();   /* last: it is the "loaded" flag */
+    }
+    if (strstr(m, "CW")) return s_qdx_bw_cw_hz;
+    if (strcmp(m, "USB") == 0 || strcmp(m, "LSB") == 0) return s_qdx_bw_ssb_hz;
+    return 0;
+}
+
+/* The ONE place a filter width is set - the BW popup and the web set_bw both
+ * call it. The web had its own copy that wrote only the radio's width, so on a
+ * QDX, whose width is the Tab5's own (s_qdx_bw_*), a web change did nothing
+ * (N8MH, builds 23-25, 2026-12-05). Callable off the LVGL thread: every write
+ * below is what the CAT task and the web already did from their own tasks. */
+void ui_set_bw_hz(uint32_t hz)
+{
+    const char *mode = ui_demod_mode_str();
+    if (cat_is_qdx() && (strstr(mode, "CW") || strcmp(mode, "USB") == 0 || strcmp(mode, "LSB") == 0)) {
+        if (strstr(mode, "CW")) { s_qdx_bw_cw_hz  = hz; settings_set_qdx_bw_cw_hz((uint16_t)hz); }
+        else                    { s_qdx_bw_ssb_hz = hz; settings_set_qdx_bw_ssb_h100((uint8_t)(hz / 100)); }
+        ESP_LOGI(TAG, "QDX: Tab5 %s filter -> %lu Hz", mode, (unsigned long)hz);
+        /* Re-render the label and the overlay from the radio's figure, which
+         * is unchanged; ui_get_passband_width_hz() supplies the Tab5 width. */
+        ui_update_passband_width(pb_radio_width_hz());
+        recompute_zoom_pan();
+        return;
+    }
     if (strcmp(mode, "AM") == 0) {
         /* The Tab5's own AM filter - NOTHING is written to the radio, whose AM
          * bandwidth is fixed and not in the I/Q path. The list is RF widths, so
@@ -1611,6 +1674,13 @@ static void bw_preset_cb(lv_event_t *e)
         cat_request_ssb_bandwidth(hz);
         ui_update_passband_width(hz);
     }
+}
+
+static void bw_preset_cb(lv_event_t *e)
+{
+    uint32_t hz = (uint32_t)(uintptr_t)lv_event_get_user_data(e);
+    bw_popup_close();
+    ui_set_bw_hz(hz);
 }
 
 /* CW-Tune: a LONG PRESS ON THE BW HIT ZONE.
@@ -1714,10 +1784,18 @@ static void bw_popup_open(void)
     #define BW_N(arr) ((int)(sizeof(arr) / sizeof((arr)[0])))
     _Static_assert(BW_N(cw_bw)  == BW_N(cw_lbl),  "cw_bw and cw_lbl must stay the same length");
     _Static_assert(BW_N(ssb_bw) == BW_N(ssb_lbl), "ssb_bw and ssb_lbl must stay the same length");
-    const char *cur_mode = cat_get_mode_str();
+    /* QDX: the Tab5's mode and the Tab5's own width lists (no radio filter
+     * mask - the QDX has none and nothing is sent to it). */
+    const char *cur_mode = ui_demod_mode_str();
     const uint32_t *bw_list;
     const char **lbl_list;
     int n_bw;
+    static const uint32_t qdx_cw_bw[]   = {50, 100, 200, 300, 500, 800, 1000};
+    static const char    *qdx_cw_lbl[]  = {"50","100","200","300","500","800","1.0k"};
+    static const uint32_t qdx_ssb_bw[]  = {1800, 2100, 2400, 2700, 3000};
+    static const char    *qdx_ssb_lbl[] = {"1.8k","2.1k","2.4k","2.7k","3.0k"};
+    _Static_assert(BW_N(qdx_cw_bw)  == BW_N(qdx_cw_lbl),  "qdx_cw_bw and qdx_cw_lbl must stay the same length");
+    _Static_assert(BW_N(qdx_ssb_bw) == BW_N(qdx_ssb_lbl), "qdx_ssb_bw and qdx_ssb_lbl must stay the same length");
     /* Offer only the CW widths the RADIO has enabled (Uwe DL8UG - #350): he
      * sets that list once in CW > Choose filters, and the other five are just
      * something to mis-tap. Read from the radio at CAT link-up.
@@ -1729,7 +1807,11 @@ static void bw_popup_open(void)
      * firmware and a failed read for free. */
     static uint32_t cw_bw_en[CW_FILTER_COUNT];
     static const char *cw_lbl_en[CW_FILTER_COUNT];
-    if (strcmp(cur_mode, "CW") == 0 || strcmp(cur_mode, "CW-R") == 0) {
+    if (cat_is_qdx() && (strcmp(cur_mode, "CW") == 0 || strcmp(cur_mode, "CW-R") == 0)) {
+        bw_list = qdx_cw_bw;  lbl_list = qdx_cw_lbl;  n_bw = BW_N(qdx_cw_bw);
+    } else if (cat_is_qdx() && (strcmp(cur_mode, "USB") == 0 || strcmp(cur_mode, "LSB") == 0)) {
+        bw_list = qdx_ssb_bw; lbl_list = qdx_ssb_lbl; n_bw = BW_N(qdx_ssb_bw);
+    } else if (strcmp(cur_mode, "CW") == 0 || strcmp(cur_mode, "CW-R") == 0) {
         uint8_t mask = cat_cw_filter_mask();
         if (mask == 0) {
             bw_list = cw_bw;
@@ -1907,7 +1989,8 @@ static void mode_popup_open(void)
     // docs/qmx-1_04-cat-comparison.md.
     static const char *modes_std[] = {"USB", "LSB", "CW", "DiGi"};
     static const char *modes_am[]  = {"USB", "LSB", "CW", "DiGi", "AM"};
-    bool show_am = cat_qmx_fw_at_least(1, 4, 0);
+    /* QDX: AM too - the Tab5 demodulates it from the I/Q. */
+    bool show_am = cat_qmx_fw_at_least(1, 4, 0) || cat_is_qdx();
     const char **modes = show_am ? modes_am : modes_std;
     int n_modes = show_am ? 5 : 4;
 
@@ -1942,7 +2025,7 @@ static void mode_popup_open(void)
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
 
-    const char *cur_mode = cat_get_mode_str();
+    const char *cur_mode = ui_demod_mode_str();
     for (int i = 0; i < n_modes; i++) {
         bool active = (strcmp(cur_mode, modes[i]) == 0);
         lv_obj_t *btn = lv_obj_create(panel);
@@ -2941,6 +3024,7 @@ static volatile bool s_topbar_stale = false;
 // down - see the note in ui_update_band().
 static volatile bool s_band_changed_pending = false;
 static uint32_t s_passband_width_hz = 0;  // Phase 5.10G: 0 = use mode default; else from CAT FW
+static uint32_t pb_radio_width_hz(void) { return s_passband_width_hz; }
 static uint16_t s_cw_pitch_hz = 700;  // CW sidetone offset (Hz); applied to touch-tune in CW modes
 
 // CW centre grid, straight from the radio. The QMX operation manual's table of
@@ -3016,7 +3100,9 @@ static void restore_apply_step(int step)
         if (s_restore_pending.mode[0]) cat_request_mode(s_restore_pending.mode);
         break;
     case 2:
-        if (s_restore_pending.passband_hz) {
+        /* Not on a QDX: its widths are the Tab5's own, kept per mode in
+         * settings, and the snapshot holds the radio's FW figure (3200). */
+        if (s_restore_pending.passband_hz && !cat_is_qdx()) {
             if (strcmp(s_restore_pending.mode, "CW") == 0 || strcmp(s_restore_pending.mode, "CW-R") == 0) {
                 cat_send_raw_cmd("MMCW|CW passband=%lu;", (unsigned long)s_restore_pending.passband_hz);
             } else if (strcmp(s_restore_pending.mode, "USB") == 0 || strcmp(s_restore_pending.mode, "LSB") == 0) {
@@ -3980,7 +4066,10 @@ static bool s_drawer_swipe_vertical = false;  /* this drag went vertical */
 #define DRAWER_SEC_SPOTTER    60
 #define DRAWER_SEC_AUDIO      61  // Audio window, Listen tab
 #define DRAWER_SEC_PSKRX      62  // PSK Reporter "who hears me" on/off (Network)
-#define N_DRAWER_SECTIONS     63   /* ids 0..62 */
+#define DRAWER_SEC_QDXMODEL   63  // QDX only: which band set (the QDX TX limit), cat/qdx_model.h
+/* ids 0..63, all in use. The masks are uint64_t, here and in NVS: the next card
+ * needs wider masks, or a retired id. check_drawer_sections.py prints the free ones. */
+#define N_DRAWER_SECTIONS     64
 
 /* Catches the mistake above at COMPILE time instead of as a crash minutes into
  * a session. Every id must be a valid index; raise N_DRAWER_SECTIONS when you
@@ -3991,6 +4080,8 @@ _Static_assert(DRAWER_SEC_OUTPWR  < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS"
 _Static_assert(DRAWER_SEC_PORTA   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_KEYER   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_JS8SUB  < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
+_Static_assert(DRAWER_SEC_QDXMODEL < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
+_Static_assert(N_DRAWER_SECTIONS <= 64, "the drawer masks are uint64_t");
 _Static_assert(DRAWER_SEC_SERVER < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_WEBRADIO < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
 _Static_assert(DRAWER_SEC_CWSIM   < N_DRAWER_SECTIONS, "raise N_DRAWER_SECTIONS");
@@ -4051,6 +4142,9 @@ static const drawer_item_t GRP_TRANSMIT[] = {
     { DRAWER_SEC_OUTPWR, "Output power", true },
     { DRAWER_SEC_SWRLIM, "SWR protection", true },
     { DRAWER_SEC_TUNE2, "Antenna Tune", true },
+    /* QDX only: the band set decides where Tune and the digital modes may key
+     * at all. Basic - without it a high-band QDX cannot transmit. */
+    { DRAWER_SEC_QDXMODEL, "QDX model", true },
 };
 static const drawer_item_t GRP_AUDIO[] = {
     { DRAWER_SEC_AUDIO, "Listen", true },
@@ -4339,6 +4433,30 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
         return false;
 
     if (id == DRAWER_SEC_RESMON)  return false;   // dev-only, driven by /api/cmd
+    /* QDX: sections only a QMX can act on. Their CAT writes are refused on a
+     * QDX, so each would be a control that does nothing. Receive-side
+     * sections stay. Mark Hammond N8MH, c3d085d6 (M8b). Antenna Tune and the
+     * WSPR transmit sections come back once the QDX's USB audio output is
+     * claimed (tune_ok below, and the case here), the QDX TX build. */
+    if (id == DRAWER_SEC_QDXMODEL) return cat_is_qdx();
+    if (cat_is_qdx()) {
+        switch (id) {
+        case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
+        case DRAWER_SEC_CW:
+        case DRAWER_SEC_CWPROF:  case DRAWER_SEC_RITPILL:
+        case DRAWER_SEC_SWRLIM:
+        case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
+        case DRAWER_SEC_TERM:    case DRAWER_SEC_GPSSTATS:
+            return false;
+        case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
+        /* Keyer speed: on a QDX the Tab5 is the CW keyer (qdx_cw_tx.c), so
+         * the speed is the Tab5's own and the slider acts. */
+        case DRAWER_SEC_KEYER:
+            if (!qdx_usb_tx_ready()) return false;
+            break;
+        default: break;
+        }
+    }
     if (id == DRAWER_SEC_TUNE2)   return tune_ok;
     /* ⛔ THE WHOLE FT8 GROUP IS OFF THE WSPR PAGE (operator, 2026-09-11: "in
      * settings drawer remove ... FT8 section"). It used to show there for two
@@ -4465,6 +4583,8 @@ static lv_obj_t *s_lbl_cwpitch = NULL;
 static lv_obj_t *s_dropdown_cmap = NULL;
 static lv_obj_t *s_dropdown_bpregion = NULL;  // band-plan region picker
 static lv_obj_t *s_dropdown_porta    = NULL;  // PORT.A owner: relay / Unit GPS
+static lv_obj_t *s_dropdown_qdxmodel = NULL;  // QDX band set (cat/qdx_model.h)
+static void drawer_dropdown_qdxmodel_cb(lv_event_t *e);
 static lv_obj_t *s_lbl_porta_warn    = NULL;  // the electrical warning under it
 static lv_obj_t *s_dropdown_swrlim   = NULL;  // SWR protection limit picker
 static lv_obj_t *s_cb_bt             = NULL;  // Bluetooth mouse enable
@@ -5364,7 +5484,7 @@ static bool      s_iq_warn_menus_text = false;
  * Both must fit 1280 px in montserrat 22. The old single text measured 1559 px
  * and lost both ends on screen (his screenshot); these measure 1226 and 1180 px
  * (sim 2026-11-30). The boot log prints the widths again. */
-#define IQ_WARN_TEXT_IQ    LV_SYMBOL_WARNING " IQ mode not confirmed - spectrum may be mirrored. "                            "Power-cycle the QMX or check IQ Mode.  [tap for help]"
+#define IQ_WARN_TEXT_IQ    LV_SYMBOL_WARNING " IQ mode not confirmed - spectrum may be mirrored. "                            "Power-cycle the radio or check IQ Mode.  [tap for help]"
 #define IQ_WARN_TEXT_MENUS LV_SYMBOL_WARNING " The QMX is still in its menus - IQ mode not checked. "                            "Open and close Radio menus, or power-cycle.  [tap]"
 static bool      s_iq_warn_active = false;
 
@@ -5399,6 +5519,13 @@ void ui_set_iq_mode_warning(bool active)
     if (!s_iq_warn_banner) return;
     if (display_lock(20)) {
         if (active) {
+            /* Worded for the radio that is attached (the label is built at
+             * boot, before any radio is known). A QDX has no System Config
+             * menu. Sweep of Mark N8MH's build-14 list, 2026-11-28. */
+            lv_obj_t *lbl = lv_obj_get_child(s_iq_warn_banner, 0);
+            if (lbl && cat_is_qdx())
+                lv_label_set_text(lbl, LV_SYMBOL_WARNING " QDX IQ mode not confirmed - spectrum may be "
+                                  "mirrored/shifted. Power-cycle the QDX.  [tap for help]");
             lv_obj_clear_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(s_iq_warn_banner);
         } else {
@@ -5713,7 +5840,7 @@ static void cw_strip_tick_cb(lv_timer_t *t)
 
     /* CW/CW-R only, and only on the panadapter - the FT8 and WSPR pages own
      * their own screen real estate and there is no CW to show there. */
-    const char *mode = cat_get_mode_str();
+    const char *mode = ui_demod_mode_str();
     /* Re-read every tick rather than cached, so ticking the box takes effect at
      * once. ⛔ The NARROW accessor, never settings_load_all(): this runs on
      * taskLVGL, which has ~8 KB of stack, and the full struct is kilobytes -
@@ -5741,6 +5868,9 @@ static void cw_strip_tick_cb(lv_timer_t *t)
                 (strcmp(mode, "CW") == 0 || strcmp(mode, "CW-R") == 0) &&
                 !s_drawer_open && !reader_view_is_active() &&
                 !help_triage_is_open() && !any_modal_open();
+    /* QDX: the decoder (cw_rx.c) also runs under this strip, and the audio
+     * chain may be asleep with no listener - wake it, as the CW page does. */
+    if (want && cat_is_qdx()) rx_audio_wake();
     if (!want) {
         /* Unconditional, not gated on any one object's own flag: a lower row's
          * pair can be visible while the top row is hidden, so testing one of
@@ -9149,7 +9279,7 @@ static bool     s_wheel_dirty     = false;
 
 static uint32_t wheel_tune_step_hz(void)
 {
-    const char *m = cat_get_mode_str();
+    const char *m = ui_demod_mode_str();
     if (!m || !m[0]) return WHEEL_TUNE_STEP_SSB_HZ;
     // Substring matching, same convention as ui_theme.h's mode colour helper -
     // the mode string is what CAT reports, not an enum we control.
@@ -9981,7 +10111,14 @@ void ui_init(lv_display_t *disp)
         // to a large wrapped label without confirming render cost on hardware
         // first. An earlier version also duplicated this as two offset
         // labels for a poor-man's-bold effect; dropped as visually messy.
-        const char *txt = "Now turn on or reboot your transceiver";
+        /* Names the QDX (asked by Mark Hammond N8MH, 2026-11-25). Widths at
+         * Montserrat 48 from the font's glyph + kern tables: this text 862 px.
+         * Limits: 980 px in FT8/CW/RTTY (box centred 150 px right of centre),
+         * 892 px in WSPR (one line on the waterfall). Rejected: "...your
+         * QMX/+ or QDX" 1026 px runs off the right edge in both; "...your
+         * QMX or QDX" 987 px. "Now" stays: it says start-up has finished
+         * (qmx_prompt_gate.h). The old "...your QMX/+" was 839 px. */
+        const char *txt = "Now turn on or reboot QMX or QDX";
         lv_obj_t *lbl = lv_label_create(s_qmx_wait_overlay);
         // The HEADLINE IS NOT TAPPABLE. It was, briefly, and that was a bug worth
         // recording: this label's box is 1040 px wide and gets shifted +150 px in
@@ -11071,6 +11208,8 @@ void ui_update_mode(const char *mode)
         // were placed using the boot-time default mode.
         if (changed) {
             recompute_zoom_pan();
+            /* QDX: the BW label shows the Tab5 width of the NEW mode. */
+            if (cat_is_qdx()) ui_update_passband_width(s_passband_width_hz);
         }
     }
     if (!s_mode_label || !mode) return;
@@ -11696,8 +11835,11 @@ void ui_update_passband_width(uint32_t hz)
          * demodulator works in half-bandwidth and this label, like the SSB
          * figures, is the RF width. */
         uint32_t shown = hz;
-        const char *m = cat_get_mode_str();
+        const char *m = ui_demod_mode_str();
         if (m && strcmp(m, "AM") == 0) shown = (uint32_t)(rx_audio_get_am_half_bw_hz() * 2);
+        /* QDX: CW and SSB are the Tab5's own filter too (qdx_tab5_width_hz). */
+        uint32_t q = qdx_tab5_width_hz();
+        if (q) shown = q;
         if (shown >= 1000) snprintf(buf, sizeof(buf), "BW: %lu.%01lu kHz", (unsigned long)(shown/1000), (unsigned long)((shown%1000)/100));
         else               snprintf(buf, sizeof(buf), "BW: %lu Hz", (unsigned long)shown);
         lv_label_set_text(s_bw_label, buf);
@@ -11727,8 +11869,8 @@ void ui_update_passband_width(uint32_t hz)
 
 static void compute_passband_edges_hz(int32_t *out_low, int32_t *out_high)
 {
-    // Mode defaults if CAT FW didn't report
-    uint32_t w = s_passband_width_hz;
+    // Mode defaults if CAT FW didn't report. QDX: the Tab5's own width.
+    uint32_t w = ui_get_passband_width_hz();
     int32_t low, high;
     if (strstr(s_current_mode, "CW")) {
         if (w == 0) w = 300;
@@ -16294,7 +16436,10 @@ void ui_set_cw_pitch_hz(uint16_t hz)
     // Sync to QMX CW offset setting via Menu Manager CAT command.
     // With Auto-offset/tone=YES (QMX default), setting CW center also
     // updates CW offset and sidetone to match.
-    cat_send_raw_cmd("MMCW|CW center=%u;", (unsigned)hz);
+    // Not on a QDX: its CW pitch is the Tab5's own (qdx_cw), and the QDX
+    // allowlist refused this write 44 times in Mark N8MH's logs.
+    if (!cat_is_qdx())
+        cat_send_raw_cmd("MMCW|CW center=%u;", (unsigned)hz);
 }
 
 // Hook into ui_update_frequency to track latest known QMX frequency
@@ -16883,6 +17028,24 @@ static void wspr_sched_desc_refresh(void)
     lv_label_set_text(s_wspr_sched_desc, buf);
 }
 
+/* QDX model dropdown: index -> model by the same walk over valid models that
+ * built the option list, so the two can never disagree. */
+static void drawer_dropdown_qdxmodel_cb(lv_event_t *e)
+{
+    uint16_t want_idx = lv_dropdown_get_selected(lv_event_get_target(e));
+    uint16_t idx = 0;
+    for (unsigned m = 0; m <= QDX_MODEL_MAX; m++) {
+        if (!qdx_model_valid((uint8_t)m)) continue;
+        if (idx++ != want_idx) continue;
+        settings_set_qdx_model((uint8_t)m);
+        char t[64];
+        snprintf(t, sizeof t, "%s - transmit only on its bands",
+                 qdx_model_label((uint8_t)m));
+        ui_toast(t);
+        return;
+    }
+}
+
 static void drawer_dropdown_wspr_tx_cycles_cb(lv_event_t *e)
 {
     uint16_t i = lv_dropdown_get_selected(lv_event_get_target(e));
@@ -17030,6 +17193,26 @@ static int build_wspr_dbm_options(const char *band, char *opts, size_t opts_sz)
 {
     size_t off = 0;
     s_wspr_dbm_achievable_n = 0;
+    /* QDX: every standard step, nominal labels - the same list the web page
+     * offers. A QDX cannot be calibrated (no PA-voltage register, no power
+     * reading), so the calibrated filter below returned 0 steps and the
+     * drawer hid the dropdown behind "Not calibrated" + a Calibrate button
+     * that cannot work - while wspr_tx.c told the operator to set Declared
+     * power. Mark N8MH, build 7 (2026-11-25). Its power follows its supply
+     * (about 3 W at 12 V), so he declares what his radio makes. */
+    if (cat_is_qdx()) {
+        static const char *const nom[WSPR_STD_DBM_N] = {
+            "1 mW", "2 mW", "5 mW", "10 mW", "20 mW", "50 mW",
+            "100 mW", "200 mW", "500 mW", "1 W", "2 W", "5 W" };
+        for (int k = 0; k < N_WSPR_DBM; k++) {
+            int n = snprintf(opts + off, opts_sz - off, "%s%d dBm (%s)",
+                             k ? "\n" : "", kWsprDbm[k], nom[k]);
+            if (n < 0 || (size_t)n >= opts_sz - off) break;
+            off += (size_t)n;
+            s_wspr_dbm_achievable[s_wspr_dbm_achievable_n++] = kWsprDbm[k];
+        }
+        return s_wspr_dbm_achievable_n;
+    }
     if (!band || !band[0]) return 0;
     for (int k = 0; k < N_WSPR_DBM; k++) {
         uint16_t v_x10, w_x100;
@@ -17188,6 +17371,16 @@ static void wspr_dbm_area_refresh(void)
     }
 
     wspr_pa_cal_apply_and_show(ws.wspr_tx_dbm);
+    /* QDX: no calibration to redo, no PA voltage to report, no measured watts,
+     * and its finals are not the QMX's - the 1 W warning is about a QMX's
+     * Max. PA voltage. The dropdown alone stays (Mark N8MH, 2026-11-25). */
+    if (cat_is_qdx()) {
+        lv_obj_t *qmx_only[] = { s_wspr_dbm_nc_lbl, s_wspr_dbm_cal_btn, s_wspr_dbm_recal_btn,
+                                 s_wspr_pa_cal_hint, s_wspr_dbm_adv_hint, s_wspr_dbm_warn_lbl };
+        for (size_t i = 0; i < sizeof qmx_only / sizeof qmx_only[0]; i++)
+            if (qmx_only[i] && lv_obj_is_valid(qmx_only[i]))
+                lv_obj_add_flag(qmx_only[i], LV_OBJ_FLAG_HIDDEN);
+    }
     wspr_dbm_relayout();   /* AFTER every text and hidden-flag above is final */
 }
 
@@ -18943,6 +19136,45 @@ static void drawer_build(void)
         lv_obj_center(tune_entry_lbl);
 
         y += DRAWER_TUNE2_H;
+    }
+
+    /* QDX model (Mark N8MH, 2026-11-19). VN; cannot tell the QDX variants
+     * apart, so the operator says which one is connected, and a QDX keys
+     * only inside that model's bands (cat_qdx_tx_band_ok). The options are
+     * every VALID model in value order; the callback maps the index back
+     * through the same walk. Shown only with a QDX (drawer_sec_visible). */
+    {
+        lv_obj_t *sec = drawer_section(DRAWER_SEC_QDXMODEL, y, 100);
+        lv_obj_t *hdr = lv_label_create(sec);
+        lv_label_set_text(hdr, "QDX model (transmit bands)");
+        lv_obj_set_style_text_color(hdr, lv_color_hex(0xA0E0A0), 0);
+        lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
+        lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+        char opts[256] = "";
+        size_t used = 0;
+        uint16_t sel = 0, idx = 0;
+        const uint8_t cur = settings_get_qdx_model();
+        for (unsigned m = 0; m <= QDX_MODEL_MAX; m++) {
+            if (!qdx_model_valid((uint8_t)m)) continue;
+            int n = snprintf(opts + used, sizeof opts - used, "%s%s",
+                             used ? "\n" : "", qdx_model_label((uint8_t)m));
+            if (n < 0 || (size_t)n >= sizeof opts - used) break;
+            used += (size_t)n;
+            if (m == cur) sel = idx;
+            idx++;
+        }
+        s_dropdown_qdxmodel = lv_dropdown_create(sec);
+        lv_dropdown_set_options(s_dropdown_qdxmodel, opts);
+        lv_obj_set_size(s_dropdown_qdxmodel, DRAWER_W - 32, 50);
+        lv_obj_align(s_dropdown_qdxmodel, LV_ALIGN_TOP_LEFT, 0, 40);
+        lv_obj_set_style_text_font(s_dropdown_qdxmodel, &lv_font_montserrat_28, 0);
+        lv_dropdown_set_selected(s_dropdown_qdxmodel, sel);
+        lv_obj_add_event_cb(s_dropdown_qdxmodel, drawer_dropdown_qdxmodel_cb,
+                            LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_add_event_cb(s_dropdown_qdxmodel, drawer_dropdown_cmap_open_cb,
+                            LV_EVENT_CLICKED, NULL);
+        y += 100;
     }
 
     // General "Output power" - NOT 1_04+-gated (the DiGi TX;/TA;/RX; primitives
@@ -21180,7 +21412,10 @@ static void drawer_set_mode(ui_mode_t mode)
     // firmware. Its section sits right above WiFi setup; when hidden, the
     // panadapter layout below closes its slot so no button-sized hole is
     // left (and reopens it in place when the firmware qualifies).
-    bool tune_ok = !ft8 && cat_qmx_fw_at_least(1, 4, 0);
+    /* QDX: Antenna Tune is the QDX Tune once its USB audio output is
+     * claimed - a steady 1500 Hz tone through the QDX TX path (ft8_tx.c). */
+    bool tune_ok = !ft8 && (cat_qmx_fw_at_least(1, 4, 0) ||
+                            (cat_is_qdx() && qdx_usb_tx_ready()));
     if (s_tune_entry_btn) {
         if (tune_ok) lv_obj_clear_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
@@ -22417,8 +22652,10 @@ static void drawer_sdeject_btn_cb(lv_event_t *e)
 static void ui_restart_now(void)
 {
     ESP_LOGW(TAG, "operator asked for a restart");
-    ui_toast_ms("Restarting - your QMX will need a power cycle afterwards, "
-                "as it does after any Tab5 restart.", 4000);
+    char rmsg[112];
+    snprintf(rmsg, sizeof rmsg, "Restarting - your %s will need a power cycle afterwards, "
+             "as it does after any Tab5 restart.", cat_radio_name());
+    ui_toast_ms(rmsg, 4000);
     lv_timer_handler();
     vTaskDelay(pdMS_TO_TICKS(1200));
     esp_restart();
@@ -22774,7 +23011,8 @@ const char *ui_get_band_label_str(void)
     if (hz && !legal_band_edges(hz, NULL, NULL)) return "---";
     return s_current_band;
 }
-uint32_t ui_get_passband_width_hz(void) { return s_passband_width_hz; }
+/* QDX: the Tab5's own CW/SSB filter (qdx_tab5_width_hz), else the radio's. */
+uint32_t ui_get_passband_width_hz(void) { uint32_t q = qdx_tab5_width_hz(); return q ? q : s_passband_width_hz; }
 
 // Step 4c.1 v0.10: drawer mode toggle.
 //

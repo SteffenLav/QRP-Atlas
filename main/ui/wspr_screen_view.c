@@ -1467,6 +1467,15 @@ static void tx_toggle_cb(lv_event_t *e)
         return;
     }
 
+    /* The SWR latch blocks every TX. A tap clears it, as on the FT8 page, and
+     * leaves transmit OFF: the operator checks the antenna, then switches on. */
+    if (ft8_tx_swr_tripped(NULL)) {
+        ESP_LOGI(TAG, "SWR trip indicator tapped - clearing latch, WSPR TX off");
+        ft8_tx_clear_swr_trip();
+        settings_set_wspr_tx_en(false);
+        return;
+    }
+
     if (!turning_off && wspr_band_uncalibrated()) {
         /* Leave wspr_tx_en alone: the switch stays OFF, the button keeps
          * reading TX OFF, and no countdown starts. */
@@ -1611,6 +1620,14 @@ static char s_rx_mode_before[12] = { 0 };
 
 static void wspr_claim_mode(void)
 {
+    /* QDX: there is no mode to claim. It cannot be SET to a mode (MD writes
+     * are not on its allowlist), and in IQ mode its I/Q is the same whatever
+     * it reports - Mark decoded WSPR with the label on USB (test build 3,
+     * 2026-11-24). What he saw was the LABEL stuck on USB after entering the
+     * page from the web: cat.c shows DiGi on this page only when the radio's
+     * mode digit changes, and a QDX in USB never changes it. So set the label
+     * here, and queue nothing. */
+    if (cat_is_qdx()) { ui_update_mode("DiGi"); return; }
     const char *now = cat_get_mode_str();
     if (!now || !now[0]) return;                  /* CAT has not answered yet */
     if (strstr(now, "DiGi") || strstr(now, "DIG")) return;   /* already there */
@@ -1623,6 +1640,12 @@ static void wspr_claim_mode(void)
 
 static void wspr_release_mode(void)
 {
+    /* QDX: give the label back to what the radio says (see wspr_claim_mode). */
+    if (cat_is_qdx()) {
+        const char *now = cat_get_mode_str();
+        if (now && now[0]) ui_update_mode(now);
+        return;
+    }
     if (!s_rx_mode_before[0]) return;
     char want[sizeof(s_rx_mode_before)];
     snprintf(want, sizeof(want), "%s", s_rx_mode_before);
@@ -2897,7 +2920,7 @@ void wspr_screen_view_tick(void)
             /* ⚠ AND NOT RIGHT AFTER ANY RETUNE OF THE PAGE'S DIAL. Only the
              * entry push armed the settle below, so every band hop (and the
              * web's wspr_dial_hz) logged a false mismatch 5 ms after its own
-             * FA write: 708 of them in Mark N8MH's logs (2026-12-06), one
+             * FA write: 708 of them in Mark N8MH's QDX logs (2026-12-06), one
              * per hop, every one "old band vs new band". Arm the settle when
              * the page's dial CHANGES, whoever changed it. */
             static uint32_t s_seen_want = 0;

@@ -301,6 +301,7 @@ esp_err_t voice_tx_send(int slot, char *err, size_t err_len)
     if (!call[0])                     { snprintf(err, err_len, "no callsign set"); return ESP_ERR_INVALID_STATE; }
     if (settings_get_sim_mode_en())   { snprintf(err, err_len, "simulation mode is on"); return ESP_ERR_INVALID_STATE; }
     if (!cat_is_ready())              { snprintf(err, err_len, "no radio connected"); return ESP_ERR_INVALID_STATE; }
+    if (cat_is_qdx())               { snprintf(err, err_len, "not available on a QDX"); return ESP_ERR_INVALID_STATE; }
     uint8_t addr, iface;
     if (!psk31_tx_audio(&addr, &iface)) { snprintf(err, err_len, "no USB audio out on the radio"); return ESP_ERR_INVALID_STATE; }
     if (rtty_tx_keyed() || sstv_tx_keyed() || cat_poll_held_by_other(CAT_HOLD_TX_BURST)) {

@@ -644,6 +644,17 @@ typedef struct {
      * manual gain control, which is what "AGC off plus a gain knob" means on
      * any other receiver. */
     bool     rxaud_agc_off;
+    /* Hang AGC on CW (Mark Hammond N8MH): the gain is held through the gaps
+     * inside a word, then let go fast. CW only; elsewhere it runs as Slow. */
+    bool     rxaud_agc_hang;
+    /* QDX only: the Tab5's own speaker filter in SSB (100 Hz units, 18-30)
+     * and CW (Hz, 50-1000). A QDX's I/Q carries no radio filter. */
+    uint8_t  qdx_bw_ssb_h100;
+    uint16_t qdx_bw_cw_hz;
+    /* QDX band set, cat/qdx_model.h: 0 low band 80-20 m (default), 1 high
+     * band 20-10 m, 2+ QDX-M on one band. Limits QDX TRANSMIT only; VN;
+     * cannot tell the variants apart, so the operator sets it. */
+    uint8_t  qdx_model;
     /* AM demodulator half-bandwidth, in units of 100 Hz (30 = 3000 Hz, a 6 kHz
      * wide signal). The Tab5 demodulates AM from the raw I/Q, so this is the
      * filter the operator actually listens through - the radio's own AM
@@ -1145,6 +1156,9 @@ void settings_set_wifi_pass(const char *pass);
 
 // Save last-known VFO frequency (debounced flush; same wear profile as the sliders).
 void settings_set_last_vfo(uint32_t hz);
+// The last dial saved by settings_set_last_vfo(), 0 = none. A QDX restores it
+// at plug-in (cat.c, qdx_link_run): unlike a QMX it does not keep its dial.
+uint32_t settings_get_last_vfo(void);
 // Save last FT8/FT4 preset frequency (debounced flush).
 void settings_set_ft8_freq_hz(uint32_t hz);
 /* T89: the per-sub-mode preset frequency. `op_mode` is an ft8_op_mode_t
@@ -1412,6 +1426,16 @@ uint16_t settings_get_rxaud_agc_release_ms(void);
 // AGC bypass - gain pinned at the ceiling instead of tracking. Default false.
 void    settings_set_rxaud_agc_off(bool v);
 bool    settings_get_rxaud_agc_off(void);
+void    settings_set_rxaud_agc_hang(bool v);
+bool    settings_get_rxaud_agc_hang(void);
+void     settings_set_qdx_bw_cw_hz(uint16_t hz);     /* 50..1000, else ignored */
+uint16_t settings_get_qdx_bw_cw_hz(void);
+void     settings_set_qdx_bw_ssb_h100(uint8_t h100); /* 18..30, else ignored */
+uint8_t  settings_get_qdx_bw_ssb_h100(void);
+/* QDX band set (cat/qdx_model.h). The setter refuses an unknown value and
+ * returns false; it never stores low band in its place. */
+uint8_t  settings_get_qdx_model(void);
+bool     settings_set_qdx_model(uint8_t model);
 void    settings_set_rxaud_am_half_bw_h100(uint8_t v);  // 10..100 (default 30 = 3000 Hz; 100 = the D=2 ceiling)
 uint8_t settings_get_rxaud_am_half_bw_h100(void);
 // Speaker auto-mute on headphone insert. Default true.

@@ -1281,6 +1281,12 @@
   @media (orientation: portrait) {
     html, body { overflow-y: auto; overflow-x: hidden; }
   }
+  /* QDX (Mark N8MH M8c, b527e996; missing here until his build-14 list,
+     2026-11-28): controls that drive the QMX's own menus or QMX-only CAT
+     commands. The 1 Hz status poll sets body.radio-qdx from /api/status
+     "radio". !important: some are shown and hidden by inline style. */
+  body.radio-qdx #pause-btn, body.radio-qdx #term-btn,
+  body.radio-qdx #pill-rit, body.radio-qdx #pill-ritpark { display: none !important; }
 
 /* ⭐ THE MODE BOARD (operator, 2026-12-18): the Tab5's tile wall, same 12 tiles,
    groups, colours and pictures. Opened by the MODE heading (not in JS8, where
@@ -1756,7 +1762,7 @@
     <div style="display:flex; gap:8px;">
       <input id="cw-tx-input" type="text" maxlength="80" placeholder="Free text - {MYCALL} {PARK} {CALL} {RST} {SERIAL} work here too"
              style="flex:1; min-width:0;">
-      <button id="cw-tx-send-btn" title="Key this text now, through the QMX's own keyer - same as a Tab5 tap">Send</button>
+      <button id="cw-tx-send-btn" title="Key this text now - same as a Tab5 tap">Send</button>
     </div>
     <!-- Type-ahead (Ralph DL1HR, 2026-11-10): each word is sent the moment it
          is finished (Space), so you can keep typing while the radio keys -
@@ -1911,7 +1917,7 @@
     <div class="bot-menu-wrap">
       <button type="button" class="bot-btn" id="files-group-btn">Files &#9650;</button>
       <div class="bot-menu" id="files-menu">
-        <a href="/api/config" id="cfg-dl-link" download="qmx-config.txt" title="Download all settings + memory channels as an editable text file.&#10;&#10;!CONTAINS SECRETS IN CLEAR TEXT! - your WiFi password, QRZ key, eQSL password and your LoTW PRIVATE KEY. Treat the file like a password list.">Config download &#8595;</a>
+        <a href="/api/config" id="cfg-dl-link" download title="Download all settings + memory channels as an editable text file.&#10;&#10;!CONTAINS SECRETS IN CLEAR TEXT! - your WiFi password, QRZ key, eQSL password and your LoTW PRIVATE KEY. Treat the file like a password list.">Config download &#8595;</a>
         <a href="#" id="cfg-up-link" title="Upload an edited config file (merges; restart to apply)">Config upload &#8593;</a>
         <a href="#" id="diag-both-link" title="Download BOTH diagnostic logs: live (RAM, full session) + saved (flash/SD copy that survives power-off, e.g. POTA) in one zip.&#10;&#10;Chrome may say &quot;Insecure download blocked&quot;: the Tab5 page is plain http, and Chrome warns about downloads from http pages (a saved screenshot too). Choose Keep - the file is only the Tab5's own logs.">Diagnostic download &#8595;</a>
         <a href="/files" target="_blank" title="Browse the microSD card in your browser: download, upload and delete files. Works on any OS, no setup.">SD Files &#128193;</a>
@@ -1933,7 +1939,7 @@
         <a href="#" id="poweroff-link" class="danger" title="Shut the Tab5 down. The radio is put back into receive FIRST, so a transmission in progress cannot be left keyed. It does NOT come back on its own - someone has to press the button, or cut and restore its power.">Power off the Tab5</a>
         <a href="#" id="reset-settings-link" class="danger" title="Reset all app settings + memory channels to defaults (keeps the QSO log and WiFi). Clears a stuck stored value without an esptool full-erase. Reboots.">Reset settings</a>
         <a href="#" id="reset-network-link" class="danger" title="Clear stored WiFi/network state (keeps app settings). Clears a stuck WiFi/link state a normal reflash leaves in place. Reboots.">Reset WiFi</a>
-        <a href="#" id="usb-shut-link" title="Close the USB host cleanly before you unplug the radio or flash the Tab5, so the QMX is not left in a half-open state that needs a power cycle to clear">Prepare for flashing</a>
+        <a href="#" id="usb-shut-link" title="Close the USB host cleanly before you unplug the radio or flash the Tab5, so the radio is not left in a half-open state that needs a power cycle to clear">Prepare for flashing</a>
         <a href="#" id="spot-alert-btn" title="The Tab5 shows a notice when a call or prefix on your list is spotted or decoded">Spot alerts</a>
         <a href="#" id="sc-btn" title="Assign Ctrl and Alt shortcuts on the Tab5's snap-on keyboard - which key opens the radio menus, the manual, the log, and so on">Keyboard shortcuts</a>
         <!-- QRZ.com Callbook (XML) lookup credentials - separate from the QRZ
@@ -2733,6 +2739,7 @@ let lastBandplan     = null;   // {lo, hi, segs:[{lo,hi,c,l}]} or null if off-ba
    device has no way of knowing. */
 let lastSpots        = [];
 let lastSpotsV       = -1;     // version we hold; sent back so the device can skip resending
+let lastRadio        = "";     // "QMX" / "QDX" from /api/status (QDX text and hiding)
 let lastTimeSrc      = "";     // what maintains the Tab5 clock: NTP/GPS/QMX/RTC/FT8
 let spotBoxes        = [];     // hit-test rects in CANVAS px: {x,y,w,h,hz,mode}
 let spotOffBoxes     = [];     // the two off-screen counters, same shape
@@ -3682,7 +3689,7 @@ document.getElementById("lotw-import").addEventListener("click", async () => {
          come back as 0 - which has to be said plainly, with the likely causes. */
       if (!j.applied) {
         alert("Nothing in that file was recognised, so no settings were changed.\n\n"
-            + "Check that it is a qmx-config.txt saved with \"Config download\", "
+            + "Check that it is a config file saved with \"Config download\", "
             + "that it was saved as plain text, and that the setting names on the "
             + "left of each \"=\" have not been altered.\n\n"
             + "Nothing on the Tab5 has been touched - it is safe to edit the file "
@@ -3913,7 +3920,7 @@ function adifImportMessage(j) {
       e.preventDefault();
       if (!confirm("Close the USB host now?\n\n" +
                    "Do this before unplugging the radio or flashing the Tab5. " +
-                   "Audio and CAT stop until the QMX is re-plugged or the Tab5 restarts.")) return;
+                   "Audio and CAT stop until the radio is re-plugged or the Tab5 restarts.")) return;
       const prev = link.textContent;
       link.textContent = "Closing …";
       try {
@@ -4072,11 +4079,11 @@ function adifImportMessage(j) {
         out.textContent = "power-cycling…";
       } else if (pc === "ok") {
         btn.disabled = false; pcBtn.disabled = false;
-        out.textContent = "QMX responded";
+        out.textContent = "radio responded";
         setTimeout(() => { out.textContent = ""; }, 6000);
       } else if (pc === "failed") {
         btn.disabled = false; pcBtn.disabled = false;
-        out.textContent = "no response from QMX";
+        out.textContent = "no response from the radio";
         setTimeout(() => { out.textContent = ""; }, 6000);
       }
     };
@@ -5960,10 +5967,13 @@ const SET_FIELDS = [
      name - the rest of their own group was already here. */
   ["Radio & display", "rx_source", "sel", "Audio source",
      "Where the receiver takes its signal from. ⚠ A change is STORED but does not take effect until the Tab5 restarts - unlike the Tab5's own Audio Settings window, which restarts for you",
-     [["qmx_usb","QMX over USB"],["line_in","Line-in (3.5 mm jack)"]]],
+     [["qmx_usb","QMX / QDX over USB"],["line_in","Line-in (3.5 mm jack)"]]],
   ["Radio & display", "line_in_gain_db", "sel", "Line-in gain",
      "Analogue gain on the 3.5 mm input, in the 3 dB steps the ES7210 actually has. Takes effect immediately when line-in is running. 0 dB is the deliberate default - 30 dB on all channels is what made the first mic build unusable",
      [["0","0 dB"],["3","3 dB"],["6","6 dB"],["9","9 dB"],["12","12 dB"],["15","15 dB"],["18","18 dB"],["21","21 dB"],["24","24 dB"],["27","27 dB"],["30","30 dB"]]],
+  ["Radio & display", "qdx_model", "sel", "QDX model",
+     "Which QDX is connected. The radio cannot report it, so set it here: a QDX transmits only on the bands its own filters are built for, and the Tab5 refuses to key it anywhere else. Receive is not limited. The IARU band guard still applies on top. Ignored with a QMX",
+     [["low","QDX 80-20 m (80/60/40/30/20)"],["high","QDX 20-10 m (20/17/15/12/10)"],["m80","QDX-M 80 m"],["m60","QDX-M 60 m"],["m40","QDX-M 40 m"],["m30","QDX-M 30 m"],["m20","QDX-M 20 m"],["m17","QDX-M 17 m"],["m15","QDX-M 15 m"],["m12","QDX-M 12 m"],["m10","QDX-M 10 m"]]],
   ["Radio & display", "display.wf_rows_per_s", "sel", "Waterfall rate",
      "Waterfall rows per second. Faster spreads a signal out in time; slower fits more history on screen and costs the Tab5 less to draw. Off freezes the waterfall on both the Tab5 and this page, which is the way to see what the spectrum does with the whole frame to itself. The spectrum and S-meter are unaffected. Both screens now follow this setting. ⚠ The stream is a fixed 10 frames/s, so 10 is the ceiling of DISTINCT rows: 20/30/40 repeat the newest row to scroll faster, on the Tab5 and here alike",
      [["0","Off (frozen)"],["1","1 row/s"],["2","2 rows/s"],["3","3 rows/s"],["4","4 rows/s"],["5","5 rows/s"],["6","6 rows/s"],["7","7 rows/s"],["8","8 rows/s"],["9","9 rows/s"],["10","10 rows/s (normal)"],["20","20 rows/s"],["30","30 rows/s"],["40","40 rows/s"]]],
@@ -6036,7 +6046,7 @@ const SET_FIELDS = [
      what was typed. Not stored here - the radio owns it, and its own encoder
      changes it behind the browser's back. */
   ["Radio & display", "keyer_wpm",          "num",  "CW keyer speed (WPM)",
-     "Sent to the radio over CAT and read back, so this shows what the QMX accepted. 0 selects Straight Key mode regardless of the keyer mode setting, which is the quick way to key down for a tune-up. Needs the CAT link up"],
+     "On a QMX: sent over CAT and read back, so this shows what the radio accepted. On a QDX the Tab5 keys CW itself at this speed. 0 selects Straight Key mode regardless of the keyer mode setting, which is the quick way to key down for a tune-up. Needs the CAT link up"],
 
   /* F36 (Michael KZ4LY): two speeds. The Tab5 keeps this one. */
   ["Radio & display", "cw_send_wpm",        "num",  "CW send speed (WPM)",
@@ -6761,12 +6771,25 @@ function setPut(obj, path, val) {
 // a screen that only applies to FT8 mode in the first place. ft8Opts selects
 // which world this call renders: true for the Options panel (only those
 // groups), false/omitted for the general Settings modal (everything else).
+/* QDX: settings only a QMX acts on - QMX CAT commands (refused on a QDX) or
+   QMX transmit protection that reads the QMX's own SWR/power. Left out of the
+   form on a QDX, so they are not posted either. Mark N8MH's M8c list.
+   cw_tx_offset_hz is the QMX split (SP/FB, cat.c cw_split_maintain); the QDX
+   CW path (qdx_cw_tx.c) never reads it. */
+const QDX_HIDDEN_FIELDS = new Set([
+  "swr_limit_x10", "qmx_vol_db", "qmx_rf_gain_db", "cw_tx_offset_hz",
+  "rit_pill_show", "wspr_pa_reduce",
+]);
 function setBuildForm(cfg, ft8Opts) {
   const body = document.getElementById("set-body");
   let html = "", group = null;
   for (const [grp, path, type, label, hint, opts] of SET_FIELDS) {
     const inFt8Opts = FT8_OPTS_GROUPS.includes(grp);
     if (ft8Opts ? !inFt8Opts : inFt8Opts) continue;
+    if (cfg.radio === "QDX" && QDX_HIDDEN_FIELDS.has(path)) continue;
+    /* And the reverse: the QDX model row only with a QDX, as the Tab5 drawer
+       does (Mark N8MH saw it with a QMX+ attached, 2026-12-11). */
+    if (cfg.radio !== "QDX" && path === "qdx_model") continue;
     /* FT8/FT4 hopping rows only when the device sends them - it does not while
        hopping is switched off in the firmware (FT8_HOP_ENABLED, settings.h). */
     if (path.startsWith("ft8_hop_") && setGet(cfg, path) === undefined) continue;
@@ -7075,10 +7098,11 @@ async function setSave() {
     let v;
     if (t === "bool") v = el.checked;
     else if (t === "num") {
-      /* Every <select> is tagged "num", but some have TEXT values (rx_source
-         "line_in"). Number() of that is NaN, which JSON turns into null, and
-         the device ignores a null: the choice was accepted, saved and silently
-         dropped. Send the text when it is not a number. */
+      /* Every <select> is tagged "num", but some have TEXT values (qdx_model
+         "high", rx_source "line_in"). Number("high") is NaN, which JSON turns
+         into null, and the device ignores a null: the choice was accepted,
+         saved and silently dropped (Mark N8MH, QDX model, 2026-12-18). Send
+         the text when it is not a number. */
       const n = Number(el.value);
       v = Number.isFinite(n) ? n : el.value;
     }
@@ -9886,8 +9910,27 @@ function buildBwDropdown() {
   const isCW  = m.indexOf("CW")  >= 0;
   const isSSB = m.indexOf("USB") >= 0 || m.indexOf("LSB") >= 0;
   const isAM  = m.indexOf("AM")  >= 0;
+  /* QDX: the Tab5's own filter, so the Tab5's own lists - qdx_cw_bw and
+     qdx_ssb_bw in ui.c bw_popup_open(). Keep the two in step. The QMX lists
+     below are the radio's and are wrong for a QDX (N8MH 2026-12-05: the Tab5
+     offered up to 1.0 kHz, the web page stopped at 500 Hz). */
+  const qdx = (lastRadio === "QDX");
 
-  if (isCW) {
+  if (qdx && (isCW || isSSB)) {
+    const widths = isCW ? [50, 100, 200, 300, 500, 800, 1000]
+                        : [1800, 2100, 2400, 2700, 3000];
+    widths.forEach(w => {
+      const btn = document.createElement("button");
+      btn.textContent = w >= 1000 ? (w / 1000).toFixed(1) + " kHz" : w + " Hz";
+      if (Math.abs(lastPassbandHz - w) < 10) btn.classList.add("active");
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        closeAllDropdowns();
+        sendCmd({ action: "set_bw", hz: w });
+      };
+      dd.appendChild(btn);
+    });
+  } else if (isCW) {
     /* Only the widths the RADIO has enabled (#350, Uwe DL8UG) - the same list
        the Tab5's own BW popup offers, from the same mask, so the two screens
        cannot disagree about what the radio will accept.
@@ -10164,6 +10207,8 @@ async function tick() {
        before anyone reads a stale wattage as a device fault. */
     updateOutPwrPill();
     lastQmxFw      = s.qmx_fw      || "";
+    lastRadio      = s.radio || "";
+    document.body.classList.toggle("radio-qdx", lastRadio === "QDX");
     lastCwPitchHz  = s.cw_pitch_hz || 700;
     lastIfCalHz    = s.if_cal_hz   || 0;
     lastZoom       = s.zoom        || 1.0;
@@ -12385,7 +12430,7 @@ function updateCwTx(s) {
     const btn = document.createElement("button");
     btn.textContent = raw && raw.length ? raw : "(empty)";
     btn.disabled = !raw || !raw.length;
-    btn.title = "Send this macro now - through the QMX's own keyer";
+    btn.title = "Send this macro now";
     btn.style.flex = "1";
     btn.style.minWidth = "0";
     btn.style.overflow = "hidden";
@@ -13670,9 +13715,12 @@ document.getElementById("wsjtx-udp-btn").addEventListener("click", async (e) => 
         pauseWs();
         try {
           const files = [];
-          for (const [url, name] of jobs) {
+          for (let [url, name] of jobs) {
             const r = await fetch(url, { cache: "no-store" });
             if (!r.ok) throw new Error(name + ": HTTP " + r.status);
+            /* The server names the file (qdx-log.txt on a QDX), so take it. */
+            const cd = /filename=([^;]+)/.exec(r.headers.get("Content-Disposition") || "");
+            if (cd) name = cd[1].trim();
             const u8 = new Uint8Array(await r.arrayBuffer());
             if (!u8.length) throw new Error(name + ": empty");
             files.push([name, u8]);
@@ -13680,7 +13728,7 @@ document.getElementById("wsjtx-udp-btn").addEventListener("click", async (e) => 
           const zip = await makeZip(files);
           const u = URL.createObjectURL(zip);
           const a = document.createElement("a");
-          a.href = u; a.download = "qmx-diag-" + stamp + ".zip";
+          a.href = u; a.download = (files[0][0].startsWith("qdx") ? "qdx" : "qmx") + "-diag-" + stamp + ".zip";
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(u), 10000);
         } catch (err) {
@@ -15817,7 +15865,8 @@ async function gpsPoll() {
     gpsShowGrid(false);
     gpsMsg("No GPS receiver is setting the clock, so there is nothing to show. "
          + "The clock is on NTP, the on-board RTC, FT8 or whatever you set by hand. "
-         + "Attach a Module GPS or a Unit GPS, or let the QMX's own receiver take over.");
+         + (lastRadio === "QDX" ? "Attach a Module GPS or a Unit GPS."
+            : "Attach a Module GPS or a Unit GPS, or let the QMX's own receiver take over."));
     return;
   }
 

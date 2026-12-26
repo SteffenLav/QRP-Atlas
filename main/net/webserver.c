@@ -1,3 +1,4 @@
+#include "qdx_cw_tx.h"   // qdx_cw_shape - QDX CW keying shape test knob
 #include "feat/rx_rec.h"
 #include "feat/places.h"
 #include "adif_log.h"     // ADIF_BENCH_FILL
@@ -161,6 +162,7 @@ extern uint32_t qmx_lv_event_chain_bad;
 #include <time.h>
 #include <sys/stat.h>
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
+#include "cat/qdx_model.h"    // the QDX band set - settings GET/POST
 
 static const char *TAG = "webserver";
 
@@ -881,6 +883,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     if (ui_mode_get() == UI_MODE_RTTY)
         cJSON_AddNumberToObject(root, "rtty_mark_off", rtty_screen_view_mark_offset_hz());
     cJSON_AddStringToObject(root, "qmx_fw",       cat_get_qmx_fw());
+    /* The page hides QMX-only controls on a QDX (body.radio-qdx). */
+    cJSON_AddStringToObject(root, "radio",        cat_is_qdx() ? "QDX" : "QMX");
     cJSON_AddStringToObject(root, "mode",         ui_get_mode_str());
     // Decoded CW, EXACTLY the line the Tab5 is drawing - same grid, same wrap
     // position, same two-column gap - because the operator asked for the two
@@ -888,7 +892,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     // drift the moment either side changed. Only in CW/CW-R, and only when the
     // operator has it switched on, so it costs nothing the rest of the time.
     {
-        const char *m = cat_get_mode_str();
+        const char *m = ui_demod_mode_str();
         bool cw = m && (strcmp(m, "CW") == 0 || strcmp(m, "CW-R") == 0);
         if (cw && settings_get_cw_decode_en()) {
             /* CW_GRID_CELLS, not CW_LINE_COLS - the grid is CW_LINE_ROWS rows
@@ -1635,7 +1639,7 @@ static esp_err_t status_handler(httpd_req_t *req)
              * fixed here. Folding the filter state and the mode into the
              * version makes a mode change invalidate the cache by itself. */
             if (cfg->spots_mode_filter)
-                sv = sv * 8u + (uint32_t)spot_mode_from_cat(cat_get_mode_str()) + 4u;
+                sv = sv * 8u + (uint32_t)spot_mode_from_cat(ui_demod_mode_str()) + 4u;
             cJSON_AddNumberToObject(root, "spots_v", (double)sv);
             char qbuf[64] = {0}, svbuf[16] = {0};
             bool want = true;
@@ -1681,7 +1685,7 @@ static esp_err_t status_handler(httpd_req_t *req)
                  * in the page keeps ONE rule: a second copy in JavaScript is
                  * exactly what produced the difference. */
                 if (cfg->spots_mode_filter) {
-                    spot_mode_t want = spot_mode_from_cat(cat_get_mode_str());
+                    spot_mode_t want = spot_mode_from_cat(ui_demod_mode_str());
                     if (want != SPOT_MODE_OTHER) {
                         int keep = 0;
                         for (int i = 0; i < ns; i++)
@@ -2444,31 +2448,12 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         if (wspr_owns_the_dial(req, root, "BW")) return ESP_OK;
         double argv;
         if (!cmd_num_arg(req, root, "hz", &argv)) { cJSON_Delete(root); return ESP_FAIL; }
-        {
-            uint32_t bw = (uint32_t)argv;
-            /* ⛔ AM IS OUR FILTER, NOT THE RADIO'S - nothing is written
-             * to the QMX here. Its AM bandwidth is fixed and is not in
-             * the I/Q path at all. Decided on the DEVICE rather than by
-             * the caller, so the browser, the glass and the drawer
-             * cannot disagree about what "set the bandwidth" means in
-             * AM; the browser used to be told "CW / SSB only" and had
-             * no way to set it at all.
-             *
-             * The list is RF widths, so halve it for the half-bandwidth
-             * the demodulator works in. The same two writes as ui.c's
-             * bw_preset_cb, which is what already works on the glass. */
-            if (strstr(ui_get_mode_str(), "AM")) {
-                int half = (int)bw / 2;
-                rx_audio_set_am_half_bw_hz(half);
-                settings_set_rxaud_am_half_bw_h100((uint8_t)(half / 100));
-                ESP_LOGI(TAG, "web: AM filter -> %u Hz RF (half %d)",
-                         (unsigned)bw, half);
-            } else if (bw >= 1000) {
-                cat_request_ssb_bandwidth(bw);  // SSB: three-write recipe via poll task
-            } else {
-                cat_request_cw_passband(bw);    // CW: MMCW menu item (Kenwood FW is rejected)
-            }
-        }
+        /* The same call as the Tab5's BW popup - one place decides what a
+         * width means in each mode: the QMX's filter, the Tab5's AM filter,
+         * or on a QDX the Tab5's own CW/SSB filter. This handler used to
+         * carry its own copy, which wrote only the radio's width, so on a
+         * QDX a web BW change did nothing (N8MH, builds 23-25, 2026-12-05). */
+        ui_set_bw_hz((uint32_t)argv);
     } else if (action && strcmp(action, "still_view") == 0) {
         /* Was a bench-only control while #298 was being judged. It is a real
          * setting now (drawer + web Settings), so this PERSISTS - a dev action
@@ -3391,7 +3376,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             /* Its own reason when it has one (the interlock writes one), rather
              * than the firmware-version sentence for every possible refusal. */
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, tune_err[0] ? tune_err :
-                "Tune needs QMX firmware 1.04+ and an idle transmitter");
+                cat_is_qdx() ? "Tune needs an idle transmitter"
+                             : "Tune needs QMX firmware 1.04+ and an idle transmitter");
             return ESP_FAIL;
         }
     } else if (action && strcmp(action, "sweep_start") == 0) {
@@ -4585,7 +4571,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         httpd_resp_sendstr(req,
             "{\"ok\":true,\"note\":\"rebooting into the ES7210 probe; it reboots "
             "again when done. Read the four per-channel RMS lines in the serial "
-            "log. The QMX will need a power cycle.\"}");
+            "log. The radio will need a power cycle.\"}");
         mic_probe_request();      /* does not return */
         return ESP_OK;
     } else if (action && strcmp(action, "webradio_play") == 0) {
@@ -5113,6 +5099,24 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         httpd_resp_sendstr(req, buf);
         cJSON_Delete(root);
         return ESP_OK;
+    } else if (action && strcmp(action, "qdx_cw_shape") == 0) {
+        /* QDX CW keying shape, a TEST knob (2026-11-25): weight and audio
+         * ramp for the next transmission, not saved, so an A/B on the air
+         * needs no reflash. Keys nothing - the CW page's send does that.
+         *   {"action":"qdx_cw_shape","weight_ms":10,"ramp_ms":0}
+         * A field left out keeps its current value. */
+        cJSON *wj = cJSON_GetObjectItem(root, "weight_ms");
+        cJSON *rj = cJSON_GetObjectItem(root, "ramp_ms");
+        int w = cJSON_IsNumber(wj) ? wj->valueint : qdx_cw_tx_weight_ms();
+        int r = cJSON_IsNumber(rj) ? rj->valueint : qdx_cw_tx_ramp_ms();
+        qdx_cw_tx_set_shape(w, r);
+        char buf[96];
+        snprintf(buf, sizeof(buf), "{\"ok\":true,\"weight_ms\":%d,\"ramp_ms\":%d}",
+                 qdx_cw_tx_weight_ms(), qdx_cw_tx_ramp_ms());
+        httpd_resp_set_type(req, "application/json");
+        httpd_resp_sendstr(req, buf);
+        cJSON_Delete(root);
+        return ESP_OK;
     } else if (action && !strcmp(action, "voice")) {
         /* F17b: {"action":"voice"} reports; "send":1..4 KEYS THE RADIO;
          * "stop":true stops and is never interlocked. */
@@ -5625,7 +5629,9 @@ static esp_err_t log_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-log.txt");
+    /* qdx-log.txt on a QDX (Mark N8MH, 2026-11-27): the name says which radio. */
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-log.txt" : "attachment; filename=qmx-log.txt");
 
     // Pause the spectrum stream so this download has the WiFi TX path to itself.
     webserver_ws_set_paused(true);
@@ -5708,7 +5714,8 @@ static esp_err_t saved_log_handler(httpd_req_t *req)
 {
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-log-saved.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-log-saved.txt" : "attachment; filename=qmx-log-saved.txt");
 
     // Always serve the FLASH-persisted copy (rotated older generation first,
     // then the current file) - it is written every 30 s regardless of WiFi
@@ -7312,7 +7319,8 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     char *body = config_io_export(&len);
     if (!body) return httpd_resp_send_500(req);
     httpd_resp_set_type(req, "text/plain");
-    httpd_resp_set_hdr(req, "Content-Disposition", "attachment; filename=qmx-config.txt");
+    httpd_resp_set_hdr(req, "Content-Disposition", cat_is_qdx()
+                       ? "attachment; filename=qdx-config.txt" : "attachment; filename=qmx-config.txt");
     esp_err_t err = httpd_resp_send(req, body, len);
     free(body);
     return err;
@@ -8190,6 +8198,9 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
      * that reason alone - the write path was already there. */
     cJSON_AddStringToObject(root, "rx_source",       rx_source_str(c->rx_source));
     cJSON_AddNumberToObject(root, "line_in_gain_db", c->line_in_gain_db);
+    cJSON_AddStringToObject(root, "qdx_model",       qdx_model_str(c->qdx_model));
+    /* Settings form: QDX_HIDDEN_FIELDS are left out on a QDX. */
+    cJSON_AddStringToObject(root, "radio",           cat_is_qdx() ? "QDX" : "QMX");
     cJSON_AddBoolToObject(root, "sota_en",           c->sota_en);
     cJSON_AddBoolToObject(root, "wspr_en",           c->wspr_en);
     cJSON_AddBoolToObject(root, "wspr_net_en",       c->wspr_net_en);
@@ -8287,6 +8298,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
                                     settings_get_rxaud_am_half_bw_h100() * 200);
             cJSON_AddNumberToObject(ra, "agc_release_ms", settings_get_rxaud_agc_release_ms());
             cJSON_AddBoolToObject  (ra, "agc_off",        settings_get_rxaud_agc_off());
+            cJSON_AddBoolToObject  (ra, "agc_hang",       settings_get_rxaud_agc_hang());
             /* ⛔ THE ENABLE AND THE VOLUME WERE TAB5-ONLY until 2026-10-17.
                Every knob around them was reachable - gain, pan, AGC, AM
                bandwidth - but not the switch that decides whether any of it
@@ -8601,6 +8613,16 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
             return ESP_FAIL;
         }
     }
+    /* Same rule for the QDX band set: a typo must not store half a body. */
+    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "qdx_model")))) {
+        uint8_t m;
+        if (!qdx_model_parse(s, &m)) {
+            cJSON_Delete(root);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                "qdx_model: use low, high, m80, m60, m40, m30, m20, m17, m15, m12 or m10");
+            return ESP_FAIL;
+        }
+    }
 
     /* PORT.A mode. This is the sequencer, not a plain store: it hands the pins
      * between the relay and the Unit GPS UART, and it can REFUSE (a pulse in
@@ -8710,6 +8732,11 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
              * has taken effect by the time the reply is sent. */
             if (line_in_running()) line_in_set_gain_db(db);
         }
+    }
+    /* QDX band set (cat/qdx_model.h) - the QDX TX limit. Validated above. */
+    if ((s = cJSON_GetStringValue(cJSON_GetObjectItem(root, "qdx_model")))) {
+        uint8_t m;
+        if (qdx_model_parse(s, &m)) settings_set_qdx_model(m);
     }
 
     // #221 API AUDIT: the settings below had NO route at all - not here, not via
@@ -9241,7 +9268,7 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
         settings_set_charge_limit_pct((uint8_t)it->valuedouble);   // clamps 50..100
 
     /* RX audio. ⛔ EACH ONE WRITES THE SETTING **AND** APPLIES IT LIVE, which
-     * is what ui/resource_mgmt_modal.c's sliders do and for the reason stated
+     * is what ui/audio_modal.c's sliders do and for the reason stated
      * there: the DSP holds its own copy and would otherwise not hear the
      * change until the next boot. Persisting alone would be a control that
      * looks saved and does nothing - the same failure the SWR limit below had,
@@ -9261,7 +9288,7 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
             if (cJSON_IsNumber(v = cJSON_GetObjectItem(ra, "gain_d10"))) {
                 int g = RA_CLAMP((int)v->valuedouble, 5, 150);
                 settings_set_rxaud_gain_d10((uint8_t)g);
-                rx_audio_set_agc_gain_max((float)g * 10.0f);
+                rx_audio_apply_agc_ceiling();
             }
             if (cJSON_IsNumber(v = cJSON_GetObjectItem(ra, "am_bw_hz"))) {
                 /* RF width in, half-bandwidth stored - same convention as the
@@ -9299,6 +9326,11 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
                 bool off = cJSON_IsTrue(v);
                 settings_set_rxaud_agc_off(off);
                 rx_audio_set_agc_off(off);
+            }
+            if (cJSON_IsBool(v = cJSON_GetObjectItem(ra, "agc_hang"))) {
+                bool hang = cJSON_IsTrue(v);
+                settings_set_rxaud_agc_hang(hang);
+                rx_audio_set_agc_hang(hang);
             }
             /* ⛔ AN ESCAPE HATCH, NOT A PREFERENCE - two operators lost all
              * audio to the headphone auto-mute after v1.16.4. It is on the

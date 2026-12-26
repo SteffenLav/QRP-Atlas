@@ -16,6 +16,7 @@
 #include "lvgl.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <string.h>
 
 static const char *TAG = "audio_modal";
 
@@ -34,7 +35,7 @@ static int       s_tab;
 
 /* Listen */
 static lv_obj_t *s_sw_audio, *s_sw_hpmute, *s_note;
-static lv_obj_t *s_sld_vol, *s_lbl_vol, *s_sld_af, *s_lbl_af, *s_sld_rf, *s_lbl_rf;
+static lv_obj_t *s_sld_vol, *s_lbl_vol, *s_sld_af, *s_lbl_af, *s_sld_rf, *s_lbl_rf, *s_lbl_rf_sub;
 static lv_obj_t *s_btn_mute, *s_lbl_mute, *s_btn_rec, *s_lbl_rec, *s_lbl_agc;
 /* Sound */
 static lv_obj_t *s_sld_gain, *s_lbl_gain, *s_sld_attack, *s_lbl_attack;
@@ -54,14 +55,21 @@ typedef struct {
     uint8_t     attack_ms;   /* ignored when off */
     uint16_t    release_ms;  /* ignored when off */
     bool        off;
+    bool        hang;        /* CW only, see agc_layout() */
 } agc_preset_t;
 static const agc_preset_t AGC_PRESETS[] = {
-    { "Fast", 1,  30, false },
-    { "Med",  3, 150, false },
-    { "Slow", 5, 400, false },
-    { "Off",  0,   0, true  },
+    { "Fast", 1,  30, false, false },
+    { "Med",  3, 150, false, false },
+    { "Slow", 5, 400, false, false },
+    { "Off",  0,   0, true,  false },
+    /* Fast attack, the gain HELD through the gaps of a word, then a fast
+     * let-go (rx_audio.c AGC_HANG_S). Outside CW it behaves as Slow. */
+    { "Hang", 1, 400, false, true  },
 };
-#define AGC_N 4
+#define AGC_N    5
+#define AGC_SLOW 2
+#define AGC_OFF  3
+#define AGC_HANG 4
 static lv_obj_t *s_btn_agc[AGC_N];
 
 /* ---- building blocks ------------------------------------------------------ */
@@ -149,9 +157,29 @@ static void set_live(lv_obj_t *o, bool on)
 
 /* ---- Listen --------------------------------------------------------------- */
 
+static bool mode_is_cw(void)
+{
+    const char *m = ui_get_mode_str();
+    return m && strstr(m, "CW") != NULL;
+}
+
+/* Hang is offered only in CW: elsewhere it does nothing Slow does not. */
+static void agc_layout(void)
+{
+    const int n = mode_is_cw() ? AGC_N : AGC_N - 1;
+    const int w = (CONTENT_W - 188 - (n - 1) * 12) / n;
+    for (int i = 0; i < AGC_N; i++) {
+        if (i >= n) { lv_obj_add_flag(s_btn_agc[i], LV_OBJ_FLAG_HIDDEN); continue; }
+        lv_obj_clear_flag(s_btn_agc[i], LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(s_btn_agc[i], w, 68);
+        lv_obj_set_x(s_btn_agc[i], 188 + i * (w + 12));
+    }
+}
+
 static int agc_current(void)
 {
-    if (settings_get_rxaud_agc_off()) return 3;
+    if (settings_get_rxaud_agc_off()) return AGC_OFF;
+    if (rx_audio_get_agc_hang())      return mode_is_cw() ? AGC_HANG : AGC_SLOW;
     const uint8_t  a = settings_get_rxaud_agc_attack_ms();
     const uint16_t r = settings_get_rxaud_agc_release_ms();
     for (int i = 0; i < 3; i++)
@@ -205,6 +233,16 @@ static void refresh(void)
         lv_label_set_text(s_lbl_af, "Radio AF gain  --");
     }
 
+    /* A QDX has no audio output of its own, and AG/RG are refused on it
+     * (cat.c), so its AF and RF gain rows are not shown (Mark N8MH). */
+    lv_obj_t *radio_rows[] = { s_lbl_af, s_sld_af, s_lbl_rf, s_sld_rf, s_lbl_rf_sub };
+    const bool qdx = cat_is_qdx();
+    for (size_t i = 0; i < sizeof radio_rows / sizeof radio_rows[0]; i++) {
+        if (qdx) lv_obj_add_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_clear_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
+    }
+
+    agc_layout();
     const int agc = agc_current();
     for (int i = 0; i < AGC_N; i++) {
         btn_colour(s_btn_agc[i], i == agc ? 0x2a4a2a : 0x3a4149, i == agc ? 0x5ad05a : 0x5a6169);
@@ -222,7 +260,7 @@ static void refresh(void)
     set_live(s_sld_gain, on);
     set_live(s_sld_attack, on);
     set_live(s_sld_release, on);
-    lv_label_set_text(s_lbl_off, agc == 3 ? "AGC is off - AGC ceiling is a manual gain." : "");
+    lv_label_set_text(s_lbl_off, agc == AGC_OFF ? "AGC is off - AGC ceiling is a manual gain." : "");
 
     const bool bin = rx_audio_get_binaural_enabled();
     set_checked(s_sw_bin, bin);
@@ -252,7 +290,7 @@ static void audio_sw_cb(lv_event_t *e)
                   "RX audio is switched on, but it will not play until the Tab5 "
                   "is restarted. The audio hardware can only be started at boot, "
                   "before USB and WiFi claim the memory it needs.\n\n"
-                  "Your QMX will need a power cycle after that restart, as it "
+                  "Your radio will need a power cycle after that restart, as it "
                   "does after any Tab5 restart.");
     refresh();
 }
@@ -295,6 +333,8 @@ static void agc_cb(lv_event_t *e)
     const agc_preset_t *p = &AGC_PRESETS[(int)(intptr_t)lv_event_get_user_data(e)];
     settings_set_rxaud_agc_off(p->off);
     rx_audio_set_agc_off(p->off);
+    rx_audio_set_agc_hang(p->hang);
+    settings_set_rxaud_agc_hang(p->hang);
     if (!p->off) {
         settings_set_rxaud_agc_attack_ms(p->attack_ms);
         rx_audio_set_agc_attack_ms(p->attack_ms);
@@ -342,7 +382,7 @@ static void build_listen(lv_obj_t *b)
     s_lbl_af = make_label(b, "", &lv_font_montserrat_32, 0xdddddd, 0, 184);
     s_sld_af = make_slider(b, 500, 188, 590, 0, CAT_AF_GAIN_DB_MAX, af_cb);
     s_lbl_rf = make_label(b, "", &lv_font_montserrat_32, 0xdddddd, 0, 260);
-    make_label(b, "radio's own audio", &lv_font_montserrat_20, 0x9aa4ae, 0, 300);
+    s_lbl_rf_sub = make_label(b, "radio's own audio", &lv_font_montserrat_20, 0x9aa4ae, 0, 300);
     s_sld_rf = make_slider(b, 500, 272, 590, 0, 99, rf_cb);
 
     s_lbl_agc = make_label(b, "AGC", &lv_font_montserrat_32, 0xdddddd, 0, 358);
@@ -361,7 +401,7 @@ static void gain_cb(lv_event_t *e)
 {
     const int v = lv_slider_get_value((lv_obj_t *)lv_event_get_target(e));
     settings_set_rxaud_gain_d10((uint8_t)v);
-    rx_audio_set_agc_gain_max((float)v * 10.0f);
+    rx_audio_apply_agc_ceiling();
     lv_label_set_text_fmt(s_lbl_gain, "%d", v * 10);
 }
 
@@ -445,7 +485,7 @@ static void build_sound(lv_obj_t *b)
 /* ---- Input ---------------------------------------------------------------- */
 
 /* The order is rx_source_t. */
-#define SRC_OPTIONS "QMX / QMX+  (USB)\nGeneric IQ  (not yet)\nLine in  -  3.5 mm jack\nInternal mics  (not yet)"
+#define SRC_OPTIONS "QMX / QDX  (USB)\nGeneric IQ  (not yet)\nLine in  -  3.5 mm jack\nInternal mics  (not yet)"
 
 static RTC_NOINIT_ATTR uint32_t s_reopen_magic;
 #define REOPEN_MAGIC 0x7210A5D1u

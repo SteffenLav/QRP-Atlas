@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
+#include "ft8_tx.h"          // QDX Tune: ft8_tx_qdx_tune_*
 
 static const char *TAG = "tune_modal";
 
@@ -42,7 +43,12 @@ static uint32_t    s_enter_ms   = 0;         // esp_timer_get_time()/1000 at ent
 
 static void status_reset_label(void)
 {
-    if (s_status_lbl) lv_label_set_text(s_status_lbl, "SWR --    -- W");
+    /* A QDX reports neither SWR nor power, so its idle line must not promise
+     * them (Mark N8MH, build 7, 2026-11-25). 48 pt in a 620 px panel holds
+     * about 23 characters - the running line is "QDX Tune: 1500 Hz   15s". */
+    if (s_status_lbl) lv_label_set_text(s_status_lbl,
+                                        cat_is_qdx() ? "QDX Tune: 1500 Hz"
+                                                     : "SWR --    -- W");
 }
 
 // Stops the Tune session's UI/poll state. Does NOT send any CAT command -
@@ -63,6 +69,20 @@ static void do_stop(const char *toast_msg)
 static void status_timer_cb(lv_timer_t *t)
 {
     (void)t;
+    /* QDX Tune: the tone task times itself out and ends on Stop; this only
+     * shows the countdown and notices the end. A QDX has no PC;/SW;. */
+    if (cat_is_qdx()) {
+        if (!ft8_tx_qdx_tune_active()) {
+            do_stop(NULL);
+            return;
+        }
+        if (s_status_lbl) {
+            char buf[64];
+            snprintf(buf, sizeof(buf), "QDX Tune: 1500 Hz   %ds", ft8_tx_qdx_tune_left_s());
+            lv_label_set_text(s_status_lbl, buf);
+        }
+        return;
+    }
     // No radio-side auto-exit detection: the QMX's MD; Get never actually
     // echoes mode digit 8 back (see s_active's comment above), so there is
     // no reliable CAT-only signal for "the radio left Tune on its own".
@@ -98,6 +118,29 @@ static void status_timer_cb(lv_timer_t *t)
 static void action_btn_cb(lv_event_t *e)
 {
     (void)e;
+    /* QDX (Mark Hammond N8MH, 2026-11-18): Tune is one steady 1500 Hz tone
+     * through the QDX transmit path (Q9 0, true dial, model bands, band
+     * guard, TX;, USB audio). It is not MD8: a QDX has no tune mode. The band
+     * checks run in ft8_tx_qdx_tune_start() and again at key-down in
+     * cat_qdx_key_down(). */
+    if (cat_is_qdx()) {
+        if (s_active) {
+            ft8_tx_qdx_tune_stop();
+            do_stop(NULL);
+            return;
+        }
+        char err[96];
+        if (!ft8_tx_qdx_tune_start(err, sizeof err)) {
+            ui_toast_alert_ms(err[0] ? err : "QDX Tune could not start", 8000);
+            return;
+        }
+        s_active = true;
+        s_enter_ms = (uint32_t)(esp_timer_get_time() / 1000);
+        if (s_action_lbl) lv_label_set_text(s_action_lbl, "Stop Tune");
+        if (s_action_btn) lv_obj_set_style_bg_color(s_action_btn, lv_color_hex(0xB03020), 0);
+        if (!s_timer) s_timer = lv_timer_create(status_timer_cb, 500, NULL);
+        return;
+    }
     if (s_active) {
         cat_request_mode(s_prior_mode);
         do_stop(NULL);  // status label + button already show the exit; no toast
@@ -142,7 +185,10 @@ static void action_btn_cb(lv_event_t *e)
 static void cancel_btn_cb(lv_event_t *e)
 {
     (void)e;
-    if (s_active) {
+    if (s_active && cat_is_qdx()) {
+        ft8_tx_qdx_tune_stop();
+        do_stop(NULL);
+    } else if (s_active) {
         cat_request_mode(s_prior_mode);
         do_stop(NULL);  // no toast - the window is closing anyway
     }
@@ -259,6 +305,10 @@ void tune_modal_init(void)
 void tune_modal_show(void)
 {
     modal_build();  // no-op if already built (idempotent via s_modal guard)
+    /* The idle line names the radio, but modal_build() runs at boot, before
+     * any radio is identified, so a QDX saw the QMX's "SWR -- -- W" (Mark
+     * N8MH, build 14). Set it again on every open while idle. */
+    if (!s_active) status_reset_label();
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
     ESP_LOGI(TAG, "Tune modal shown");

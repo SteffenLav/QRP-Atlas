@@ -18,7 +18,7 @@
     second callback clears the pipe again. The error event queued for the
     second failure is then handled for an ACTIVE pipe, and the check aborts.
 
-    Evidence: Mark N8MH, test build 27, 2026-12-07 about 06:26 UTC:
+    Evidence: Mark N8MH, QDX test build 27, 2026-12-07 about 06:26 UTC:
     abort() in _esp_error_check_failed, task USB-CDC, after 7.4 h. The record
     does not hold the caller of the check, so this call site is inferred (it
     is the one such check on that task's run-time path), NOT proven.

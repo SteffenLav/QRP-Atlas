@@ -476,6 +476,8 @@ void ui_help_overlay_changed(void);
 // can skip drawing the spectrum/waterfall canvases underneath one, the same
 // way it already skips them in FT8 mode - see render.c's pan_visible.
 bool ui_any_overlay_active(void);
+/* True while the full-size frequency keypad is open (render.c pauses the panadapter). */
+bool ui_freq_keypad_pauses_pan(void);
 
 /* ---- SERVER MODE (T19, Sam W7STF's A1) ------------------------------------
  *
@@ -673,11 +675,18 @@ void ui_set_db_labels(float db_min, float db_max);
 
 // Phase 5.10G: passband indicator (CAT FW or mode default)
 void ui_update_passband_width(uint32_t hz);
+/* Set the filter width as the BW popup does - radio (QMX) or Tab5 filter (QDX, AM). */
+void ui_set_bw_hz(uint32_t hz);
 
 // Phase 9 (v0.9.5): read-only getters for the web server status JSON.
 // Updated by the CAT task; readers may observe a torn ASCII string briefly
 // during a mode change. Acceptable for a 1 Hz status poll.
 const char *ui_get_mode_str(void);
+/* The mode being operated: the radio's MD on a QMX; on a QDX, which always
+ * answers MD with USB (raw 2), the Tab5's own mode. Use this for anything that
+ * gates on "is it CW" for display or logging - cat_get_mode_str() says "USB"
+ * on a QDX CW page (Mark N8MH, 2026-12-05: no CW text on the web). */
+const char *ui_demod_mode_str(void);
 const char *ui_get_band_str(void);
 /* The same for display: "---" when the dial is outside every amateur band. */
 const char *ui_get_band_label_str(void);
