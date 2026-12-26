@@ -10017,7 +10017,7 @@ void ui_init(lv_display_t *disp)
         // to a large wrapped label without confirming render cost on hardware
         // first. An earlier version also duplicated this as two offset
         // labels for a poor-man's-bold effect; dropped as visually messy.
-        const char *txt = "Now turn on or reboot your QMX/+";
+        const char *txt = "Now turn on or reboot your transceiver";
         lv_obj_t *lbl = lv_label_create(s_qmx_wait_overlay);
         // The HEADLINE IS NOT TAPPABLE. It was, briefly, and that was a bug worth
         // recording: this label's box is 1040 px wide and gets shifted +150 px in
@@ -23852,6 +23852,7 @@ static void mb_refresh(void)
 /* When it is safe to turn the radio on, said on the home page (operator,
  * 2026-12-26). Same gate as the large prompt, which stands down here so that it
  * does not draw across the tiles. A tap opens "Need guidance?". */
+#define MB_DOT 32   /* every dot on the mode board: legend, last-active, status */
 static lv_obj_t *s_mb_status, *s_mb_status_dot, *s_mb_status_lbl;
 
 static bool mode_board_is_open(void) { return s_mb_open; }
@@ -23867,10 +23868,10 @@ static void mb_status_paint(void)
     if (st == s_shown) return;
     s_shown = st;
     static const char *const txt[4] = {
-        "Starting... keep the QMX off",
-        "Turn on or reboot your QMX/+ now",
-        "No WiFi - turn on or reboot your QMX/+ now",
-        "QMX connected",
+        "Starting... keep the transceiver off",
+        "Turn on or reboot your transceiver now",
+        "No WiFi - turn on or reboot your transceiver",
+        "Transceiver connected",
     };
     const uint32_t c = st == 0 ? 0x8fa3b8 : st == 3 ? 0x4fd17a : 0xf0b429;
     lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
@@ -23905,7 +23906,7 @@ static void mb_status_build(void)
     lv_obj_add_event_cb(s_mb_status, mb_status_cb, LV_EVENT_CLICKED, NULL);
     s_mb_status_lbl = mb_label(s_mb_status, 0, 0, &lv_font_montserrat_28, 0x8fa3b8, "");
     lv_obj_align(s_mb_status_lbl, LV_ALIGN_RIGHT_MID, 0, 0);
-    s_mb_status_dot = mb_box(s_mb_status, 0, 0, 22, 22, 0x8fa3b8, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
+    s_mb_status_dot = mb_box(s_mb_status, 0, 0, MB_DOT, MB_DOT, 0x8fa3b8, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
     lv_obj_set_style_border_width(s_mb_status_dot, 3, 0);
     mb_status_paint();
 }
@@ -23953,7 +23954,7 @@ static void left_drawer_build(void)
         mb_art(t, m);
         s_mb_sub[m] = mb_label(t, 18, MB_ART_Y + MB_ART_H + 10, &lv_font_montserrat_22,
                                UI_COLOR_TEXT_MUTED, LD_MODES[m].sub);
-        s_mb_dot[m] = mb_box(t, MB_TILE_W - 20 - 14, MB_ART_Y + MB_ART_H / 2 - 10, 20, 20, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+        s_mb_dot[m] = mb_box(t, MB_TILE_W - MB_DOT - 12, MB_ART_Y + MB_ART_H / 2 - MB_DOT / 2, MB_DOT, MB_DOT, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
         lv_obj_add_flag(s_mb_dot[m], LV_OBJ_FLAG_HIDDEN);
         s_mb_tile[m] = t;
     }
@@ -23963,7 +23964,7 @@ static void left_drawer_build(void)
     const int ly = MB_HEADER_H + MB_ROWS * MB_TILE_H + (MB_ROWS - 1) * MB_GAP + 18;
     int x = MB_MARGIN + 8;
     for (int g = 0; g < MB_N_GROUPS; g++) {
-        mb_box(s_mb, x, ly, 32, 32, MB_GROUPS[g].colour, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+        mb_box(s_mb, x, ly, MB_DOT, MB_DOT, MB_GROUPS[g].colour, LV_OPA_COVER, LV_RADIUS_CIRCLE);
         lv_obj_t *l = mb_label(s_mb, x + 44, ly + 3, &lv_font_montserrat_22,
                                UI_COLOR_TEXT_MUTED, MB_GROUPS[g].name);
         lv_obj_update_layout(l);
@@ -23974,7 +23975,7 @@ static void left_drawer_build(void)
     lv_obj_update_layout(l);
     const int lx = DISPLAY_H_RES - MB_MARGIN - 8 - lv_obj_get_width(l);
     lv_obj_set_x(l, lx);
-    mb_box(s_mb, lx - 32, ly + 6, 20, 20, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+    mb_box(s_mb, lx - MB_DOT - 12, ly, MB_DOT, MB_DOT, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
 }
 
 static void left_drawer_open(void)
