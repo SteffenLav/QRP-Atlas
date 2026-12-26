@@ -10624,7 +10624,8 @@ static const httpd_uri_t uri_signal = {
 };
 
 // ---------------------------------------------------------------------------
-// GET/POST /api/drawer_map - the Tab5's Basic/Advanced menu membership.
+// GET/POST /api/drawer_map - the Tab5's Basic/Advanced menu membership and its
+// favourites (the starred cards).
 //
 // Reached only from the web UI's "Tab5 config" button, next to Save in the
 // Settings window (operator, 2026-08-28): "This way it is not prominent - but
@@ -10642,14 +10643,15 @@ static esp_err_t drawer_map_get_handler(httpd_req_t *req)
     int n = ui_drawer_map_count();
     for (int i = 0; i < n; i++) {
         int id = 0; const char *grp = NULL; const char *lbl = NULL;
-        bool b = false, a = false;
-        if (!ui_drawer_map_entry(i, &id, &grp, &lbl, &b, &a)) continue;
+        bool b = false, a = false, f = false;
+        if (!ui_drawer_map_entry(i, &id, &grp, &lbl, &b, &a, &f)) continue;
         cJSON *o = cJSON_CreateObject();
         cJSON_AddNumberToObject(o, "id",    id);
         cJSON_AddStringToObject(o, "group", grp ? grp : "");
         cJSON_AddStringToObject(o, "label", lbl ? lbl : "");
         cJSON_AddBoolToObject  (o, "basic", b);
         cJSON_AddBoolToObject  (o, "adv",   a);
+        cJSON_AddBoolToObject  (o, "fav",   f);
         cJSON_AddItemToArray(items, o);
     }
     char *txt = cJSON_PrintUnformatted(root);
@@ -10660,9 +10662,16 @@ static esp_err_t drawer_map_get_handler(httpd_req_t *req)
     return r;
 }
 
+static esp_err_t drawer_map_busy(httpd_req_t *req)
+{
+    httpd_resp_set_status(req, "503 Service Unavailable");
+    httpd_resp_set_type(req, "application/json");
+    return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"the Tab5 screen is busy - try again\"}");
+}
+
 static esp_err_t drawer_map_post_handler(httpd_req_t *req)
 {
-    // Body is a list of {id, basic, adv}. Sized from content_len with a receive
+    // Body is a list of {id, basic, adv, fav}. Sized from content_len with a receive
     // LOOP, never a fixed buffer and a single recv: CLAUDE.md records exactly
     // that shape silently truncating a settings POST once one checkbox too many
     // was added, and every save then failing with an unexplained 400.
@@ -10692,7 +10701,7 @@ static esp_err_t drawer_map_post_handler(httpd_req_t *req)
     cJSON *jdef = root ? cJSON_GetObjectItem(root, "defaults") : NULL;
     if (jdef && cJSON_IsTrue(jdef)) {
         cJSON_Delete(root);
-        ui_drawer_map_defaults();
+        if (!ui_drawer_map_defaults()) return drawer_map_busy(req);
         httpd_resp_set_type(req, "application/json");
         return httpd_resp_sendstr(req, "{\"ok\":true,\"note\":\"defaults restored\"}");
     }
@@ -10710,8 +10719,8 @@ static esp_err_t drawer_map_post_handler(httpd_req_t *req)
     // hand - posting a single item hid the entire drawer but one section, which
     // is exactly what happened the first time it was tested. This endpoint is
     // aimed at people who will curl it, so it has to survive being curled.
-    uint64_t basic = 0, adv = 0;
-    ui_drawer_map_masks(&basic, &adv);
+    uint64_t basic = 0, adv = 0, fav = 0;
+    ui_drawer_map_masks(&basic, &adv, &fav);
     cJSON *it = NULL;
     cJSON_ArrayForEach(it, items) {
         cJSON *jid = cJSON_GetObjectItem(it, "id");
@@ -10720,13 +10729,15 @@ static esp_err_t drawer_map_post_handler(httpd_req_t *req)
         if (id < 0 || id > 63) continue;            // bit index must be in range
         cJSON *jb = cJSON_GetObjectItem(it, "basic");
         cJSON *ja = cJSON_GetObjectItem(it, "adv");
+        cJSON *jf = cJSON_GetObjectItem(it, "fav");
         // Set OR clear per mentioned id; absent keys leave that bit as it was.
         if (jb) { if (cJSON_IsTrue(jb)) basic |= 1ULL << id; else basic &= ~(1ULL << id); }
         if (ja) { if (cJSON_IsTrue(ja)) adv   |= 1ULL << id; else adv   &= ~(1ULL << id); }
+        if (jf) { if (cJSON_IsTrue(jf)) fav   |= 1ULL << id; else fav   &= ~(1ULL << id); }
     }
     cJSON_Delete(root);
 
-    ui_drawer_map_set(basic, adv);
+    if (!ui_drawer_map_set(basic, adv, fav)) return drawer_map_busy(req);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, "{\"ok\":true}");
 }

@@ -4201,7 +4201,6 @@ static lv_obj_t *s_drawer_empty_lbl;
 static uint64_t s_drawer_basic_mask;
 static uint64_t s_drawer_adv_mask;
 
-void ui_drawer_map_set(uint64_t basic_mask, uint64_t adv_mask);
 // Defined far below; the setter re-lays the drawer after a web change.
 static void drawer_set_mode(ui_mode_t mode);
 // Defined next to the other restart-the-device callback, used up in the drawer
@@ -4287,7 +4286,7 @@ int ui_drawer_map_count(void)
 }
 
 bool ui_drawer_map_entry(int idx, int *id, const char **group, const char **label,
-                         bool *in_basic, bool *in_adv)
+                         bool *in_basic, bool *in_adv, bool *in_fav)
 {
     int n = 0;
     for (int g = 0; g < N_DRAWER_GROUPS; g++) {
@@ -4300,44 +4299,18 @@ bool ui_drawer_map_entry(int idx, int *id, const char **group, const char **labe
             if (label)    *label    = grp->items[k].label;
             if (in_basic) *in_basic = !!(s_drawer_basic_mask & (1ULL << sid));
             if (in_adv)   *in_adv   = !!(s_drawer_adv_mask   & (1ULL << sid));
+            if (in_fav)   *in_fav   = !!(s_drawer_fav_mask   & (1ULL << sid));
             return true;
         }
     }
     return false;
 }
 
-void ui_drawer_map_masks(uint64_t *basic, uint64_t *adv)
+void ui_drawer_map_masks(uint64_t *basic, uint64_t *adv, uint64_t *fav)
 {
+    if (fav)   *fav   = s_drawer_fav_mask;
     if (basic) *basic = s_drawer_basic_mask;
     if (adv)   *adv   = s_drawer_adv_mask;
-}
-
-void ui_drawer_map_defaults(void)
-{
-    ui_drawer_map_set(drawer_default_mask(true), drawer_default_mask(false));
-}
-
-void ui_drawer_map_set(uint64_t basic_mask, uint64_t adv_mask)
-{
-    s_drawer_basic_mask = basic_mask;
-    s_drawer_adv_mask   = adv_mask;
-    nvs_handle_t h;
-    if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u64(h, "basic", basic_mask);
-        nvs_set_u64(h, "adv",   adv_mask);
-        /* Record what this firmware knew about, so a later update can tell a
-         * deliberate untick from a section that did not exist yet. */
-        nvs_set_u64(h, "known", drawer_all_mask());
-        nvs_commit(h);
-        nvs_close(h);
-    }
-    // Re-lay the drawer under the display lock: this arrives on the httpd task,
-    // not the LVGL one. The lock is recursive, so a caller already on the LVGL
-    // thread is unaffected.
-    if (display_lock(200)) {
-        drawer_set_mode(ui_mode_get());
-        display_unlock();
-    }
 }
 
 static lv_obj_t *s_expert_btn = NULL, *s_expert_lbl = NULL;
@@ -4551,7 +4524,6 @@ static const uint16_t CW_PEAK_STEPS[] = { 0, 250, 150, 100 };
  * peak. The API still accepts up to 60 for anyone who wants one. */
 static const uint8_t PEAK_STEPS[] = { 0, 1, 2, 3, 5 };
 static lv_obj_t *s_dropdown_wf_speed = NULL;
-static lv_obj_t *s_dropdown_spur      = NULL;
 static lv_obj_t *s_tune_tooltip  = NULL;  // freq label above finger during tap-to-tune
 static lv_obj_t *s_bw_label      = NULL;  // passband width in top bar
 static void apply_sim_mode_lock(void);   // defined below, used by ui_refresh_sim_mode_indicator() above it
@@ -4839,8 +4811,6 @@ static void drawer_dropdown_wf_window_cb(lv_event_t *e);
 static void drawer_dropdown_peak_cb(lv_event_t *e);
 static void drawer_dropdown_cwpeak_cb(lv_event_t *e);
 static void drawer_dropdown_wf_speed_cb(lv_event_t *e);
-static void drawer_dropdown_spur_cb(lv_event_t *e);
-static int  spur_mode_to_menu_idx(uint8_t mode);
 bool ui_get_flat_mode(void);
 /* FLAT MODE IS ONE SETTING FOR BOTH SCREENS (operator's call, 2026-09-07 -
  * "one shared setting"). The browser used to keep its own copy in
@@ -15025,24 +14995,6 @@ static void update_line_blink_anim_cb(void *var, int32_t v)
 // display_lock() would then time out forever afterward, and every call in
 // this file already treats a failed lock as "silently do nothing" - which
 // reads as exactly the frozen label reported.
-static void update_line_blink_start(void)
-{
-    if (s_update_blink_active || !s_bot_version) return;
-    if (!display_lock(20)) return;
-    s_update_blink_active = true;
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, s_bot_version);
-    lv_anim_set_exec_cb(&a, update_line_blink_anim_cb);
-    lv_anim_set_values(&a, LV_OPA_30, LV_OPA_COVER);
-    lv_anim_set_time(&a, 350);
-    lv_anim_set_playback_time(&a, 350);
-    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
-    lv_anim_start(&a);
-    display_unlock();
-}
-
 static void update_line_blink_stop(void)
 {
     if (!s_update_blink_active || !s_bot_version) return;
@@ -15158,8 +15110,8 @@ void ui_set_update_line_pulsing(const char *text, uint32_t colour)
     // ⚠ ONE lock for the text AND the animation, and the pulse flag is set only
     // if that lock was actually taken.
     //
-    // This used to paint under one display_lock() and then call
-    // update_line_blink_start(), which took a SECOND one - so if the paint's
+    // This used to paint under one display_lock() and then start the pulse
+    // under a SECOND one - so if the paint's
     // lock timed out while the animation's succeeded, the OLD text was left
     // breathing forever and every later tick early-returned on
     // s_update_blink_active. Seen on the bench: the amber "v1.9.2 -> v1.9.2
@@ -18102,6 +18054,65 @@ static void drawer_star_cb(lv_event_t *e)
     if (s_drawer_page == DPAGE_FAV) drawer_set_mode(ui_mode_get());
 }
 
+/* The web "Tab5 config" table. Called on the httpd task, so the masks, the
+ * stars and the layout change under one display lock: the LVGL thread reads
+ * all of them. False = the lock was not free and nothing was changed.
+ *
+ * `reset_fav_layout` also drops the dragged order and columns (Restore
+ * defaults). Without it a card keeps its place, and a newly starred one goes
+ * last - the same as a star tapped on the glass. */
+static bool drawer_map_apply(uint64_t basic_mask, uint64_t adv_mask, uint64_t fav_mask,
+                             bool reset_fav_layout)
+{
+    fav_mask &= drawer_all_mask();
+    if (!display_lock(1000)) return false;
+    drawer_drag_end();              /* the drag holds a list of the old cards */
+    const bool fav_changed = (fav_mask != s_drawer_fav_mask);
+    s_drawer_basic_mask = basic_mask;
+    s_drawer_adv_mask   = adv_mask;
+    s_drawer_fav_mask   = fav_mask;
+    if (reset_fav_layout) {
+        s_fav_order_n   = 0;
+        s_fav_right     = 0;
+        s_fav_col_known = 0;
+    }
+    if (fav_changed)
+        for (int id = 0; id < N_DRAWER_SECTIONS; id++)
+            if (s_drawer_sections[id])
+                drawer_card_set_star(s_drawer_sections[id], (fav_mask >> id) & 1);
+    drawer_set_mode(ui_mode_get());
+    display_unlock();
+
+    nvs_handle_t h;
+    if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u64(h, "basic", basic_mask);
+        nvs_set_u64(h, "adv",   adv_mask);
+        /* Record what this firmware knew about, so a later update can tell a
+         * deliberate untick from a section that did not exist yet. */
+        nvs_set_u64(h, "known", drawer_all_mask());
+        if (fav_changed) nvs_set_u64(h, "fav3", fav_mask);
+        if (reset_fav_layout) {
+            nvs_erase_key(h, "favord");
+            nvs_erase_key(h, "favR");
+            nvs_erase_key(h, "favK");
+        }
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    return true;
+}
+
+bool ui_drawer_map_set(uint64_t basic_mask, uint64_t adv_mask, uint64_t fav_mask)
+{
+    return drawer_map_apply(basic_mask, adv_mask, fav_mask, false);
+}
+
+bool ui_drawer_map_defaults(void)
+{
+    return drawer_map_apply(drawer_default_mask(true), drawer_default_mask(false),
+                            drawer_fav_default(), true);
+}
+
 static void drawer_cardify_all(void)
 {
     static const struct { uint8_t id; const char *title; bool open; } k_head[] = {
@@ -20268,6 +20279,12 @@ static void drawer_build(void)
         // offset to a RANGE of zoom bins and re-derive the interpolation
         // references there. Then measure it WITH AN ANTENNA, not on an open
         // BNC. See TODO #222.
+        //
+        // The dropdown needs its own index-to-mode table, NOT the enum value
+        // (the enum is what NVS stores), with "Erase spur bins"
+        // (SPUR_MODE_INTERPOLATE) first: measured 2026-08-16 it takes the spur
+        // columns down 78 %, subtract 28 %. Its callback must set the DSP
+        // (spur_map_set_mode) and the setting (settings_set_spur_mode).
 
         y += 396;
     }
@@ -22724,40 +22741,6 @@ static void drawer_dropdown_wf_speed_cb(lv_event_t *e)
     uint8_t rows = WF_RATE_STEPS[idx];
     render_set_waterfall_rows_per_s(rows);
     settings_set_wf_rows_per_s(rows);
-}
-
-// Spur suppression. Live DSP path AND stored value, like the IQ balance switch -
-// setting only one leaves the control disagreeing with the display until reboot.
-/* ⛔ THE MENU ORDER IS NOT THE ENUM ORDER, and this table is what keeps the two
- * apart. The dropdown index used to BE the mode, so reordering the list would
- * silently change the meaning of every stored setting.
- *
- * "Erase spur bins" comes first because it is the one that works. Measured on
- * hardware 2026-08-16 at 14.074, where the comb is 38.5 dB over the floor across
- * 87 bins: on the waterfall, subtract takes the spur columns down 28% and erase
- * takes them down 78%, and both remove the saturated red cores. Samuel W7STF
- * reported the feature as "not all that effective" - a fair description of
- * SUBTRACT, which was what the list offered first. Erase also turned out not to
- * punch the dark holes we expected: it ramps between neighbouring bins rather
- * than zeroing, so there are no notches to see. */
-static const spur_mode_t s_spur_menu[] = {
-    SPUR_MODE_OFF, SPUR_MODE_INTERPOLATE, SPUR_MODE_SUBTRACT,
-};
-#define SPUR_MENU_N ((int)(sizeof(s_spur_menu) / sizeof(s_spur_menu[0])))
-
-static int spur_mode_to_menu_idx(uint8_t mode)
-{
-    for (int i = 0; i < SPUR_MENU_N; i++) if ((uint8_t)s_spur_menu[i] == mode) return i;
-    return 0;
-}
-
-static void drawer_dropdown_spur_cb(lv_event_t *e)
-{
-    int idx = (int)lv_dropdown_get_selected(lv_event_get_target(e));
-    if (idx < 0 || idx >= SPUR_MENU_N) idx = 0;
-    spur_mode_t m = s_spur_menu[idx];
-    spur_map_set_mode(m);
-    settings_set_spur_mode((uint8_t)m);
 }
 
 

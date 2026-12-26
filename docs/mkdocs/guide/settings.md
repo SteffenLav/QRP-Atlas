@@ -27,6 +27,10 @@ both, in one, or in neither — neither being a legitimate answer meaning you ne
 to see it. It is deliberately edited from the browser rather than from the Tab5, so it
 stays out of the way of anyone who just wants to operate.
 
+The **Favourite** column is the same as the star on a card in the drawer: a ticked
+section is on the **Favourites** page, also when Basic and Advanced are both unticked.
+To change the order, hold a card on the Favourites page and drag it.
+
 A firmware update that adds a new setting **shows** it rather than hiding it behind a
 layout you saved before it existed — the device records which sections were known when
 you saved, so anything newer than that takes the shipped default instead of reading as
