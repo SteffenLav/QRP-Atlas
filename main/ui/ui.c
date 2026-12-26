@@ -24036,8 +24036,8 @@ static void left_drawer_close(void)
 /* The mode board is the home page: every boot starts on it (operator,
  * 2026-12-26). The saved page is restored underneath, so it is the one marked
  * as last active. */
-/* Splash (operator, 2026-12-26). At start-up: the name for 2 s, then a 1 s
- * fade to the home page. Ink is the watermark's blue, brighter (operator). It sits on
+/* Splash (operator, 2026-12-26). At start-up: the name for 2 s, a 1 s
+ * fade to dark, 0.5 s dark, then the home page at once - no cross-fade. Ink is the watermark's blue, brighter (operator). It sits on
  * lv_layer_top() so no start-up overlay or toast can be drawn over the name,
  * and it swallows touches until it is gone. */
 #define SPLASH_INK        0x5A96DC
@@ -24045,12 +24045,14 @@ static void left_drawer_close(void)
 #define SPLASH_HOLD_MS    2000
 #define SPLASH_REVEAL_MS  500       /* display_fade_in_backlight() runs first */
 #define SPLASH_FADE_MS    1000
+#define SPLASH_DARK_MS    500
 
 extern const lv_image_dsc_t g_splash_img;
 
+/* The text has faded out. The dark cover stays, then goes in one step. */
 static void splash_done_cb(lv_anim_t *a)
 {
-    lv_obj_delete((lv_obj_t *)a->var);
+    lv_obj_delete_delayed(lv_obj_get_parent((lv_obj_t *)a->var), SPLASH_DARK_MS);
 }
 
 static void splash_show(bool boot)
@@ -24063,14 +24065,20 @@ static void splash_show(bool boot)
     lv_obj_add_flag(s, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *title = lv_image_create(s);
+    lv_obj_t *text = lv_obj_create(s);   /* what fades; the cover does not */
+    lv_obj_remove_style_all(text);
+    lv_obj_set_size(text, DISPLAY_H_RES, DISPLAY_V_RES);
+    lv_obj_clear_flag(text, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(text, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *title = lv_image_create(text);
     lv_image_set_src(title, &g_splash_img);
     lv_obj_set_style_image_recolor(title, lv_color_hex(SPLASH_INK), 0);
     lv_obj_set_style_image_recolor_opa(title, LV_OPA_COVER, 0);
     lv_obj_set_style_image_opa(title, LV_OPA_COVER, 0);
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
 
-    lv_obj_t *by = lv_label_create(s);
+    lv_obj_t *by = lv_label_create(text);
     lv_label_set_text(by, "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV");
     lv_obj_set_style_text_font(by, &lv_font_montserrat_32, 0);
     lv_obj_set_style_text_color(by, lv_color_hex(SPLASH_INK), 0);
@@ -24083,7 +24091,7 @@ static void splash_show(bool boot)
     }
     lv_anim_t a;
     lv_anim_init(&a);
-    lv_anim_set_var(&a, s);
+    lv_anim_set_var(&a, text);
     lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
     lv_anim_set_exec_cb(&a, mb_fade_cb);
     lv_anim_set_delay(&a, SPLASH_REVEAL_MS + SPLASH_HOLD_MS);
