@@ -20,6 +20,10 @@ Display brightness, and the FT8 group's distance and reporting options, plus the
 WSPR sections when you are on the WSPR page. That is what Basic is *for*: it is the
 operating set, not a beginner mode. Nothing is lost in Basic; it is only hidden.
 
+**With a QDX connected, the sections it cannot use are greyed**, for example SWR
+protection, output power and Radio menus. Tap one and the Tab5 says why. They work again
+when a QMX is connected.
+
 **Which sections appear in which view is yours to set** (v1.10.0). In the web UI, open
 **Settings** and click **Tab5 config** next to Save: every section in the Tab5's drawer
 is listed in drawer order with a **Basic** and an **Advanced** tick. A section can be in

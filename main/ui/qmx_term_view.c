@@ -816,6 +816,9 @@ static void build(void)
 
 void qmx_term_view_open(void)
 {
+    /* A QDX has no menus and no second serial port. Here, so that the keyboard
+     * shortcut and /api/cmd are covered as well as the drawer. */
+    if (cat_is_qdx()) { ui_toast("Radio menus are not available on a QDX"); return; }
     build();
     /* Back to the generic title. qmx_term_view_open_gps() calls this first and
      * then overrides it, so a later plain open cannot inherit "GPS". */
@@ -864,6 +867,7 @@ void qmx_term_view_open(void)
 void qmx_term_view_open_gps(void)
 {
     qmx_term_view_open();
+    if (!s_open) return;                    /* refused */
     if (s_title_lbl) lv_label_set_text(s_title_lbl, "GPS  -  QMX internal receiver");
     set_state("opening the radio's GPS viewer...", 0x888888);
     post(CMD_GOTO_GPS, NULL);

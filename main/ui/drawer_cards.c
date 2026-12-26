@@ -11,6 +11,7 @@
 /* marks our own objects so sync can find them */
 #define FLAG_PILLS LV_OBJ_FLAG_USER_3
 #define FLAG_STAR  LV_OBJ_FLAG_USER_4
+#define FLAG_VEIL  LV_OBJ_FLAG_USER_2   /* see drawer_card_set_off() */
 #define MAX_KIDS   32
 
 static void pill_paint(lv_obj_t *b, bool sel)
@@ -124,7 +125,7 @@ static lv_obj_t *card_only_control(lv_obj_t *sec)
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *c = lv_obj_get_child(sec, i);
         if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_has_flag(c, FLAG_STAR) ||
-            lv_obj_check_type(c, &lv_label_class)) continue;
+            lv_obj_has_flag(c, FLAG_VEIL) || lv_obj_check_type(c, &lv_label_class)) continue;
         if (found || !(lv_obj_check_type(c, &lv_button_class) ||
                        lv_obj_check_type(c, &lv_switch_class) ||
                        lv_obj_check_type(c, &lv_checkbox_class))) return NULL;
@@ -148,6 +149,43 @@ static void card_tap_cb(lv_event_t *e)
         else                                       lv_obj_add_state(c, LV_STATE_CHECKED);
         lv_obj_send_event(c, LV_EVENT_VALUE_CHANGED, NULL);
     }
+}
+
+static lv_obj_t *card_find(lv_obj_t *sec, lv_obj_flag_t flag)
+{
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(sec, i);
+        if (lv_obj_has_flag(c, flag)) return c;
+    }
+    return NULL;
+}
+
+lv_obj_t *drawer_card_add_veil(lv_obj_t *sec, lv_event_cb_t tap_cb, int id)
+{
+    lv_obj_t *v = lv_obj_create(sec);
+    lv_obj_remove_style_all(v);
+    lv_obj_add_flag(v, LV_OBJ_FLAG_FLOATING | LV_OBJ_FLAG_HIDDEN | FLAG_VEIL);
+    lv_obj_clear_flag(v, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_radius(v, 18, 0);
+    lv_obj_set_style_bg_color(v, lv_color_hex(0x16314d), 0);
+    lv_obj_set_style_bg_opa(v, LV_OPA_60, 0);
+    lv_obj_add_event_cb(v, tap_cb, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)id);
+    return v;
+}
+
+void drawer_card_set_off(lv_obj_t *sec, bool off)
+{
+    lv_obj_t *v = card_find(sec, FLAG_VEIL);
+    if (!v) return;
+    if (!off) { lv_obj_add_flag(v, LV_OBJ_FLAG_HIDDEN); return; }
+    /* The whole card inside its 2 px border; the 14 px padding is the origin. */
+    lv_obj_set_pos(v, -14, -14);
+    lv_obj_set_size(v, DRAWER_CARD_W - 4, lv_obj_get_height(sec) - 4);
+    lv_obj_clear_flag(v, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(v);
+    lv_obj_t *star = card_find(sec, FLAG_STAR);
+    if (star) lv_obj_move_foreground(star);      /* a favourite stays editable */
 }
 
 static void style_title(lv_obj_t *l)

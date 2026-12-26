@@ -2775,8 +2775,8 @@ static void t_clock_cb(lv_timer_t *t)
             // very first burst. Aligned under s_lbl_tx each tick so it follows
             // the (variable-height) TRANSMITTING text.
             float pw = -1.0f, sw = -1.0f;
-            (void)ft8_tx_get_last_power_swr(&pw, &sw);
-            if (s_lbl_tx_pswr && pw >= 0.0f && sw >= 0.0f) {
+            const float age = ft8_tx_get_last_power_swr(&pw, &sw);   /* < 0: none from this radio */
+            if (s_lbl_tx_pswr && age >= 0.0f && pw >= 0.0f && sw >= 0.0f) {
                 char pswr[40];
                 snprintf(pswr, sizeof(pswr), "PWR %.1fW  SWR %.2f", (double)pw, (double)sw);
                 lv_label_set_text(s_lbl_tx_pswr, pswr);

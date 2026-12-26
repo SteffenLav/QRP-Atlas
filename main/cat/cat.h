@@ -111,6 +111,9 @@ cat_radio_type_t cat_radio_type(void);
 bool cat_is_qdx(void);
 /* "QMX" / "QDX" / "radio" (none identified) for user-visible text. */
 const char *cat_radio_name(void);
+/* Counts the times a radio went away since boot. What was measured or counted on
+ * one radio is not true of the next one: keep this with it and compare. */
+uint32_t cat_link_gen(void);
 
 /* QDX transmit switch-over (Mark Hammond N8MH's QDX TX). TX tasks only, while
  * they hold CAT_HOLD_TX_BURST.

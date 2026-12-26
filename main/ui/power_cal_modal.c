@@ -1102,6 +1102,8 @@ void power_cal_modal_init(void)
 
 void power_cal_modal_show(void)
 {
+    /* It steps the QMX's PA voltage and reads its power back. */
+    if (cat_is_qdx()) { ui_toast("Calibrate Power is not available on a QDX"); return; }
     modal_build();
     // Pre-fill from any prior calibration of the CURRENT band, so opening
     // the modal is informative even before the operator taps Start.

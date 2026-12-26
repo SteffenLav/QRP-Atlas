@@ -4420,6 +4420,32 @@ static bool      s_drawer_any_level = false;  /* set while placing favourites */
  * spectrum/waterfall control (`return !ft8`) appeared on a page that shows
  * neither. Same trap ui_set_base_mode() had - a two-valued question with three
  * answers. */
+static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok);
+
+/* Why this section does nothing with the radio that is attached, or NULL when
+ * it works. A QDX refuses these CAT writes (cat_transport_policy.c, list from
+ * Mark Hammond N8MH's M8b, c3d085d6). They used to be hidden on a QDX; the
+ * operator wants them greyed (2026-12-26). The section with the CW settings is
+ * not here: only its TX offset is QMX-only, see drawer_cwtxoff_set_live(). */
+static const char *drawer_sec_off(int id)
+{
+    if (!cat_is_qdx()) return NULL;
+    switch (id) {
+    case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
+    case DRAWER_SEC_CWPROF:  case DRAWER_SEC_SWRLIM:
+    case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
+    case DRAWER_SEC_TERM:    case DRAWER_SEC_RITPILL:
+        return "Not available on a QDX";
+    /* The Tab5 keys and feeds a QDX over USB audio, so these work once its
+     * audio output is claimed. */
+    case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
+    case DRAWER_SEC_KEYER:   case DRAWER_SEC_TUNE2:
+        return qdx_usb_tx_ready() ? NULL : "The QDX's USB audio output is not open";
+    default:
+        return NULL;
+    }
+}
+
 static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
 {
     const bool ft8  = (mode == UI_MODE_FT8);
@@ -4433,30 +4459,8 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
         return false;
 
     if (id == DRAWER_SEC_RESMON)  return false;   // dev-only, driven by /api/cmd
-    /* QDX: sections only a QMX can act on. Their CAT writes are refused on a
-     * QDX, so each would be a control that does nothing. Receive-side
-     * sections stay. Mark Hammond N8MH, c3d085d6 (M8b). Antenna Tune and the
-     * WSPR transmit sections come back once the QDX's USB audio output is
-     * claimed (tune_ok below, and the case here), the QDX TX build. */
+    /* What a QDX cannot do is shown greyed, not hidden: drawer_sec_off(). */
     if (id == DRAWER_SEC_QDXMODEL) return cat_is_qdx();
-    if (cat_is_qdx()) {
-        switch (id) {
-        case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
-        case DRAWER_SEC_CW:
-        case DRAWER_SEC_CWPROF:  case DRAWER_SEC_RITPILL:
-        case DRAWER_SEC_SWRLIM:
-        case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
-        case DRAWER_SEC_TERM:    case DRAWER_SEC_GPSSTATS:
-            return false;
-        case DRAWER_SEC_WSPRTX:  case DRAWER_SEC_WSPRDUTY:
-        /* Keyer speed: on a QDX the Tab5 is the CW keyer (qdx_cw_tx.c), so
-         * the speed is the Tab5's own and the slider acts. */
-        case DRAWER_SEC_KEYER:
-            if (!qdx_usb_tx_ready()) return false;
-            break;
-        default: break;
-        }
-    }
     if (id == DRAWER_SEC_TUNE2)   return tune_ok;
     /* ⛔ THE WHOLE FT8 GROUP IS OFF THE WSPR PAGE (operator, 2026-09-11: "in
      * settings drawer remove ... FT8 section"). It used to show there for two
@@ -4577,6 +4581,7 @@ static lv_obj_t *s_lbl_alpha = NULL;
 static lv_obj_t *s_slider_cwpitch = NULL;
 static lv_obj_t *s_slider_cwtxoff = NULL;
 static lv_obj_t *s_lbl_cwtxoff    = NULL;
+static lv_obj_t *s_cwtxoff_nudge[4];
 static lv_obj_t *s_lbl_ifcal    = NULL;
 static lv_obj_t *s_slider_ifcal = NULL;
 static lv_obj_t *s_lbl_cwpitch = NULL;
@@ -5616,6 +5621,11 @@ static void pause_banner_tap_cb(lv_event_t *e)
 
 void ui_set_cat_paused(bool paused)
 {
+    /* A QDX has no menus to hand over to. Resuming always works. */
+    if (paused && cat_is_qdx()) {
+        ESP_LOGW(TAG, "CAT pause refused: a QDX has no menus");
+        return;
+    }
     cat_user_pause_set(paused);
     // Recursive lock: a no-op for the drawer/banner callers already on the LVGL
     // thread, and what makes the web caller (httpd task) safe.
@@ -6377,7 +6387,12 @@ static void rit_pill_sync(void)
     // SSB, and the FT8 view owns the screen there.
     int rit_now = cat_get_rit_hz();
 
-    bool want_hidden = (ui_mode_get() == UI_MODE_FT8) || s_drawer_open ||
+    /* A QDX refuses RIT. Disarm too: armed on a QMX that was then swapped for a
+     * QDX, every spectrum tap would go to a RIT nobody can see. */
+    const bool no_rit = cat_is_qdx();
+    if (no_rit) s_rit_armed = false;
+
+    bool want_hidden = no_rit || (ui_mode_get() == UI_MODE_FT8) || s_drawer_open ||
                        /* WeFax, SSTV and NavTex put their own lists in this corner */
                        (ui_mode_get() == UI_MODE_RTTY &&
                         (rtty_variant() == RTTY_VAR_WEFAX || rtty_variant() == RTTY_VAR_SSTV ||
@@ -6584,7 +6599,7 @@ ui_rit_park_t ui_rit_park_toggle(int *hz)
         if (hz) *hz = s_rit_stash_hz;
         return UI_RIT_PARKED;
     }
-    if (s_rit_stash_hz != 0) {
+    if (s_rit_stash_hz != 0 && !cat_is_qdx()) {
         cat_request_rit_hz(s_rit_stash_hz);
         ESP_LOGI(TAG, "RIT: restored %+d Hz", s_rit_stash_hz);
         if (hz) *hz = s_rit_stash_hz;
@@ -18306,6 +18321,37 @@ bool ui_drawer_map_defaults(void)
                             drawer_fav_default(), true);
 }
 
+/* A tap on a greyed card says why it is grey. */
+static void drawer_off_tap_cb(lv_event_t *e)
+{
+    const char *why = drawer_sec_off((int)(intptr_t)lv_event_get_user_data(e));
+    if (why) ui_toast(why);
+}
+
+/* The CW TX offset shares its card with settings a QDX does have, so its rows
+ * are greyed one by one. The offset is the QMX's split (cat.c
+ * cw_split_maintain); a QDX refuses it. */
+static void drawer_cwtxoff_set_live(bool live)
+{
+    lv_obj_t *o[] = { s_lbl_cwtxoff, s_slider_cwtxoff, s_cwtxoff_nudge[0],
+                      s_cwtxoff_nudge[1], s_cwtxoff_nudge[2], s_cwtxoff_nudge[3] };
+    for (unsigned i = 0; i < sizeof(o) / sizeof(o[0]); i++) {
+        if (!o[i]) continue;
+        lv_obj_set_style_opa(o[i], live ? LV_OPA_COVER : LV_OPA_40, 0);
+        if (i == 0) continue;                    /* the label takes no press */
+        if (live) lv_obj_add_flag(o[i], LV_OBJ_FLAG_CLICKABLE);
+        else      lv_obj_remove_flag(o[i], LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+/* What the greyed cards depend on. Both parts change while the drawer is open:
+ * the radio is only known after it answers, and its USB audio output later. */
+static int drawer_radio_key(void)
+{
+    return !cat_is_qdx() ? 0 : qdx_usb_tx_ready() ? 2 : 1;
+}
+static int s_drawer_radio_key = -1;
+
 static void drawer_cardify_all(void)
 {
     static const struct { uint8_t id; const char *title; bool open; } k_head[] = {
@@ -18336,6 +18382,7 @@ static void drawer_cardify_all(void)
             if (k_head[i].id == id) { title = k_head[i].title; open = k_head[i].open; }
         drawer_card_apply(sec, title, open, drawer_star_cb, id);
         drawer_card_set_star(sec, (s_drawer_fav_mask >> id) & 1);
+        drawer_card_add_veil(sec, drawer_off_tap_cb, id);
         drawer_drag_arm(sec, id);
     }
 }
@@ -18347,7 +18394,7 @@ static void drawer_sync_cb(lv_timer_t *t)
     (void)t;
     if (!s_drawer || lv_obj_has_flag(s_drawer, LV_OBJ_FLAG_HIDDEN)) return;
     if (s_drag.id >= 0) return;   /* the drag lays the page out */
-    bool restack = false;
+    bool restack = drawer_radio_key() != s_drawer_radio_key;
     for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
         lv_obj_t *sec = s_drawer_sections[id];
         if (!sec || lv_obj_has_flag(sec, LV_OBJ_FLAG_HIDDEN)) continue;
@@ -18369,6 +18416,7 @@ static void drawer_place(int id, int col_y[2])
     lv_obj_update_layout(sec);
     lv_anim_delete(sec, NULL);
     s_drawer_section_h[id] = lv_obj_get_height(sec);
+    drawer_card_set_off(sec, drawer_sec_off(id) != NULL);
     if (s_drawer_page == DPAGE_FAV) drawer_fav_slot(id, col_y, &s_card_x[id], &s_card_y[id]);
     else drawer_slot(s_drawer_section_h[id], col_y, &s_card_x[id], &s_card_y[id]);
     lv_obj_set_pos(sec, s_card_x[id], s_card_y[id]);
@@ -20060,6 +20108,7 @@ static void drawer_build(void)
             for (int i = 0; i < n_btn; i++) {
                 lv_obj_t *b = lv_btn_create(sec);
                 lv_obj_set_size(b, bw, 54);
+                s_cwtxoff_nudge[i] = b;
                 lv_obj_align(b, LV_ALIGN_TOP_LEFT, i * (bw + gap), 174);
                 lv_obj_set_style_bg_color(b, lv_color_hex(UI_COLOR_SURFACE), 0);
                 lv_obj_set_style_border_color(b, lv_color_hex(UI_COLOR_BORDER), 0);
@@ -21412,16 +21461,19 @@ static void drawer_set_mode(ui_mode_t mode)
     // firmware. Its section sits right above WiFi setup; when hidden, the
     // panadapter layout below closes its slot so no button-sized hole is
     // left (and reopens it in place when the firmware qualifies).
-    /* QDX: Antenna Tune is the QDX Tune once its USB audio output is
-     * claimed - a steady 1500 Hz tone through the QDX TX path (ft8_tx.c). */
-    bool tune_ok = !ft8 && (cat_qmx_fw_at_least(1, 4, 0) ||
-                            (cat_is_qdx() && qdx_usb_tx_ready()));
+    /* QDX: Antenna Tune is the QDX Tune, a steady 1500 Hz tone through the QDX
+     * TX path (ft8_tx.c). Greyed until its USB audio output is claimed:
+     * drawer_sec_off(). */
+    bool tune_ok = !ft8 && (cat_qmx_fw_at_least(1, 4, 0) || cat_is_qdx());
     if (s_tune_entry_btn) {
         if (tune_ok) lv_obj_clear_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
     }
 
     if (s_drag.id >= 0) { drawer_drag_end(); return; }   /* it restacks */
+
+    s_drawer_radio_key = drawer_radio_key();
+    drawer_cwtxoff_set_live(!cat_is_qdx());
 
     // Hide everything first: the walk below shows only what it places, so a
     // section that falls out of every group cannot be left floating where the
@@ -24090,7 +24142,11 @@ static void mb_refresh(void)
         lv_obj_set_style_opa(t, on ? LV_OPA_COVER : LV_OPA_40, 0);
         if (on) lv_obj_add_flag(t, LV_OBJ_FLAG_CLICKABLE);
         else    lv_obj_clear_flag(t, LV_OBJ_FLAG_CLICKABLE);
-        lv_label_set_text(s_mb_sub[m], on ? LD_MODES[m].sub : "Switched off");
+        /* These two decode on a QDX but cannot be sent through one (sstv_tx.c,
+         * psk31_tx.c). The tile stays live, because receiving works. */
+        const bool rx_only = cat_is_qdx() && (m == LD_M_OLIVIA || m == LD_M_SSTV);
+        lv_label_set_text(s_mb_sub[m], !on ? "Switched off" : rx_only ? "Receive only on QDX"
+                                                            : LD_MODES[m].sub);
         if (m == cur) lv_obj_clear_flag(s_mb_dot[m], LV_OBJ_FLAG_HIDDEN);
         else          lv_obj_add_flag(s_mb_dot[m], LV_OBJ_FLAG_HIDDEN);
     }
@@ -24108,6 +24164,8 @@ static void mb_status_paint(void)
 {
     static int s_shown = -1;
     if (!s_mb_status) return;
+    static bool s_was_qdx = false;               /* the radio answered while open */
+    if (cat_is_qdx() != s_was_qdx) { s_was_qdx = !s_was_qdx; mb_refresh(); }
     int st;
     if (cat_is_ready())                        st = 3;
     else if (!s_qmx_safe || !cat_host_is_up()) st = 0;

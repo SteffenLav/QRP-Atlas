@@ -485,6 +485,13 @@ static bool tx_send(const char *text, bool end)
     return false;
 }
 
+/* Olivia decodes on a QDX but cannot be sent (psk31_tx.c start_over()). The TX
+ * buttons are greyed; a press on one still says why. */
+static bool oliv_on_qdx(void)
+{
+    return cat_is_qdx() && rtty_variant() == RTTY_VAR_OLIVIA;
+}
+
 /* The four fixed messages: built in rtty_tx_macro() (rtty_tx.c), which the
  * web page calls too, so both send the same text. */
 static void macro_cb(lv_event_t *e)
@@ -587,6 +594,7 @@ static void type_open_cb(lv_event_t *e)
 {
     (void)e;
     if (type_is_open()) { type_close(true); return; }   /* second press closes */
+    if (oliv_on_qdx()) { ui_toast("Olivia is not available on a QDX"); return; }
     if (!s_kb_wrap) {                                    /* built once, reused */
         const int w = MID_W - PANE_W, bw = 100;
         s_kb_wrap = lv_obj_create(lv_layer_top());
@@ -784,13 +792,14 @@ static void tx_btn_style(int i, uint32_t bg, uint32_t fg)
 static void tx_refresh(bool keyed)
 {
     if (!keyed) s_sending = -1;
-    int key = (keyed ? 1 : 0) | ((s_sending + 1) << 1) | (s_call[0] ? 64 : 0);
+    const bool no_tx = oliv_on_qdx();
+    int key = (keyed ? 1 : 0) | ((s_sending + 1) << 1) | (s_call[0] ? 64 : 0) | (no_tx ? 128 : 0);
     if (key == s_tx_style) return;
     s_tx_style = key;
     for (int i = 0; i < 5; i++) {
         bool needs_call = (i >= 1 && i <= 3);
         if (keyed && i == s_sending)       tx_btn_style(i, TX_SENDING, 0xFFFFFF);
-        else if (needs_call && !s_call[0]) tx_btn_style(i, TX_DIM_BG, TX_DIM_TXT);
+        else if (no_tx || (needs_call && !s_call[0])) tx_btn_style(i, TX_DIM_BG, TX_DIM_TXT);
         else                               tx_btn_style(i, TX_BTN, 0xE8E8E8);
     }
     lv_obj_set_style_bg_color(s_btn_stop, lv_color_hex(keyed ? STOP_KEYED : STOP_IDLE), 0);

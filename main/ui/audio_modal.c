@@ -142,6 +142,8 @@ static void set_checked(lv_obj_t *o, bool on)
     else    lv_obj_clear_state(o, LV_STATE_CHECKED);
 }
 
+static lv_obj_t *s_btn_voice;
+
 /* A disabled control must LOOK disabled: the theme does not dim these. */
 static void set_live(lv_obj_t *o, bool on)
 {
@@ -237,6 +239,7 @@ static void refresh(void)
      * (cat.c), so its AF and RF gain rows are not shown (Mark N8MH). */
     lv_obj_t *radio_rows[] = { s_lbl_af, s_sld_af, s_lbl_rf, s_sld_rf, s_lbl_rf_sub };
     const bool qdx = cat_is_qdx();
+    set_live(s_btn_voice, !qdx);          /* voice_tx.c refuses a QDX */
     for (size_t i = 0; i < sizeof radio_rows / sizeof radio_rows[0]; i++) {
         if (qdx) lv_obj_add_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
         else     lv_obj_clear_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
@@ -392,7 +395,7 @@ static void build_listen(lv_obj_t *b)
 
     s_btn_mute = make_btn(b, "Mute", 358, 84, 0, 480, mute_cb, NULL, &s_lbl_mute);
     s_btn_rec  = make_btn(b, "Record", 358, 84, 379, 480, rec_cb, NULL, &s_lbl_rec);
-    make_btn(b, "Voice TX", 358, 84, 758, 480, voice_cb, NULL, NULL);
+    s_btn_voice = make_btn(b, "Voice TX", 358, 84, 758, 480, voice_cb, NULL, NULL);
 }
 
 /* ---- Sound ---------------------------------------------------------------- */

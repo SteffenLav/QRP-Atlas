@@ -162,6 +162,7 @@ extern uint32_t qmx_lv_event_chain_bad;
 #include <time.h>
 #include <sys/stat.h>
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
+#include "audio/qdx_usb_tx.h"    // qdx_usb_tx_ready() - Antenna Tune on a QDX
 #include "cat/qdx_model.h"    // the QDX band set - settings GET/POST
 
 static const char *TAG = "webserver";
@@ -785,8 +786,9 @@ static void web_tune_timeout_cb(void *arg)
 static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len)
 {
     if (tune_err && tune_err_len) tune_err[0] = 0;
-    if (!cat_qmx_fw_at_least(1, 4, 0)) return false;
-    if (s_web_tune_active) return true;               // idempotent
+    const bool qdx = cat_is_qdx();
+    if (!qdx && !cat_qmx_fw_at_least(1, 4, 0)) return false;
+    if (s_web_tune_active || ft8_tx_qdx_tune_active()) return true;   // idempotent
     if (swr_sweep_running()) {
         if (tune_err && tune_err_len) snprintf(tune_err, tune_err_len, "An SWR sweep is running");
         return false;
@@ -817,6 +819,15 @@ static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len
             ESP_LOGE(TAG, "web tune REFUSED: %s", gerr);
             return false;
         }
+    }
+    /* A QDX has no tune mode: one 1500 Hz tone through its transmit path, as
+     * the Tab5's own Tune window does. It ends by itself after 15 s and checks
+     * the model bands here and the band guard again at key-down. */
+    if (qdx) {
+        if (!ft8_tx_qdx_tune_start(tune_err, tune_err_len)) return false;
+        ui_toast(LV_SYMBOL_WARNING " Antenna Tune started from the web UI");
+        ESP_LOGW(TAG, "web tune: STARTED (QDX, 1500 Hz tone)");
+        return true;
     }
     const char *cur = cat_get_mode_str();
     snprintf(s_web_tune_prior, sizeof(s_web_tune_prior), "%s",
@@ -1760,6 +1771,11 @@ static esp_err_t status_handler(httpd_req_t *req)
         int64_t left_us = WEB_TUNE_LIMIT_US - (esp_timer_get_time() - s_web_tune_started_us);
         cJSON_AddNumberToObject(tn, "secs", left_us > 0 ? (int)((left_us + 999999) / 1000000) : 0);
     }
+    /* No watts or swr: a QDX measures neither. */
+    else if (ft8_tx_qdx_tune_active()) {
+        cJSON *tn = cJSON_AddObjectToObject(root, "tune");
+        cJSON_AddNumberToObject(tn, "secs", ft8_tx_qdx_tune_left_s());
+    }
     // Bluetooth, mirroring the Tab5's bottom-bar glyph: "the radio is up" and
     // "something is actually connected" are separate facts.
     // "en" reports the RADIO, not the setting. It used to be ANDed with
@@ -1797,7 +1813,8 @@ static esp_err_t status_handler(httpd_req_t *req)
             cJSON_AddNumberToObject(sd, "first_anom_boot", si.first_anom_boot);
         }
     }
-    cJSON_AddBoolToObject(root, "tune_ok", cat_qmx_fw_at_least(1, 4, 0));
+    cJSON_AddBoolToObject(root, "tune_ok", cat_qmx_fw_at_least(1, 4, 0) ||
+                                             (cat_is_qdx() && qdx_usb_tx_ready()));
     cJSON_AddBoolToObject(root, "sweep", swr_sweep_running());
     // Paused = the operator has released the radio to its own menu. Everything
     // frequency-, mode- and decode-shaped in this payload is frozen while it is
@@ -3452,6 +3469,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         cJSON_free(js);
         return ESP_OK;
     } else if (action && strcmp(action, "tune_stop") == 0) {
+        if (ft8_tx_qdx_tune_active()) ft8_tx_qdx_tune_stop();
         web_tune_stop(true);
     } else if (action && strcmp(action, "greylist_clear") == 0) {
         // Un-list the AUTO-timeout entries - band conditions change, and a
@@ -3516,6 +3534,11 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         // the same reason everything else is: the operator may be at the radio
         // with the Tab5 across the room, which is precisely when they want the
         // Tab5 to stop talking.
+        if (cat_is_qdx()) {
+            cJSON_Delete(root);
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "a QDX has no menus to release");
+            return ESP_FAIL;
+        }
         ui_set_cat_paused(true);
     } else if (action && strcmp(action, "resume") == 0) {
         ui_set_cat_paused(false);
@@ -11068,10 +11091,12 @@ static esp_err_t term_post_handler(httpd_req_t *req)
     char term_err[128] = {0};
 
     if (!strcmp(action, "open")) {
-        ok = qmx_term_open();
+        const bool qdx = cat_is_qdx();
+        ok = !qdx && qmx_term_open();
         /* The CAT link-up sets "USB serial ports" to 2 by itself; the radio
          * offers the port only after a power cycle (measured 2026-12-06). */
-        if (!ok) err = cat_qmx_usb_serial_ports() == 2
+        if (!ok) err = qdx ? "Radio menus are not available on a QDX."
+            : cat_qmx_usb_serial_ports() == 2
             ? "The radio is set to 2 USB serial ports, but it offers the second "
               "port only after a restart. Power-cycle the QMX once."
             : "The radio did not offer a second serial port. Set "

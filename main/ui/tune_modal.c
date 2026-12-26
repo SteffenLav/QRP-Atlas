@@ -195,8 +195,12 @@ static void cancel_btn_cb(lv_event_t *e)
     if (s_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
 }
 
+static lv_obj_t *s_sweep_btn;
+
 static void sweep_btn_cb(lv_event_t *e)
 {
+    /* A QDX reports no SWR (swr_sweep.c refuses it too). */
+    if (cat_is_qdx()) { ui_toast("SWR sweep is not available on a QDX"); return; }
     cancel_btn_cb(e);   /* stops a running tune first, then hides this window */
     swr_sweep_view_show();
 }
@@ -259,7 +263,7 @@ static void modal_build(void)
     lv_obj_center(s_action_lbl);
 
     // SWR graph (F47). Its own window; this one steps aside.
-    lv_obj_t *sweep_btn = lv_btn_create(s_panel);
+    lv_obj_t *sweep_btn = s_sweep_btn = lv_btn_create(s_panel);
     lv_obj_set_size(sweep_btn, 240, 72);
     lv_obj_align(sweep_btn, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_obj_set_style_bg_color(sweep_btn, lv_color_hex(UI_COLOR_SURFACE_RAISED), 0);
@@ -309,6 +313,7 @@ void tune_modal_show(void)
      * any radio is identified, so a QDX saw the QMX's "SWR -- -- W" (Mark
      * N8MH, build 14). Set it again on every open while idle. */
     if (!s_active) status_reset_label();
+    lv_obj_set_style_opa(s_sweep_btn, cat_is_qdx() ? LV_OPA_40 : LV_OPA_COVER, 0);
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
     ESP_LOGI(TAG, "Tune modal shown");

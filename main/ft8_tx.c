@@ -176,6 +176,7 @@ static volatile int      s_last_abort_ms   = -1;
 // Last PC;/SW; reading taken at the tail of a TX burst (see ft8_tx_run).
 static float    s_last_power_w = -1.0f;
 static float    s_last_swr     = -1.0f;
+static uint32_t s_last_pwr_swr_gen = 0;   // cat_link_gen() at capture: another radio's reading is not shown
 static int64_t  s_last_pwr_swr_us = -1;  // esp_timer_get_time() at capture, -1 if never
 
 // SWR protection latch. Set when a burst is cut short for high SWR; blocks
@@ -190,7 +191,7 @@ float ft8_tx_get_last_power_swr(float *power_w, float *swr)
 {
     if (power_w) *power_w = s_last_power_w;
     if (swr) *swr = s_last_swr;
-    if (s_last_pwr_swr_us < 0) return -1.0f;
+    if (s_last_pwr_swr_us < 0 || s_last_pwr_swr_gen != cat_link_gen()) return -1.0f;
     return (float)(esp_timer_get_time() - s_last_pwr_swr_us) / 1e6f;
 }
 
@@ -1701,7 +1702,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
                     if (rd_err == ESP_OK && pw >= 0.0f && sw >= 0.0f) {
                         s_last_power_w   = pw;
                         s_last_swr       = sw;
-                        s_last_pwr_swr_us = esp_timer_get_time();
+                        s_last_pwr_swr_us = esp_timer_get_time(); s_last_pwr_swr_gen = cat_link_gen();
                         if (ps_first_ok_symbol < 0) {
                             ps_first_ok_symbol = i;
                             ps_first_ok_ms = t_ms;
@@ -1763,7 +1764,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
                 // live PWR/SWR line behaves identically either way.
                 s_last_power_w    = FT8_TX_SIM_POWER_W;
                 s_last_swr        = FT8_TX_SIM_SWR;
-                s_last_pwr_swr_us = esp_timer_get_time();
+                s_last_pwr_swr_us = esp_timer_get_time(); s_last_pwr_swr_gen = cat_link_gen();
                 ps_have = true;
                 ESP_LOGI(TAG, "sim TX power=%.1fW SWR=%.2f (placeholder, not measured)",
                          (double)FT8_TX_SIM_POWER_W, (double)FT8_TX_SIM_SWR);
@@ -1843,7 +1844,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
                 if (!ps_have) {
                     s_last_power_w = power_w;
                     s_last_swr = swr;
-                    s_last_pwr_swr_us = esp_timer_get_time();
+                    s_last_pwr_swr_us = esp_timer_get_time(); s_last_pwr_swr_gen = cat_link_gen();
                 }
                 // Post-burst trip. Catches what the mid-burst sampler could not:
                 // an FT4 burst (no mid-burst query at all), a fault that only

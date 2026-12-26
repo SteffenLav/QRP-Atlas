@@ -77,8 +77,21 @@ static void save_now(void)
 
 static void show(int what);
 
+/* The two buttons that lead to sending. A QDX cannot send a picture
+ * (sstv_tx.c): they are greyed and a tap says so. */
+static lv_obj_t *s_tx_lbl[2];
+static bool no_send(void)
+{
+    if (!cat_is_qdx()) return false;
+    ui_toast("Sending pictures is not available on a QDX");
+    return true;
+}
+
 static void labels(void)
 {
+    for (int i = 0; i < 2; i++)
+        if (s_tx_lbl[i]) lv_obj_set_style_opa(lv_obj_get_parent(s_tx_lbl[i]),
+                                              cat_is_qdx() ? LV_OPA_40 : LV_OPA_COVER, 0);
     uint32_t hz = cat_get_frequency();
     if (!hz) hz = sstv_mode_dial_hz();
     char b[48];
@@ -237,7 +250,7 @@ static void saved_cb(lv_event_t *e)
 static void pick_send_cb(lv_event_t *e)
 {
     (void)e;
-    if (sstv_tx_keyed()) return;
+    if (sstv_tx_keyed() || no_send()) return;
     const int n = sstv_rx_list_tx(s_names, SAVED);
     pic_gallery_open(s_root, s_w, s_h, "Choose picture to send", s_names, n, thumb, picked_send, live);
 }
@@ -245,6 +258,7 @@ static void pick_send_cb(lv_event_t *e)
 static void send_this_cb(lv_event_t *e)
 {
     (void)e;
+    if (no_send()) return;
     s_txm = -1;
     show(SEND);
     labels();
@@ -409,7 +423,7 @@ static bool build(lv_obj_t *parent, int w, int h)
     button(160, 258, 140, "Save", 0x235a37, save_cb, 0);
     button(10, 322, 290, "Saved pictures", 0x282c32, saved_cb, 0);
     label(10, 394, &lv_font_montserrat_24, 0x8090a0, "A picture starts\nby itself.");
-    button(10, 490, 290, "Choose picture to send", 0x6a2a2a, pick_send_cb, 0);
+    s_tx_lbl[0] = button(10, 490, 290, "Choose picture to send", 0x6a2a2a, pick_send_cb, 0);
 
     s_canvas = lv_canvas_create(s_root);
     lv_canvas_set_buffer(s_canvas, s_fb, PIC_W, PIC_H, LV_COLOR_FORMAT_RGB565);
@@ -426,7 +440,7 @@ static bool build(lv_obj_t *parent, int w, int h)
     for (int i = 0; i < 3; i++)
         button_in(s_col_man, 0, 140 + i * 76, MAN_W, 60, MAN[i], 0x282c32, manual_cb, TX_MODE[i]);
     s_col_view = column(MAN_X(w), h, "Saved\npicture");
-    button_in(s_col_view, 0, 140, MAN_W, 72, "Send\nthis one", 0x6a2a2a, send_this_cb, 0);
+    s_tx_lbl[1] = button_in(s_col_view, 0, 140, MAN_W, 72, "Send\nthis one", 0x6a2a2a, send_this_cb, 0);
     button_in(s_col_view, 0, 232, MAN_W, 72, "Back to\nreceive", 0x282c32, back_cb, 0);
     s_col_send = column(MAN_X(w), h, "");
     s_step = lv_label_create(s_col_send);

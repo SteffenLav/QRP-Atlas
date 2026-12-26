@@ -439,6 +439,10 @@ appears in the bottom bar. It **keys the radio with a steady carrier** the
 moment you click it - there is no confirmation step, because tuning into a load
 is an ordinary part of operating and the 60-second stop is the real safety net.
 
+With a QDX the button sends a steady 1500 Hz tone and stops by itself after
+15 seconds. A QDX does not measure power or SWR, so the panel shows only the
+seconds left.
+
 While it runs, a **panel appears in the middle of the page** with the live
 **SWR**, the **power** in watts, and the **seconds left** before the tune stops
 itself, plus a **STOP Tune** button. The panel stays up whatever else you click,
@@ -653,7 +657,8 @@ The bottom bar groups its actions into four popup menus, plus a battery indicato
 - **Noise reduction** and **Auto-notch** *(v1.26.0)* — for the audio that the **Listen** button plays: an on/off box, Low / Med / High, Speech model or Spectral, and the Auto-notch box. They run in the browser and cost the Tab5 nothing. See [Web DSP](web-dsp.md).
 - **Memory channels** — your 32 channels: click one to tune to it, drag one onto another slot to move it, or onto the bin to clear it
 - **Let me use the QMX menus** — stops the Tab5 talking to the QMX so you can use the radio's own menus or its Band Configuration terminal. A bar appears until you hand it back. See [Settings](settings.md#radio)
-- **Antenna Tune** — QMX 1.04+ only; keys a steady carrier with live power and SWR, and stops itself after 60 seconds
+- With a QDX connected, the items that need a QMX are greyed: **TX power**, **SWR sweep**, **Let me use the QMX menus** and **Radio menus**
+- **Antenna Tune** — QMX 1.04+ or QDX; keys a steady carrier with live power and SWR, and stops itself after 60 seconds
 - **Activation** — start or stop a POTA/SOTA session from the browser. While one is running a badge appears in the top bar with the reference and the contact count, so it cannot be forgotten on the drive home
 - **Log a contact** — log a CW or SSB contact you worked by hand. **Name**,
   **QTH** and **Remarks** are optional and are for what the other operator

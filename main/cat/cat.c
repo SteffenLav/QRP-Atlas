@@ -80,6 +80,8 @@ static volatile cat_radio_type_t s_radio_type = CAT_RADIO_UNKNOWN;
 static volatile bool s_identifying = false;
 cat_radio_type_t cat_radio_type(void) { return s_radio_type; }
 bool cat_is_qdx(void) { return s_radio_type == CAT_RADIO_QDX; }
+static volatile uint32_t s_link_gen = 0;
+uint32_t cat_link_gen(void) { return s_link_gen; }
 /* The attached radio's name for user-visible text: "QMX", "QDX", or "radio"
  * before one is identified ("your radio will need a power cycle" reads right).
  * From Mark Hammond N8MH's M5c (7fdfb9bd), 2026-11-28. Product names
@@ -680,6 +682,10 @@ void cat_request_rit_hz(int hz)
     // the thing that gets refused.
     if (hz != 0 && s_split_engaged) {
         ESP_LOGW(TAG, "RIT %+d Hz refused: the CW transmit offset (split) is engaged", hz);
+        return;
+    }
+    if (hz != 0 && cat_is_qdx()) {
+        ESP_LOGW(TAG, "RIT %+d Hz refused: not available on a QDX", hz);
         return;
     }
     if (hz >  CAT_RIT_MAX_HZ) hz =  CAT_RIT_MAX_HZ;
@@ -5004,6 +5010,7 @@ static void link_task(void *arg)
             xEventGroupWaitBits(s_evt_group, EVT_DEV_GONE,
                                 pdTRUE, pdFALSE, portMAX_DELAY);
 link_gone:
+            s_link_gen++;
             ESP_LOGW(TAG, "%s gone, cleaning up", s_radio_type == CAT_RADIO_QDX ? "QDX" : "QMX");
             if (s_cdc_dev) {
                 cdc_acm_dev_hdl_t dev = s_cdc_dev;

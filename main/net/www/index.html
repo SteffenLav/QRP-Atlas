@@ -1284,8 +1284,15 @@
   /* QDX (Mark N8MH M8c, b527e996; missing here until his build-14 list,
      2026-11-28): controls that drive the QMX's own menus or QMX-only CAT
      commands. The 1 Hz status poll sets body.radio-qdx from /api/status
-     "radio". !important: some are shown and hidden by inline style. */
-  body.radio-qdx #pause-btn, body.radio-qdx #term-btn,
+     "radio". Greyed, not hidden, as on the Tab5 (operator, 2026-12-26); the
+     titles come from qdxSync(). The RIT pills are live readouts in a full top
+     bar, so those stay hidden. !important: some are shown and hidden by inline
+     style. */
+  body.radio-qdx #pause-btn, body.radio-qdx #term-btn, body.radio-qdx #sweep-btn,
+  body.radio-qdx #pwr-row, body.radio-qdx #gpio-pc-btn, body.radio-qdx #sstv-pick,
+  body.radio-qdx #sstv-go { opacity: .4; cursor: default; }
+  body.radio-qdx #pwr-slider { pointer-events: none; }
+  .set-off { opacity: .4; }
   body.radio-qdx #pill-rit, body.radio-qdx #pill-ritpark { display: none !important; }
 
 /* ⭐ THE MODE BOARD (operator, 2026-12-18): the Tab5's tile wall, same 12 tiles,
@@ -1991,11 +1998,11 @@
              The exception is the "Only drive the selected pin" setting, which
              leaves the OTHER pin hi-Z for a shared PORT.A (Randy N4OPI runs a
              Unit GPS on 54 and an opto-isolator on 53). -->
-        <div id="gpio-row" title="!Experimenter feature!&#10;Pulse a Tab5 GPIO pin to trigger an external relay wired to your QMX's PWR_ON/GND signals - for power-cycling it after a remote firmware upgrade with nobody at the bench.&#10;&#10;!Note! The QMX does not natively have a PWR_ON/GND jack. You would need to extend those signals from the main circuit board or front panel to an external connector.&#10;&#10;The pins rest as driven outputs, not floating.">
+        <div id="gpio-row" title="!Experimenter feature!&#10;Pulse a Tab5 GPIO pin to trigger an external relay wired to your radio, for example a QMX's PWR_ON/GND signals - for power-cycling it after a remote firmware upgrade with nobody at the bench.&#10;&#10;!Note! The QMX does not natively have a PWR_ON/GND jack. You would need to extend those signals from the main circuit board or front panel to an external connector.&#10;&#10;The pins rest as driven outputs, not floating.">
           <span>Remote relay:</span>
           <select id="gpio-pin"><option value="53">GPIO53</option><option value="54">GPIO54</option></select>
           <select id="gpio-level"><option value="1">active HIGH</option><option value="0">active LOW</option></select>
-          <input id="gpio-ms" type="number" min="50" max="5000" step="50" value="1000" title="How long to hold the pulse, in milliseconds - long enough for your relay/QMX to register it, no longer.">ms
+          <input id="gpio-ms" type="number" min="50" max="5000" step="50" value="1000" title="How long to hold the pulse, in milliseconds - long enough for your relay and radio to register it, no longer.">ms
           <button type="button" id="gpio-pulse-btn">Pulse</button>
           <button type="button" id="gpio-pc-btn" title="A single Pulse on a PWR_ON line only TOGGLES the QMX - one click turns it off, the next back on, with nothing saying which. This does the deterministic sequence instead: off-pulse (the ms above), wait 1s, on-pulse 500ms, wait, then confirms over CAT and reports whether the QMX answered.">Power-cycle QMX</button>
           <span id="gpio-result"></span>
@@ -6029,7 +6036,7 @@ const SET_FIELDS = [
   // and which one you read fluently is the whole point. Both keep a decimal
   // point before the Hz; only the thousands mark changes.
   ["Radio & display", "freq_sep_style", "sel", "Frequency format",
-   "The first matches your QMX's own display - Icom, Yaesu and Kenwood group with periods the same way. The second is US written grammar.",
+   "The first matches the QMX's display - Icom, Yaesu and Kenwood group with periods the same way. The second is US written grammar.",
    [["0","14.074.000"],["1","14,074,000"]]],
   ["Radio & display", "rit_pill_show",     "bool", "Show the RIT button",
      "The RIT button in the Tab5's top-right corner, on the panadapter screen. Turn it off if you never use RIT and would rather have the space. An RIT offset that is actually engaged still shows itself either way, so the radio can never be listening off frequency with nothing on screen saying so"],
@@ -6038,7 +6045,7 @@ const SET_FIELDS = [
   /* Per-unit calibration - set once, then forgotten. Exactly the kind of thing you
      should not have to walk to the Tab5 for. Both clamp on the device. */
   ["Radio & display", "cw_pitch_hz",        "num",  "CW pitch (Hz)",
-     "The radio's achievable CW filter centres are 500-950 in 25 Hz steps, and which of them are offered depends on the CW passband in use - the QMX picks the nearest achievable one. Also sets the radio's own CW centre, so its sidetone and offset follow"],
+     "The radio's achievable CW filter centres are 500-950 in 25 Hz steps, and which of them are offered depends on the CW passband in use - a QMX picks the nearest achievable one. Also sets the radio's own CW centre, so its sidetone and offset follow"],
   ["Radio & display", "if_cal_hz",          "num",  "IF calibration (Hz)",
      "Per-unit trim, -200 to +200, so a CW signal sits exactly under the cursor. Default -60"],
   /* Keyer speed (Ralph Hellmig, 2026-10-10). Goes straight to the radio over
@@ -6772,21 +6779,25 @@ function setPut(obj, path, val) {
 // which world this call renders: true for the Options panel (only those
 // groups), false/omitted for the general Settings modal (everything else).
 /* QDX: settings only a QMX acts on - QMX CAT commands (refused on a QDX) or
-   QMX transmit protection that reads the QMX's own SWR/power. Left out of the
-   form on a QDX, so they are not posted either. Mark N8MH's M8c list.
+   QMX transmit protection that reads the QMX's own SWR/power. Greyed on a QDX
+   and without a data-path, so setSave() does not post them. Mark N8MH's M8c list.
    cw_tx_offset_hz is the QMX split (SP/FB, cat.c cw_split_maintain); the QDX
    CW path (qdx_cw_tx.c) never reads it. */
-const QDX_HIDDEN_FIELDS = new Set([
+const QDX_OFF_FIELDS = new Set([
   "swr_limit_x10", "qmx_vol_db", "qmx_rf_gain_db", "cw_tx_offset_hz",
   "rit_pill_show", "wspr_pa_reduce",
 ]);
+function setRowOff(row) {
+  row.classList.add("set-off");
+  row.title = "Not available on a QDX";
+  row.querySelectorAll("input,select,button").forEach((x) => { x.disabled = true; });
+}
 function setBuildForm(cfg, ft8Opts) {
   const body = document.getElementById("set-body");
   let html = "", group = null;
   for (const [grp, path, type, label, hint, opts] of SET_FIELDS) {
     const inFt8Opts = FT8_OPTS_GROUPS.includes(grp);
     if (ft8Opts ? !inFt8Opts : inFt8Opts) continue;
-    if (cfg.radio === "QDX" && QDX_HIDDEN_FIELDS.has(path)) continue;
     /* And the reverse: the QDX model row only with a QDX, as the Tab5 drawer
        does (Mark N8MH saw it with a QMX+ attached, 2026-12-11). */
     if (cfg.radio !== "QDX" && path === "qdx_model") continue;
@@ -6866,6 +6877,16 @@ function setBuildForm(cfg, ft8Opts) {
      one-control-per-line renderer has no shape for. General settings only -
      it has nothing to do with FT8 options. */
   if (!ft8Opts) cwProfRender(cfg, body);
+  if (cfg.radio === "QDX") {
+    body.querySelectorAll("[data-path]").forEach((el) => {
+      if (!QDX_OFF_FIELDS.has(el.getAttribute("data-path"))) return;
+      el.removeAttribute("data-path");
+      setRowOff(el.parentElement);
+    });
+    /* The profiles are filter widths written to the QMX's own menus. */
+    const cwp = document.getElementById("cwp-name-0");
+    if (cwp) setRowOff(cwp.closest(".cwp-wrap"));
+  }
   /* The four dB-range presets the Tab5's Spectrum group offers as buttons.
      They are not a setting of their own - each one is just a (floor, ceiling,
      smoothing) triple, and all three already have rows above - so this fills
@@ -6938,6 +6959,7 @@ function cwProfRender(cfg, body) {
   if (!profs.length) return;
 
   const wrap = document.createElement("div");
+  wrap.className = "cwp-wrap";
   let h = '<div style="margin:14px 0 6px"><strong style="color:#ffa040">CW profiles</strong></div>' +
           '<div style="color:var(--dim);font-size:13px;margin-bottom:8px">' +
           'A CW centre and the filter widths to offer with it. Centre ' +
@@ -9052,6 +9074,37 @@ document.getElementById("help-open-manual").addEventListener("click", () => {
   if (!document.getElementById("help-open-manual").onclick) helpShowContents();
 });
 
+/* What a QDX cannot do is greyed (CSS, body.radio-qdx) and says so when it is
+   pointed at. The click is stopped in the capture phase, so no handler of the
+   control itself has to know about the radio. */
+const QDX_OFF_IDS = ["pause-btn", "term-btn", "sweep-btn", "pwr-row", "gpio-pc-btn", "sstv-pick", "sstv-go"];
+const QDX_RX_ONLY = ["olivia", "sstv"];   /* mode board tiles that cannot send */
+let qdxShown = false;
+function qdxSync() {
+  const q = lastRadio === "QDX";
+  if (q === qdxShown) return;
+  qdxShown = q;
+  document.body.classList.toggle("radio-qdx", q);
+  const say = (el, t) => {
+    if (el._title === undefined) el._title = el.title;
+    el.title = q ? t : el._title;
+  };
+  QDX_OFF_IDS.forEach((id) => say(document.getElementById(id), "Not available on a QDX"));
+  say(document.getElementById("tune-ant-btn"),
+      "Antenna Tune: sends a steady 1500 Hz tone through the QDX. Stops by itself after 15 s. A QDX does not measure power or SWR.");
+  QDX_RX_ONLY.forEach((k) => {
+    const sub = document.querySelector('#mode-board .mb-tile[data-screen="' + k + '"] .mb-sub');
+    if (sub._text === undefined) sub._text = sub.textContent;
+    sub.textContent = q ? "Receive only on QDX" : sub._text;
+  });
+}
+document.addEventListener("click", (e) => {
+  if (lastRadio !== "QDX" || !e.target.closest) return;
+  if (!e.target.closest(QDX_OFF_IDS.map((id) => "#" + id).join(","))) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
 /* Antenna Tune (QMX 1.04+). KEYS THE RADIO with a steady carrier, so it
    confirms, shows a live power/SWR readout while running, and both ends have a
    60 s safety stop - the device's own timer fires even if this tab dies. */
@@ -9062,7 +9115,10 @@ function tuneAntSync(s) {
   const panel = document.getElementById("tune-panel");
   if (s.tune) {
     tuneAntRunning = true;
-    btn.textContent = "STOP Tune  " + (s.tune.watts || 0).toFixed(1) + " W  SWR " +
+    /* No watts from a QDX: it measures neither power nor SWR. */
+    const meters = typeof s.tune.watts === "number";
+    btn.textContent = !meters ? "STOP Tune" :
+                      "STOP Tune  " + s.tune.watts.toFixed(1) + " W  SWR " +
                       (s.tune.swr ? s.tune.swr.toFixed(2) : "-");
     btn.style.color = "#ff4040"; btn.style.borderColor = "#ff4040";
     /* The panel says the same thing without the menu having to stay open.
@@ -9078,7 +9134,7 @@ function tuneAntSync(s) {
                       : s.tune.swr < 2.5 ? "var(--accent)"
                                          : "#ff6060";
     document.getElementById("tune-watts").textContent =
-      (s.tune.watts || 0).toFixed(1) + " W";
+      meters ? s.tune.watts.toFixed(1) + " W" : "--";
     /* secs is absent on a device running firmware older than this change; show
        a dash rather than "undefined" or a wrong zero. */
     const secs = document.getElementById("tune-secs");
@@ -9116,7 +9172,7 @@ document.getElementById("tune-ant-btn").addEventListener("click", async () => {
 /* SWR sweep (F47). The Tab5 does the work; this only asks and draws. */
 const sweep = { band: -1, range: 0, from: 0, to: 0, step: 0, d: null, sel: -1, timer: null, mine: false };
 function sweepSync(s) {
-  document.getElementById("sweep-btn").style.display = s.tune_ok ? "" : "none";
+  document.getElementById("sweep-btn").style.display = (s.tune_ok || s.radio === "QDX") ? "" : "none";
   /* A sweep started elsewhere opens the panel: the radio is transmitting. */
   if (s.sweep && !sweep.timer) sweepOpen();
 }
@@ -9568,7 +9624,7 @@ function rttyRender(r) {
   if (!tx.keyed) rttyMacro = null;
   document.querySelectorAll("#rtty-tx-btns button[data-macro]").forEach((bt) => {
     const m = bt.dataset.macro;
-    bt.classList.toggle("dim", m !== "cq" && !r.call);
+    bt.classList.toggle("dim", (m !== "cq" && !r.call) || (r.var === "olivia" && lastRadio === "QDX"));
     bt.classList.toggle("sending", !!tx.keyed && m === rttyMacro);
   });
   const stop = document.getElementById("rtty-stop");
@@ -9722,7 +9778,7 @@ function modeBoardSync(s) {
   if (pill) pill.style.display = (s.screen || "panadapter") === "panadapter" ? "" : "none";
   const b = document.getElementById("mode-board");
   if (!b || b.hidden) return;
-  const page = s.rtty_var || s.screen || "panadapter";
+  const page = (s.screen === "rtty" && s.rtty_var) || s.screen || "panadapter"; /* rtty_var keeps its last value on other pages */
   b.querySelectorAll(".mb-tile").forEach((t) => {
     const k = t.dataset.screen;
     const here = page === "ft8" ? k === ft8Proto().toLowerCase() : k === page;
@@ -10208,7 +10264,7 @@ async function tick() {
     updateOutPwrPill();
     lastQmxFw      = s.qmx_fw      || "";
     lastRadio      = s.radio || "";
-    document.body.classList.toggle("radio-qdx", lastRadio === "QDX");
+    qdxSync();
     lastCwPitchHz  = s.cw_pitch_hz || 700;
     lastIfCalHz    = s.if_cal_hz   || 0;
     lastZoom       = s.zoom        || 1.0;
@@ -10246,7 +10302,7 @@ async function tick() {
          FT4 or JS8 "the button to select FT8 is greyed out"). The sub-mode is
          already here in lastFtProto, so ask the page which of the three it is
          and dim only that one. */
-      const page = s.rtty_var || s.screen || "panadapter";
+      const page = (s.screen === "rtty" && s.rtty_var) || s.screen || "panadapter"; /* rtty_var keeps its last value on other pages */
       const here = page === "ft8"
                  ? a.dataset.screen === ft8Proto().toLowerCase()
                  : a.dataset.screen === page;
@@ -12602,6 +12658,12 @@ function updateOutPwrPill() {
   const sameBand = outPwrInfo && typeof outPwrInfo.band === "string" &&
                    outPwrInfo.band.toUpperCase() === (lastBandStr || "").toUpperCase();
   document.getElementById("pwr-band").textContent = lastBandStr ? "(" + lastBandStr + ")" : "";
+  if (lastRadio === "QDX") {
+    sl.hidden = true;
+    val.classList.add("say");
+    val.textContent = "not available on a QDX";
+    return;
+  }
   const ok = outPwrInfo && outPwrInfo.calibrated && sameBand;
   const saying = Date.now() < pwrSayUntil;
   /* An uncalibrated band has no levels to offer, and a watts box there would
@@ -17599,7 +17661,7 @@ connectWs();
     j.slots.forEach((s, i) => {
       const r = rows.children[i];
       r.querySelector(".len").textContent = j.sending === i + 1 ? "ON AIR" : s.seconds ? s.seconds + " s" : "empty";
-      const can = s.seconds > 0 && !j.sending;
+      const can = s.seconds > 0 && !j.sending && lastRadio !== "QDX";   /* a QDX cannot send voice */
       r.querySelector(".play").disabled = !s.seconds;
       r.querySelector(".send").disabled = !can;
     });

@@ -4300,6 +4300,17 @@ static void decode_slot(worker_ctx_t *wctx, monitor_t *mon,
         static int  s_stuck_slots = 0;
         static int  s_stuck_fires = 0;    // consecutive fires with no decode between
         static bool s_stuck_told  = false;
+        /* The count belongs to one radio. bench1 2026-12-26: 10 min on a QMX,
+         * then a QDX was attached, and 10 min later the notice said the QDX had
+         * been without decodes for over 20. */
+        static uint32_t s_stuck_gen = 0;
+        const uint32_t gen = cat_link_gen();
+        if (gen != s_stuck_gen) {
+            s_stuck_gen   = gen;
+            s_stuck_slots = s_stuck_fires = 0;
+            s_stuck_told  = false;
+            s_stuck_note[0] = '\0';
+        }
         const char *proto = ft8_op_mode_name();
         int stuck_thresh = FT8_STUCK_RESET_MS / ft8_op_mode_slot_ms();  // 8 FT8 / 16 FT4
         bool tx_or_qso = (ft8_tx_get_status(NULL, 0, NULL) != FT8_TX_IDLE) ||
@@ -4379,10 +4390,17 @@ static void decode_slot(worker_ctx_t *wctx, monitor_t *mon,
                     char msg[256];
                     snprintf(msg, sizeof(msg),
                              "No %s decodes for over %d min. Most likely the band is "
-                             "quiet - that is normal, leave it receiving. If you "
-                             "flashed or restarted the Tab5 since the %s was last "
-                             "powered on, power-cycle the %s.",
-                             proto, mins, cat_radio_name(), cat_radio_name());
+                             "quiet - that is normal, leave it receiving.",
+                             proto, mins);
+                    /* Only for a radio that was attached through the last Tab5
+                     * restart. One attached after it cannot be wedged by it. */
+                    if (gen == 0) {
+                        const size_t n = strlen(msg);
+                        snprintf(msg + n, sizeof(msg) - n,
+                                 " If you flashed or restarted the Tab5 since the %s "
+                                 "was last powered on, power-cycle the %s.",
+                                 cat_radio_name(), cat_radio_name());
+                    }
                     ESP_LOGW(TAG, "%s", msg);
                     ui_toast_ms(msg, 30000);
                     snprintf(s_stuck_note, sizeof(s_stuck_note), "%s", msg);

@@ -2017,6 +2017,8 @@ static void txoff_zero_cb(lv_event_t *e)
     txoff_refresh();
 }
 
+static lv_obj_t *s_btn_txoff;   /* greyed on a QDX by the periodic refresh */
+
 static void txoff_popup_open(void)
 {
     /* The offset is the QMX's split (SP/FB, cat.c cw_split_maintain), which a
@@ -2255,6 +2257,8 @@ static void tick_cb(lv_timer_t *t)
 
     /* T145: STOP replaces the status line while anything is queued. */
     int queued = cw_screen_view_queued();
+    if (s_btn_txoff)
+        lv_obj_set_style_opa(s_btn_txoff, cat_is_qdx() ? LV_OPA_40 : LV_OPA_COVER, 0);
     if (s_btn_stop && s_lbl_status) {
         if (queued > 0) {
             lv_label_set_text_fmt(s_lbl_stop, "STOP - drop %d queued", queued);
@@ -2450,7 +2454,7 @@ void cw_screen_view_init(lv_obj_t *parent)
     // the fix available without reflowing the row below; the page's other
     // secondary controls (Park, the memory buttons) are the same 44 px
     // tall and have drawn no such complaint, so height was not the problem.
-    lv_obj_t *btxo = make_pane_btn(s_pane, 170, 110, 140, 44, 0x1c2128, 0x555555);
+    lv_obj_t *btxo = s_btn_txoff = make_pane_btn(s_pane, 170, 110, 140, 44, 0x1c2128, 0x555555);
     lv_obj_add_event_cb(btxo, txoff_btn_clicked_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *ltxo = lv_label_create(btxo);
     lv_label_set_text(ltxo, "TX offset");
