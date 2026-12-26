@@ -24016,9 +24016,10 @@ static void left_drawer_close(void)
  * 2026-12-26). The saved page is restored underneath, so it is the one marked
  * as last active. */
 /* Start-up splash (operator, 2026-12-26): the name for 2 s, then it fades and
- * leaves the home page. Ink is the watermark's: 0x355C8A at 60 %. It sits on
+ * leaves the home page. Ink is the watermark's blue, brighter (operator). It sits on
  * lv_layer_top() so no start-up overlay or toast can be drawn over the name,
  * and it swallows touches until it is gone. */
+#define SPLASH_INK        0x5A96DC
 #define UI_SPLASH_VERSION "2.5.0"   /* shown to the user: bump at each release */
 #define SPLASH_HOLD_MS    2000
 #define SPLASH_REVEAL_MS  500       /* display_fade_in_backlight() runs first */
@@ -24043,16 +24044,16 @@ static void splash_show(void)
 
     lv_obj_t *title = lv_image_create(s);
     lv_image_set_src(title, &g_splash_img);
-    lv_obj_set_style_image_recolor(title, lv_color_hex(0x355C8A), 0);
+    lv_obj_set_style_image_recolor(title, lv_color_hex(SPLASH_INK), 0);
     lv_obj_set_style_image_recolor_opa(title, LV_OPA_COVER, 0);
-    lv_obj_set_style_image_opa(title, LV_OPA_60, 0);
+    lv_obj_set_style_image_opa(title, LV_OPA_COVER, 0);
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
 
     lv_obj_t *by = lv_label_create(s);
     lv_label_set_text(by, "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV");
     lv_obj_set_style_text_font(by, &lv_font_montserrat_32, 0);
-    lv_obj_set_style_text_color(by, lv_color_hex(0x355C8A), 0);
-    lv_obj_set_style_text_opa(by, LV_OPA_60, 0);
+    lv_obj_set_style_text_color(by, lv_color_hex(SPLASH_INK), 0);
+    lv_obj_set_style_text_opa(by, LV_OPA_COVER, 0);
     lv_obj_align(by, LV_ALIGN_CENTER, 0, g_splash_img.header.h / 2 + 20);
 
     lv_anim_t a;

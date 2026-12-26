@@ -40,8 +40,8 @@ with open("main/ui/splash_img.c", "w", newline="\n") as f:
 print(w, h)
 
 if "--preview" in sys.argv:
-    bg, fg = (0x05, 0x09, 0x0d), (0x35, 0x5c, 0x8a)
-    ink = tuple(round(b + (c - b) * 0.6) for b, c in zip(bg, fg))
+    bg, fg = (0x05, 0x09, 0x0d), (0x5a, 0x96, 0xdc)
+    ink = tuple(round(b + (c - b) * 1.0) for b, c in zip(bg, fg))
     page = Image.new("RGB", (1280, 720), bg)
     page.paste(Image.new("RGB", img.size, ink), ((1280 - w) // 2, 360 - h // 2 - 40), img)
     ImageDraw.Draw(page).text((640, 360 + h // 2 + 20), "v. 2.5.0 - Steffen Lav OZ1LAV",
