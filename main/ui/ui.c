@@ -24048,6 +24048,11 @@ static void left_drawer_close(void)
 #define SPLASH_HOLD_MS    2000
 #define SPLASH_FADE_STEPS 100       /* x 10 ms = 1 s */
 #define SPLASH_DARK_MS    500       /* the home page is drawn during this */
+/* The ramp ends here and then switches off. Below this the picture was seen to
+ * distort on the glass (operator, 2026-12-26). The cause is assumed to be the
+ * backlight driver at very low PWM duty, not measured. 10 % is also the lowest
+ * level the brightness setting allows. */
+#define SPLASH_FLOOR_PCT  10
 
 extern const lv_image_dsc_t g_splash_img;
 
@@ -24058,10 +24063,12 @@ static void splash_fade_task(void *arg)
     const int pct = (int)(intptr_t)arg;
     vTaskDelay(pdMS_TO_TICKS(SPLASH_HOLD_MS));
     TickType_t tick = xTaskGetTickCount();
+    const int floor = pct < SPLASH_FLOOR_PCT ? pct : SPLASH_FLOOR_PCT;
     for (int i = SPLASH_FADE_STEPS - 1; i >= 0; i--) {
         vTaskDelayUntil(&tick, pdMS_TO_TICKS(10));
-        display_set_brightness(pct * i / SPLASH_FADE_STEPS);
+        display_set_brightness(floor + (pct - floor) * i / SPLASH_FADE_STEPS);
     }
+    display_set_brightness(0);
     if (display_lock(5000)) {
         if (s_boot_splash) lv_obj_delete(s_boot_splash);
         s_boot_splash = NULL;
