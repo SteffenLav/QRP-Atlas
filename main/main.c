@@ -892,6 +892,8 @@ void app_main(void)
      * as data arrives. */
     ui_apply_saved_mode_start();
     MEM_LEDGER("ui_apply_saved_mode");
+    ui_show_home();
+    MEM_LEDGER("home page");
 
     ft8_arrl_fd_selftest();
     ft8_hash_selftest();

@@ -66,6 +66,7 @@ bool ui_pointer_is_hot(void);
  * dsp and cat exist. */
 void ui_apply_saved_mode_view(void);
 void ui_apply_saved_mode_start(void);
+void ui_show_home(void);          /* the mode board; called once at boot */
 
 // Phase 4/5 hooks (stubs for now)
 void ui_update_frequency(uint32_t freq_hz);

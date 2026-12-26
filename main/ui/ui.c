@@ -3743,7 +3743,6 @@ static bool s_drawer_open = false;
 // Where the drawer's scrollable sections begin, i.e. just below the fixed header
 // buttons. Written once by the drawer build, read by the FT8 reflow so the two can
 // never disagree - see the note at that reflow.
-static int  s_drawer_sec_y0 = 176;
 // Scrim covers the screen area to the left of the open drawer: blocks touches
 // to underlying FT8/Panadapter content and supports a rightward swipe-to-close
 // gesture that works regardless of which content is hidden behind it.
@@ -3983,7 +3982,13 @@ static bool s_drawer_swipe_vertical = false;  /* this drag went vertical */
 #define DRAWER_SEC_WEBRADIO   54
 #define DRAWER_SEC_CWQSK      56  // T144: Semi QSK mode + delay
 #define DRAWER_SEC_FT8HOP     57  // FT8/FT4 receive band hopping (Mark N8MH)
-#define N_DRAWER_SECTIONS     58   /* ids 0..57; 24 retired (no section built), 57 is FT8HOP */
+/* The four "go somewhere else" cards. Cards like any other so they can be
+ * starred (operator, 2026-12-26). */
+#define DRAWER_SEC_MANUAL     58
+#define DRAWER_SEC_GUIDE      59
+#define DRAWER_SEC_SPOTTER    60
+#define DRAWER_SEC_AUDIO      61
+#define N_DRAWER_SECTIONS     62   /* ids 0..61; 24 retired (no section built) */
 
 /* Catches the mistake above at COMPILE time instead of as a crash minutes into
  * a session. Every id must be a valid index; raise N_DRAWER_SECTIONS when you
@@ -4026,90 +4031,67 @@ static int       s_drawer_section_h[N_DRAWER_SECTIONS];
 typedef struct { int id; const char *label; bool basic; } drawer_item_t;
 typedef struct { const char *title; const drawer_item_t *items; int n; } drawer_group_t;
 
+/* The groups ARE the rail pages (operator, 2026-12-26). */
 static const drawer_item_t GRP_STATION[] = {
-    /* ⭐ FIRST, AND IN BASIC TOO (operator, 2026-11-01). It was filed last and
-     * Advanced-only on the argument that it is an amusement and Basic is for
-     * the controls somebody needs to operate. He reaches for it more than
-     * that argument assumed, and a thing you open often belongs at the top of
-     * the group rather than under four setup rows you touch once. */
-    /* Order set by the operator 2026-12-18: Activation, Log a contact,
-     * Callsign & Grid square, Web radio. Web radio is last now, so the
-     * "first" argument in the comment above no longer holds. */
     { DRAWER_SEC_ACTIVATION, "Activation (POTA, SOTA etc...)", true },
     { DRAWER_SEC_MANLOG, "Log a contact (CW/SSB)", true },
     { DRAWER_SEC_IDENTITY, "Callsign & Grid square", false },
-    { DRAWER_SEC_WEBRADIO, "Web radio", true },
     { DRAWER_SEC_BPREGION, "Band-plan region", false },
+    { DRAWER_SEC_SPOTS, "Live spots (POTA/RBN/DX/SOTA)", false },
+    { DRAWER_SEC_SPOTTER, "SelfSpotter", true },
 };
+/* CW settings stay here: they are wanted on the panadapter in CW too, where
+ * there is no CW page tab to hold them. */
 static const drawer_item_t GRP_RADIO[] = {
-    /* First in the group (operator, 2026-12-25): the antenna pair. */
-    { DRAWER_SEC_SWRLIM, "SWR protection", true },
-    { DRAWER_SEC_TUNE2, "Antenna Tune", true },
-    { DRAWER_SEC_QMXVOL, "QMX volume", true },
-    { DRAWER_SEC_QMXRF, "RF gain (radio's own audio)", true },
-    /* T139: under the two gains because it only makes sense read against them
-     * - while the radio is Relative, the QMX volume row above moves this one.
-     * Basic, because setting the monitor level is ordinary CW operating, not
-     * setup. */
-    { DRAWER_SEC_CWMON, "CW monitor level", true },
-    /* T144: directly under the monitor level - both are "how the radio
-     * behaves while I'm sending", read together. Basic, like CWMON: this is
-     * ordinary CW operating (QSK hang time), not one-time setup. */
-    { DRAWER_SEC_CWQSK, "Semi QSK (break-in delay)", true },
-    /* Above CW centre (operator, 2026-09-07). It was filed under Spectrum with
-     * the drawing controls, but it is not one: it trims the 12 kHz IF offset so
-     * a signal lands where the dial says it is, which is the same conversation
-     * as the CW centre sitting under it - and CLAUDE.md records a whole field
-     * report (Roy KI0ER, #165) where a stale CW offset and this trim had to be
-     * reasoned about together. */
-    /* Directly above IF calibration, where he asked for it. It is a
-       setting you reach for while operating, so it goes above the per-unit
-       trim you set once - and it is marked Basic, unlike the trim, because
-       changing speed mid-activation is ordinary use rather than setup. */
     { DRAWER_SEC_KEYER, "CW keyer speed", true },
-    { DRAWER_SEC_IFCAL, "IF calibration", false },
+    { DRAWER_SEC_CWMON, "CW monitor level", true },
+    { DRAWER_SEC_CWQSK, "Semi QSK (break-in delay)", true },
     { DRAWER_SEC_CW, "CW centre & transmit offset", false },
     { DRAWER_SEC_CWPROF, "CW profiles", false },
+    { DRAWER_SEC_IFCAL, "IF calibration", false },
+    { DRAWER_SEC_TUNESNAP, "Tune snap", false },
     { DRAWER_SEC_RITPILL, "Show RIT button", false },
-    { DRAWER_SEC_OUTPWR, "Output power", true },
     { DRAWER_SEC_PAUSE, "Release radio", false },
     { DRAWER_SEC_TERM, "Radio menus", false },
     { DRAWER_SEC_GPSSTATS, "GPS Stats", true },
 };
-// DRAWER_SEC_OTADL sits here, not in Device, and that placement is the point:
-// Device is an EXPERT-only group, and "should this thing download 3.3 MB on my
-// hotspot" is a decision an ordinary session makes - the three people who asked
-// for the switch would not have found it behind Expert. It is a question about
-// what the network connection does unasked, so it belongs beside WiFi.
+static const drawer_item_t GRP_TRANSMIT[] = {
+    { DRAWER_SEC_OUTPWR, "Output power", true },
+    { DRAWER_SEC_SWRLIM, "SWR protection", true },
+    { DRAWER_SEC_TUNE2, "Antenna Tune", true },
+};
+static const drawer_item_t GRP_AUDIO[] = {
+    { DRAWER_SEC_QMXVOL, "QMX volume", true },
+    { DRAWER_SEC_QMXRF, "RF gain (radio's own audio)", true },
+    { DRAWER_SEC_WEBRADIO, "Web radio", true },
+    { DRAWER_SEC_AUDIO, "Audio settings", true },
+};
 static const drawer_item_t GRP_NETWORK[] = {
     { DRAWER_SEC_WIFI, "WiFi setup", true },
     // Basic on purpose, and directly under WiFi setup. It only exists at all
     // when a static address is configured, and when it does exist it is the
-    // ONLY way back from an address that made the web UI unreachable - so
-    // hiding it behind Advanced would hide the escape hatch from exactly the
-    // operator who needs it.
+    // ONLY way back from an address that made the web UI unreachable.
     { DRAWER_SEC_USEDHCP, "Use DHCP (clear the static IP)", true },
-    { DRAWER_SEC_SDEJECT, "Eject the microSD card", true },
-    { DRAWER_SEC_REBOOT,  "Restart the Tab5", true },
-    // Advanced, unlike Restart beside it: a restart comes back and this does
-    // not, so it should not sit under the finger of someone browsing.
-    { DRAWER_SEC_POWEROFF, "Power off the Tab5", false },
-    { DRAWER_SEC_OTADL, "Download updates in the background", false },
-    { DRAWER_SEC_SPOTS, "Live spots (POTA/RBN/DX/SOTA)", false },
-    // Basic, not Advanced: it is off by default, so an operator who never finds
-    // it never gets the feature at all.
     { DRAWER_SEC_BT, "Bluetooth mouse", false },
+    { DRAWER_SEC_OTADL, "Download updates in the background", false },
+    { DRAWER_SEC_SERVER, "Server mode (screen off, web only)", true },
 };
-// Flip 180 last: it is the least-touched control in the group (operator).
+/* Spectrum and screen together. Flat Spectrum sits with the level controls
+ * because it greys them out; Flip 180 last (operator). */
 static const drawer_item_t GRP_DISPLAY[] = {
+    { DRAWER_SEC_STILL, "Still spectrum", true },
+    { DRAWER_SEC_PRESETS, "Presets", false },
+    { DRAWER_SEC_DBRANGE, "dB Range", false },
+    { DRAWER_SEC_FLAT, "Flat Spectrum", false },
+    { DRAWER_SEC_SMOOTHING, "Smoothing & peak hold", false },
+    { DRAWER_SEC_WATERFALL, "Waterfall levels & FFT window", false },
+    { DRAWER_SEC_CMAP, "Waterfall colour map", false },
+    { DRAWER_SEC_IQ, "IQ Balance", false },
+    { DRAWER_SEC_FREQSEP, "Frequency format", false },
     { DRAWER_SEC_BRIGHTNESS, "Display brightness", true },
     { DRAWER_SEC_SLEEP, "Display sleep", false },
-    { DRAWER_SEC_CMAP, "Waterfall colour map", false },
-    { DRAWER_SEC_FREQSEP, "Frequency format", false },
     { DRAWER_SEC_FLIP, "Flip 180 degrees", false },
 };
-/* Order is the operator's (2026-09-11): band hopping, wsprnet and Test station
- * directly under the WSPR heading, then the rest. */
 static const drawer_item_t GRP_WSPR[] = {
     { DRAWER_SEC_WSPRHOP, "WSPR band hopping", true },
     { DRAWER_SEC_WSPRNET, "Publish spots to wsprnet", true },
@@ -4137,38 +4119,12 @@ static const drawer_item_t GRP_FT8[] = {
 static const drawer_item_t GRP_CW[] = {
     { DRAWER_SEC_CWSIM, "Simulation mode", false },
 };
-static const drawer_item_t GRP_SPECTRUM[] = {
-    /* Basic (true): this is not a tweak, it decides how the main screen reads,
-     * and an operator who dislikes the still display must be able to find it
-     * without first discovering that an Advanced view exists. */
-    { DRAWER_SEC_STILL, "Still spectrum", true },
-    /* Advanced by the operator's call: most people never want to think about
-     * the tune grid, and the two who do are the two who disagreed about it. */
-    { DRAWER_SEC_TUNESNAP, "Tune snap", false },
-    { DRAWER_SEC_PRESETS, "Presets", false },
-    { DRAWER_SEC_DBRANGE, "dB Range", false },
-    /* Flat Spectrum sits with the level controls, not below the waterfall
-     * settings where it used to be (operator, 2026-09-07). It is the switch
-     * that decides whether the two sections above mean anything at all - flat
-     * mode draws dB above the measured floor over a fixed window and ignores
-     * the dB range entirely, which is why those controls grey out when it is
-     * on. A switch that disables its neighbours belongs beside them. */
-    { DRAWER_SEC_FLAT, "Flat Spectrum", false },
-    { DRAWER_SEC_SMOOTHING, "Smoothing & peak hold", false },
-    { DRAWER_SEC_WATERFALL, "Waterfall levels & FFT window", false },
-    { DRAWER_SEC_IQ, "IQ Balance", false },
-    /* IF calibration moved to the Radio group, above CW centre - it trims where
-     * the radio's signals land, which is the same conversation as the CW centre
-     * and the transmit offset, not a drawing setting like everything else here. */
-};
-static const drawer_item_t GRP_DEVICE[] = {
-    /* Basic, not Advanced: it is the whole point of the web UI for anyone
-     * running the Tab5 in another room, and an operator who turns it on has
-     * to be able to find it again. Measured saving in TODO T19. */
-    { DRAWER_SEC_SERVER, "Server mode (screen off, web only)", true },
-    /* First in the group: it decides what the connector below the settings is
-     * wired to, and Battery care is a question you ask after the hardware is
-     * right. Advanced-only (basic = false) - see DRAWER_SEC_PORTA. */
+static const drawer_item_t GRP_SYSTEM[] = {
+    { DRAWER_SEC_POWEROFF, "Power off the Tab5", true },
+    { DRAWER_SEC_REBOOT,  "Restart the Tab5", true },
+    { DRAWER_SEC_SDEJECT, "Eject the microSD card", true },
+    { DRAWER_SEC_MANUAL, "User manual", true },
+    { DRAWER_SEC_GUIDE, "Need guidance?", true },
     { DRAWER_SEC_PORTA, "Port mode (relay / Unit GPS)", false },
     { DRAWER_SEC_CHARGE, "Battery care", false },
 };
@@ -4178,34 +4134,37 @@ static const drawer_item_t GRP_DEVICE[] = {
 // per group - a group-level flag could not express "most of Radio, but not the
 // CW offset", which is what the operator actually wanted.
 static const drawer_group_t s_drawer_groups[] = {
-    GRP_DEF("Station",  GRP_STATION),
-    GRP_DEF("Device",   GRP_DEVICE),
-    GRP_DEF("Radio",    GRP_RADIO),
-    GRP_DEF("Network",  GRP_NETWORK),
+    GRP_DEF("Audio",    GRP_AUDIO),
+    GRP_DEF("CW",       GRP_CW),
     GRP_DEF("Display",  GRP_DISPLAY),
     GRP_DEF("FT8",      GRP_FT8),
-    GRP_DEF("CW",       GRP_CW),
+    GRP_DEF("Network",  GRP_NETWORK),
+    GRP_DEF("Radio",    GRP_RADIO),
+    GRP_DEF("Station",  GRP_STATION),
+    GRP_DEF("System",   GRP_SYSTEM),
+    GRP_DEF("Transmit", GRP_TRANSMIT),
     GRP_DEF("WSPR",     GRP_WSPR),
-    GRP_DEF("Spectrum", GRP_SPECTRUM),
 };
 #define N_DRAWER_GROUPS ((int)(sizeof(s_drawer_groups)/sizeof(s_drawer_groups[0])))
 
 
 /* Side-rail pages (operator, 2026-12-26: "not just a LOOOOONG scrolling to the
  * bottom to find things"). One page shows at a time. The order is the rail's. */
-enum { DPAGE_FAV, DPAGE_STATION, DPAGE_RADIO, DPAGE_SPECTRUM, DPAGE_SCREEN,
-       DPAGE_MODE, DPAGE_NETWORK, DPAGE_DEVICE, DPAGE_COUNT };
-/* One entry per s_drawer_groups[] row, in the same order. */
+enum { DPAGE_FAV, DPAGE_STATION, DPAGE_RADIO, DPAGE_TRANSMIT, DPAGE_AUDIO,
+       DPAGE_DISPLAY, DPAGE_MODE, DPAGE_NETWORK, DPAGE_SYSTEM, DPAGE_COUNT };
+/* One entry per s_drawer_groups[] row, in the same order. The rail itself is
+ * sorted by label when painted. DPAGE_MODE holds the current mode page's own
+ * settings, carries that mode's name, and is absent on the panadapter. */
 static const uint8_t s_group_page[] = {
-    DPAGE_STATION, DPAGE_DEVICE, DPAGE_RADIO, DPAGE_NETWORK, DPAGE_SCREEN,
-    DPAGE_MODE, DPAGE_MODE, DPAGE_MODE, DPAGE_SPECTRUM,
+    DPAGE_AUDIO, DPAGE_MODE, DPAGE_DISPLAY, DPAGE_MODE, DPAGE_NETWORK,
+    DPAGE_RADIO, DPAGE_STATION, DPAGE_SYSTEM, DPAGE_TRANSMIT, DPAGE_MODE,
 };
 _Static_assert(sizeof(s_group_page) == N_DRAWER_GROUPS, "a drawer group has no rail page");
 /* The Favourites page: the starred cards. These are the first-boot stars, and
  * their order is the order on the page; others follow in group order. */
 static const uint8_t s_drawer_fav[] = {
-    DRAWER_SEC_TUNE2, DRAWER_SEC_QMXVOL, DRAWER_SEC_BRIGHTNESS,
-    DRAWER_SEC_OUTPWR, DRAWER_SEC_WIFI, DRAWER_SEC_STILL,
+    DRAWER_SEC_POWEROFF, DRAWER_SEC_MANUAL, DRAWER_SEC_GUIDE,
+    DRAWER_SEC_SPOTTER, DRAWER_SEC_ACTIVATION, DRAWER_SEC_AUDIO,
 };
 static int       s_drawer_page = DPAGE_FAV;
 static int       s_drawer_scroll_y = 0;   /* where the open page was left */
@@ -4215,7 +4174,6 @@ static lv_obj_t *s_rail_btn[DPAGE_COUNT];
 static lv_obj_t *s_rail_img[DPAGE_COUNT];
 static lv_obj_t *s_rail_lbl[DPAGE_COUNT];
 static lv_obj_t *s_drawer_title;
-static lv_obj_t *s_drawer_door[4];       /* Manual, Guidance, SelfSpotter, Audio */
 static lv_obj_t *s_drawer_empty_lbl;
 
 // ---------------------------------------------------------------------------
@@ -4390,6 +4348,7 @@ void ui_drawer_map_set(uint64_t basic_mask, uint64_t adv_mask)
 static lv_obj_t *s_expert_btn = NULL, *s_expert_lbl = NULL;
 
 static bool      s_drawer_expert = false;
+static bool      s_drawer_any_level = false;  /* set while placing favourites */
 
 /* Is this section allowed on the screen we are on at all?
  *
@@ -4407,7 +4366,8 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
     // Basic/Advanced membership first: a section the operator has excluded from
     // the level currently on screen is gone whatever the mode rules below say.
     // Defaults reproduce the previous per-group behaviour exactly.
-    if (!((s_drawer_expert ? s_drawer_adv_mask : s_drawer_basic_mask) & (1ULL << id)))
+    if (!s_drawer_any_level &&
+        !((s_drawer_expert ? s_drawer_adv_mask : s_drawer_basic_mask) & (1ULL << id)))
         return false;
 
     if (id == DRAWER_SEC_RESMON)  return false;   // dev-only, driven by /api/cmd
@@ -5634,6 +5594,9 @@ static volatile int s_web_base_mode_req = -1;
 static volatile int s_web_variant_req = -1;
 static void web_variant_go(int variant);
 static void ui_set_base_mode(ui_mode_t next, bool animate);
+static void mb_status_paint(void);
+static bool mode_board_is_open(void);
+static bool s_qmx_safe = false;   /* the power-on gate has opened */
 
 // Is any modal window on screen? Used to stand the QMX-wait prompt down: it
 // belongs on a CLEAN surface, and it re-foregrounds itself every second, so
@@ -6171,6 +6134,14 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
                !date_confirm_modal_is_open())))
         archive_adopt_modal_tick();
     if (!s_qmx_wait_overlay) return;
+    /* Ticked before any reason to hide, because the mode board's status line
+     * reads it while the overlay itself is stood down. */
+    static qmx_prompt_gate_t s_prompt_gate;
+    s_qmx_safe = qmx_prompt_gate_tick(
+        &s_prompt_gate, s_boot_complete,
+        (uint32_t)(esp_timer_get_time() / 1000),
+        panadapter_wifi_is_enabled(), wifi_is_connected());
+    mb_status_paint();
     bool hidden = lv_obj_has_flag(s_qmx_wait_overlay, LV_OBJ_FLAG_HIDDEN);
     // Never show the "turn on your QMX" breathing overlay over the docs Reader —
     // it's an operational cue irrelevant while reading, and its 1 Hz
@@ -6189,7 +6160,7 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
     // just skipping the keepalive: the prompt is an operational cue, and the
     // operator reading a panel is not looking at the radio.
     if (reader_view_is_active() || s_sim_mode_en || s_cw_sim_en || s_drawer_open ||
-        help_triage_is_open() || any_modal_open()) {
+        help_triage_is_open() || any_modal_open() || mode_board_is_open()) {
         if (!hidden) {
             lv_anim_delete(s_qmx_wait_lbl, qmx_wait_breathe_anim_cb);
             lv_obj_add_flag(s_qmx_wait_overlay, LV_OBJ_FLAG_HIDDEN);
@@ -6231,12 +6202,7 @@ static void qmx_wait_poll_cb(lv_timer_t *t)
      * measurements are in that file's header and in
      * test/qmx_prompt_gate_harness.c, which fails against the version that
      * shipped. */
-    static qmx_prompt_gate_t s_prompt_gate;
-    const bool safe_moment = qmx_prompt_gate_tick(
-        &s_prompt_gate, s_boot_complete,
-        (uint32_t)(esp_timer_get_time() / 1000),
-        panadapter_wifi_is_enabled(), wifi_is_connected());
-    if (!safe_moment || !cat_host_is_up() || cat_is_ready()) {
+    if (!s_qmx_safe || !cat_host_is_up() || cat_is_ready()) {
         if (!hidden) {
             lv_anim_delete(s_qmx_wait_lbl, qmx_wait_breathe_anim_cb);
             lv_obj_add_flag(s_qmx_wait_overlay, LV_OBJ_FLAG_HIDDEN);
@@ -17866,7 +17832,7 @@ static void drawer_refresh_cw_profiles(void)
 }
 
 static const char *const s_page_name[DPAGE_COUNT] = {
-    "Favourites", "Station", "Radio", "Spectrum", "Screen", "Modes", "Network", "Device",
+    "Favourites", "Station", "Radio", "Transmit", "Audio", "Display", "Mode", "Network", "System",
 };
 
 static uint64_t drawer_fav_default(void)
@@ -17882,7 +17848,7 @@ static void drawer_fav_load(void)
     nvs_handle_t h;
     if (nvs_open(DRAWER_CFG_NS, NVS_READONLY, &h) != ESP_OK) return;
     uint64_t v = 0;
-    if (nvs_get_u64(h, "fav", &v) == ESP_OK) s_drawer_fav_mask = v;
+    if (nvs_get_u64(h, "fav2", &v) == ESP_OK) s_drawer_fav_mask = v;
     nvs_close(h);
 }
 
@@ -17893,7 +17859,7 @@ static void drawer_star_cb(lv_event_t *e)
     drawer_card_set_star(s_drawer_sections[id], (s_drawer_fav_mask >> id) & 1);
     nvs_handle_t h;
     if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u64(h, "fav", s_drawer_fav_mask);
+        nvs_set_u64(h, "fav2", s_drawer_fav_mask);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -17913,6 +17879,10 @@ static void drawer_cardify_all(void)
         { DRAWER_SEC_WEBRADIO,   "Web radio",       true },
         { DRAWER_SEC_DISTANCE,   "Options",         false },
         { DRAWER_SEC_SPOTS,      "Live spots",      false },
+        { DRAWER_SEC_MANUAL,     "User manual",     true },
+        { DRAWER_SEC_GUIDE,      "Need guidance?",  true },
+        { DRAWER_SEC_SPOTTER,    "SelfSpotter",     true },
+        { DRAWER_SEC_AUDIO,      "Audio settings",  true },
     };
     drawer_fav_load();
     for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
@@ -17983,23 +17953,24 @@ static void drawer_rail_build(void)
     lv_obj_add_flag(rail, UI_FLAG_NOT_HOT);
 
     static const lv_image_dsc_t *const icon[DPAGE_COUNT] = {
-        &drawer_icon_fav, &drawer_icon_station, &drawer_icon_radio, &drawer_icon_spectrum,
-        &drawer_icon_screen, &mode_icon_ft8, &drawer_icon_network, &drawer_icon_device,
+        &drawer_icon_fav, &drawer_icon_station, &drawer_icon_radio, &drawer_icon_transmit,
+        &drawer_icon_audio, &drawer_icon_display, &mode_icon_ft8, &drawer_icon_network,
+        &drawer_icon_system,
     };
     for (int i = 0; i < DPAGE_COUNT; i++) {
         lv_obj_t *b = lv_button_create(rail);
-        lv_obj_set_size(b, DRAWER_RAIL_W - 16, 83);
+        lv_obj_set_size(b, DRAWER_RAIL_W - 16, 72);
         lv_obj_set_style_radius(b, 18, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_pad_all(b, 0, 0);
         lv_obj_add_event_cb(b, drawer_rail_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         s_rail_img[i] = lv_image_create(b);
         lv_image_set_src(s_rail_img[i], icon[i]);
-        lv_obj_align(s_rail_img[i], LV_ALIGN_TOP_MID, 0, 9);
+        lv_obj_align(s_rail_img[i], LV_ALIGN_TOP_MID, 0, 5);
         s_rail_lbl[i] = lv_label_create(b);
         lv_label_set_text(s_rail_lbl[i], s_page_name[i]);
         lv_obj_set_style_text_font(s_rail_lbl[i], &lv_font_montserrat_20, 0);
-        lv_obj_align(s_rail_lbl[i], LV_ALIGN_BOTTOM_MID, 0, -8);
+        lv_obj_align(s_rail_lbl[i], LV_ALIGN_BOTTOM_MID, 0, -3);
         s_rail_btn[i] = b;
     }
 }
@@ -18008,7 +17979,7 @@ static void drawer_rail_build(void)
  * on a page that has no mode settings, and the Modes entry is then absent. */
 static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_img)
 {
-    int slot = 0;
+    int order[DPAGE_COUNT], n = 0;
     for (int i = 0; i < DPAGE_COUNT; i++) {
         lv_obj_t *b = s_rail_btn[i];
         if (!b) return;
@@ -18018,7 +17989,19 @@ static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_
             lv_label_set_text(s_rail_lbl[i], mode_name);
             lv_image_set_src(s_rail_img[i], mode_img);
         }
-        lv_obj_set_pos(b, 8, 7 + slot++ * 89);
+        /* Sorted by the label on screen (operator, 2026-12-26). */
+        int k = n++;
+        while (k > 0 && strcasecmp(lv_label_get_text(s_rail_lbl[order[k - 1]]),
+                                   lv_label_get_text(s_rail_lbl[i])) > 0) {
+            order[k] = order[k - 1];
+            k--;
+        }
+        order[k] = i;
+    }
+    for (int slot = 0; slot < n; slot++) {
+        const int i = order[slot];
+        lv_obj_t *b = s_rail_btn[i];
+        lv_obj_set_pos(b, 8, 7 + slot * 79);
         const bool sel = (i == s_drawer_page);
         const lv_color_t fg = lv_color_hex(sel ? 0x2a1c00 : 0xc9d8e6);
         lv_obj_set_style_bg_color(b, lv_color_hex(0xf0b429), 0);
@@ -18187,125 +18170,28 @@ static void drawer_build(void)
     // presets 3-across in a single row to free vertical space.
     int y = 96;
 
-    // User Manual — opens the on-device docs Reader (top of the drawer, above
-    // everything else). Full-width primary button.
+    /* Manual, guidance, SelfSpotter and audio settings: one card each, placed
+     * and starred like every other card. The top-bar long-press for audio
+     * stays. */
     {
-        lv_obj_t *btn = lv_button_create(s_drawer);
-        s_drawer_door[0] = btn;
-        lv_obj_set_size(btn, DRAWER_W - 32, 60);
-        lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(UI_COLOR_PRIMARY), 0);
-        lv_obj_set_style_radius(btn, 8, 0);
-        lv_obj_add_event_cb(btn, user_manual_pressed_cb, LV_EVENT_PRESSED, NULL);
-        lv_obj_add_event_cb(btn, user_manual_cb, LV_EVENT_CLICKED, NULL);
-        lv_obj_t *l = lv_label_create(btn);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_28, 0);
-        lv_label_set_text(l, LV_SYMBOL_FILE "  User Manual");
-        lv_obj_center(l);
-        y += 60 + 8;
-    }
-
-    // "What's wrong?" - the other way in, for someone who is stuck and does not
-    // know what the chapter is called. Directly under User Manual because they are
-    // the same door seen from two sides: one for browsing, one for a problem.
-    {
-        lv_obj_t *btn = lv_button_create(s_drawer);
-        s_drawer_door[1] = btn;
-        lv_obj_set_size(btn, DRAWER_W - 32, 60);
-        lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
-        lv_obj_set_style_border_color(btn, lv_color_hex(UI_COLOR_PRIMARY), 0);
-        lv_obj_set_style_border_width(btn, 2, 0);
-        lv_obj_set_style_radius(btn, 8, 0);
-        lv_obj_add_event_cb(btn, whats_wrong_cb, LV_EVENT_CLICKED, NULL);
-        lv_obj_t *l = lv_label_create(btn);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_28, 0);
-        // "Need guidance?", and NOT with a warning glyph: this button sits in the
-        // drawer as a permanent companion to User Manual, so most taps on it are
-        // curiosity rather than trouble. LV_SYMBOL_LIST matches what it opens - a
-        // list of topics - where LV_SYMBOL_WARNING implied something was broken.
-        lv_label_set_text(l, LV_SYMBOL_LIST "  Need guidance?");
-        lv_obj_center(l);
-        y += 60 + 20;
-    }
-
-    // SelfSpotter - the door in, replacing the top-edge swipe. Operator,
-    // 2026-09-13: "create a button in all the drawers just below the 'Need
-    // Guidance?' called SelfSpotter". Directly below the other two doors for
-    // the same reason they are grouped: all three are "go somewhere else in
-    // the app", not a setting to tune.
-    {
-        lv_obj_t *btn = lv_button_create(s_drawer);
-        s_drawer_door[2] = btn;
-        lv_obj_set_size(btn, DRAWER_W - 32, 60);
-        lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
-        lv_obj_set_style_border_color(btn, lv_color_hex(UI_COLOR_ACCENT_GOLD), 0);
-        lv_obj_set_style_border_width(btn, 2, 0);
-        lv_obj_set_style_radius(btn, 8, 0);
-        lv_obj_add_event_cb(btn, drawer_selfspotter_cb, LV_EVENT_CLICKED, NULL);
-        lv_obj_t *l = lv_label_create(btn);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_28, 0);
-        lv_label_set_text(l, LV_SYMBOL_GPS "  SelfSpotter");
-        lv_obj_center(l);
-        y += 60 + 20;
-    }
-
-    /* Audio Settings - the fourth door, directly below SelfSpotter.
-     *
-     * Operator, 2026-09-24: "it is now too flimsy to open ... too many things
-     * are happening in that top bar anyway during a Panadapter session (I
-     * often start band and freq settings instead)". He is right, and the
-     * history says why: the window's opener has now collided with something
-     * twice. Double-tapping the spectrum was tried and reverted the same
-     * session (a mistimed first tap retunes the radio); the top-bar long-press
-     * that replaced it shares its hit zones with Band/Mode/BW/Freq/Zoom, whose
-     * short-tap dropdowns are the most-used controls on the page.
-     *
-     * The drawer is the one surface that does nothing else. Placed with the
-     * other three "go somewhere else" doors rather than among the settings
-     * rows, and specifically just below SelfSpotter so it needs no scrolling -
-     * his instruction.
-     *
-     * The top-bar long-press STAYS. It is documented, people have learned it,
-     * and removing a working shortcut to fix a discoverability problem would
-     * trade one complaint for another. */
-    {
-        lv_obj_t *btn = lv_button_create(s_drawer);
-        s_drawer_door[3] = btn;
-        lv_obj_set_size(btn, DRAWER_W - 32, 60);
-        lv_obj_align(btn, LV_ALIGN_TOP_LEFT, 0, y);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x2a3138), 0);
-        lv_obj_set_style_border_color(btn, lv_color_hex(UI_COLOR_ACCENT_GOLD), 0);
-        lv_obj_set_style_border_width(btn, 2, 0);
-        lv_obj_set_style_radius(btn, 8, 0);
-        lv_obj_add_event_cb(btn, drawer_audio_settings_cb, LV_EVENT_CLICKED, NULL);
-        lv_obj_t *l = lv_label_create(btn);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_28, 0);
-        lv_label_set_text(l, LV_SYMBOL_VOLUME_MAX "  Audio Settings");
-        lv_obj_center(l);
-        y += 60 + 20;
-    }
-
-    /* One row of four pills under the title, as in the render. */
-    {
-        static const char *const name[4] = { "Manual", "Guidance", "SelfSpotter", "Audio" };
-        const int w = (DRAWER_BODY_W - 32 - 24) / 4;
-        for (int k = 0; k < 4; k++) {
-            lv_obj_t *b = s_drawer_door[k];
-            lv_obj_set_size(b, w, 62);
-            lv_obj_align(b, LV_ALIGN_TOP_LEFT, k * (w + 8), 82);
-            lv_obj_set_style_radius(b, 31, 0);
-            lv_obj_set_style_bg_color(b, lv_color_hex(0x1b2838), 0);
-            lv_obj_set_style_border_width(b, 2, 0);
-            lv_obj_set_style_border_color(b, lv_color_hex(k < 2 ? 0x2a6db5 : 0xf0b429), 0);
-            lv_obj_set_style_shadow_width(b, 0, 0);
-            lv_obj_t *l = lv_obj_get_child(b, 0);
-            lv_label_set_text(l, name[k]);
-            lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+        static const struct { uint8_t id; lv_event_cb_t cb; } door[] = {
+            { DRAWER_SEC_MANUAL,  user_manual_cb },
+            { DRAWER_SEC_GUIDE,   whats_wrong_cb },
+            { DRAWER_SEC_SPOTTER, drawer_selfspotter_cb },
+            { DRAWER_SEC_AUDIO,   drawer_audio_settings_cb },
+        };
+        for (size_t k = 0; k < sizeof(door) / sizeof(door[0]); k++) {
+            lv_obj_t *sec = drawer_section(door[k].id, y, 72);
+            lv_obj_t *btn = lv_button_create(sec);
+            if (door[k].id == DRAWER_SEC_MANUAL)
+                lv_obj_add_event_cb(btn, user_manual_pressed_cb, LV_EVENT_PRESSED, NULL);
+            lv_obj_add_event_cb(btn, door[k].cb, LV_EVENT_CLICKED, NULL);
+            lv_obj_t *l = lv_label_create(btn);
+            lv_obj_set_style_text_font(l, &lv_font_montserrat_28, 0);
+            lv_label_set_text(l, "Open");
             lv_obj_center(l);
+            y += 72;
         }
-        y = 156;
     }
 
     s_drawer_empty_lbl = lv_label_create(s_drawer);
@@ -18319,7 +18205,6 @@ static void drawer_build(void)
 
     // Everything above is fixed header; the sections start here. Recorded so the
     // FT8 reflow cannot fall out of step with this layout again.
-    s_drawer_sec_y0 = y;
 
     // Flip 180 degrees (upside-down mounting) -- kept at the very top. The
     // checkbox sits mid-row (just after the label) rather than at the right
@@ -21142,18 +21027,11 @@ static void drawer_set_mode(ui_mode_t mode)
         lv_label_set_text(s_drawer_title, s_drawer_page == DPAGE_MODE ? mode_name
                                                                       : s_page_name[s_drawer_page]);
 
-    /* The four doors belong to the Favourites page; the others start under the
-     * title band. s_drawer_sec_y0 is where the build left room for the doors. */
     const bool fav = (s_drawer_page == DPAGE_FAV);
-    for (int i = 0; i < 4; i++) {
-        if (!s_drawer_door[i]) continue;
-        if (fav) lv_obj_clear_flag(s_drawer_door[i], LV_OBJ_FLAG_HIDDEN);
-        else     lv_obj_add_flag(s_drawer_door[i], LV_OBJ_FLAG_HIDDEN);
-    }
-
-    const int top = fav ? s_drawer_sec_y0 : 90;
+    const int top = 90;
     int col_y[2] = { top, top };
     int placed = 0;
+    s_drawer_any_level = fav;
     if (fav) {
         uint64_t done = 0;
         for (size_t i = 0; i < sizeof(s_drawer_fav); i++) {
@@ -21184,6 +21062,7 @@ static void drawer_set_mode(ui_mode_t mode)
             }
         }
     }
+    s_drawer_any_level = false;
     const int y = top;
     if (s_drawer_empty_lbl) {
         if (placed == 0) {
@@ -23644,7 +23523,7 @@ void ui_request_base_mode_m(ui_mode_t m)
 #define MB_GAP           16
 #define MB_COLS           4
 #define MB_ROWS           3
-#define MB_HEADER_H      84
+#define MB_HEADER_H     120
 #define MB_TILE_H       168
 #define MB_TILE_W       ((DISPLAY_H_RES - 2 * MB_MARGIN - (MB_COLS - 1) * MB_GAP) / MB_COLS)
 #define MB_ART_BARS      12
@@ -23970,6 +23849,65 @@ static void mb_refresh(void)
     }
 }
 
+/* When it is safe to turn the radio on, said on the home page (operator,
+ * 2026-12-26). Same gate as the large prompt, which stands down here so that it
+ * does not draw across the tiles. A tap opens "Need guidance?". */
+static lv_obj_t *s_mb_status, *s_mb_status_dot, *s_mb_status_lbl;
+
+static bool mode_board_is_open(void) { return s_mb_open; }
+
+static void mb_status_paint(void)
+{
+    static int s_shown = -1;
+    if (!s_mb_status) return;
+    int st;
+    if (cat_is_ready())                        st = 3;
+    else if (!s_qmx_safe || !cat_host_is_up()) st = 0;
+    else st = (!panadapter_wifi_is_enabled() || wifi_is_connected()) ? 1 : 2;
+    if (st == s_shown) return;
+    s_shown = st;
+    static const char *const txt[4] = {
+        "Starting... keep the QMX off",
+        "Turn on or reboot your QMX/+ now",
+        "No WiFi - turn on or reboot your QMX/+ now",
+        "QMX connected",
+    };
+    const uint32_t c = st == 0 ? 0x8fa3b8 : st == 3 ? 0x4fd17a : 0xf0b429;
+    lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
+    lv_obj_set_style_text_opa(s_mb_status_lbl, LV_OPA_COVER, 0);
+    lv_label_set_text(s_mb_status_lbl, txt[st]);
+    lv_obj_set_style_text_color(s_mb_status_lbl, lv_color_hex(c), 0);
+    lv_obj_set_style_border_color(s_mb_status_dot, lv_color_hex(c), 0);
+    lv_obj_set_style_bg_color(s_mb_status_dot, lv_color_hex(c), 0);
+    lv_obj_set_style_bg_opa(s_mb_status_dot, st == 0 ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    if (st == 1 || st == 2) qmx_wait_start_breathing(s_mb_status_lbl);
+}
+
+static void mb_status_cb(lv_event_t *e)
+{
+    (void)e;
+    left_drawer_close();
+    help_triage_open();
+}
+
+static void mb_status_build(void)
+{
+    s_mb_status = lv_obj_create(s_mb);
+    lv_obj_remove_style_all(s_mb_status);
+    lv_obj_set_size(s_mb_status, LV_SIZE_CONTENT, 80);
+    lv_obj_align(s_mb_status, LV_ALIGN_TOP_RIGHT, -(MB_MARGIN + 8), 20);
+    lv_obj_set_flex_flow(s_mb_status, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s_mb_status, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s_mb_status, 14, 0);
+    lv_obj_clear_flag(s_mb_status, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_mb_status, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_mb_status, mb_status_cb, LV_EVENT_CLICKED, NULL);
+    s_mb_status_dot = mb_box(s_mb_status, 0, 0, 22, 22, 0x8fa3b8, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_border_width(s_mb_status_dot, 3, 0);
+    s_mb_status_lbl = mb_label(s_mb_status, 0, 0, &lv_font_montserrat_28, 0x8fa3b8, "");
+    mb_status_paint();
+}
+
 static void left_drawer_build(void)
 {
     if (s_mb) return;                   /* lazy, like the settings drawer */
@@ -23987,7 +23925,8 @@ static void left_drawer_build(void)
     lv_obj_add_flag(s_mb, UI_FLAG_NOT_HOT);
 
     /* No close button: the operator always picks one of the 12 (2026-12-18). */
-    mb_label(s_mb, MB_MARGIN + 8, 16, &lv_font_montserrat_48, UI_COLOR_TEXT, "Choose a mode");
+    mb_label(s_mb, MB_MARGIN + 8, 32, &lv_font_montserrat_48, UI_COLOR_TEXT, "QRP-ATLAS");
+    mb_status_build();
 
     for (int m = 0; m < LD_M_N; m++) {
         const int col = m % MB_COLS, row = m / MB_COLS;
@@ -24012,18 +23951,28 @@ static void left_drawer_build(void)
         mb_art(t, m);
         s_mb_sub[m] = mb_label(t, 18, MB_ART_Y + MB_ART_H + 10, &lv_font_montserrat_22,
                                UI_COLOR_TEXT_MUTED, LD_MODES[m].sub);
-        s_mb_dot[m] = mb_box(t, 18 + MB_ART_W + 40, MB_ART_Y + MB_ART_H / 2 - 10, 20, 20, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+        s_mb_dot[m] = mb_box(t, MB_TILE_W - 20 - 14, MB_ART_Y + MB_ART_H / 2 - 10, 20, 20, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
         lv_obj_add_flag(s_mb_dot[m], LV_OBJ_FLAG_HIDDEN);
         s_mb_tile[m] = t;
     }
 
-    /* The legend: one dot and one name per group, under the wall. */
-    const int ly = MB_HEADER_H + MB_ROWS * MB_TILE_H + (MB_ROWS - 1) * MB_GAP + 22;
+    /* The legend: one dot and one name per group under the wall, and at the
+     * right what the gold dot on a tile means. */
+    const int ly = MB_HEADER_H + MB_ROWS * MB_TILE_H + (MB_ROWS - 1) * MB_GAP + 18;
+    int x = MB_MARGIN + 8;
     for (int g = 0; g < MB_N_GROUPS; g++) {
-        const int x = MB_MARGIN + 8 + g * 300;
         mb_box(s_mb, x, ly, 32, 32, MB_GROUPS[g].colour, LV_OPA_COVER, LV_RADIUS_CIRCLE);
-        mb_label(s_mb, x + 44, ly + 3, &lv_font_montserrat_22, UI_COLOR_TEXT_MUTED, MB_GROUPS[g].name);
+        lv_obj_t *l = mb_label(s_mb, x + 44, ly + 3, &lv_font_montserrat_22,
+                               UI_COLOR_TEXT_MUTED, MB_GROUPS[g].name);
+        lv_obj_update_layout(l);
+        x += 44 + lv_obj_get_width(l) + 48;
     }
+    lv_obj_t *l = mb_label(s_mb, 0, ly + 3, &lv_font_montserrat_22,
+                           UI_COLOR_TEXT_MUTED, "Last active mode");
+    lv_obj_update_layout(l);
+    const int lx = DISPLAY_H_RES - MB_MARGIN - 8 - lv_obj_get_width(l);
+    lv_obj_set_x(l, lx);
+    mb_box(s_mb, lx - 32, ly + 6, 20, 20, 0xf0b429, LV_OPA_COVER, LV_RADIUS_CIRCLE);
 }
 
 static void left_drawer_open(void)
@@ -24052,6 +24001,20 @@ static void left_drawer_close(void)
     lv_obj_set_style_opa(s_mb, LV_OPA_COVER, 0);
     lv_obj_add_flag(s_mb, LV_OBJ_FLAG_HIDDEN);
     s_mb_open = false;
+}
+
+/* The mode board is the home page: every boot starts on it (operator,
+ * 2026-12-26). The saved page is restored underneath, so it is the one marked
+ * as last active. */
+void ui_show_home(void)
+{
+    if (!display_lock(2000)) {
+        ESP_LOGW(TAG, "home page not shown: display busy");
+        return;
+    }
+    left_drawer_open();
+    onboarding_raise();   /* first boot: the WiFi question stays on top */
+    display_unlock();
 }
 
 /* ui_advance_page() - the 4-stop swipe carousel - WAS HERE AND IS GONE.

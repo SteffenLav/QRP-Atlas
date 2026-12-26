@@ -51,7 +51,16 @@ int main(void)
         qmx_prompt_gate_t g = {0};
         CHECK(!TICK(g, true,  9500, true, false), "shown while WiFi still associating");
         CHECK(!TICK(g, true, 14000, true, false), "shown while WiFi still associating");
-        CHECK( TICK(g, true, 15500, true, true),  "not shown once WiFi is up");
+        CHECK(!TICK(g, true, 15500, true, true),  "shown the instant the IP arrived");
+        CHECK(!TICK(g, true, 15500 + QMX_PROMPT_IP_SETTLE_MS - 1, true, true), "shown one tick early");
+        CHECK( TICK(g, true, 15500 + QMX_PROMPT_IP_SETTLE_MS, true, true), "not shown once the IP settled");
+    }
+    {   /* a connection that drops before settling starts over */
+        qmx_prompt_gate_t g = {0};
+        CHECK(!TICK(g, true, 10000, true, true),  "shown at the first IP");
+        CHECK(!TICK(g, true, 12000, true, false), "shown with no IP");
+        CHECK(!TICK(g, true, 20000, true, true),  "old connection time was kept");
+        CHECK( TICK(g, true, 25000, true, true),  "new connection did not settle");
     }
 
     /* 3. ⛔ THE REGRESSION. WiFi enabled, never associates - no credentials,
@@ -78,8 +87,10 @@ int main(void)
         qmx_prompt_gate_t g = {0};
         CHECK(!TICK(g, false, 40000, true, false), "shown before boot on a slow start");
         CHECK(!TICK(g, true,  40000, true, false), "boot complete alone must not show it");
-        CHECK(!TICK(g, true,  69000, true, false), "grace measured from power-on, not boot");
-        CHECK( TICK(g, true,  70000, true, false), "not shown after grace from boot complete");
+        CHECK(!TICK(g, true,  39999 + QMX_PROMPT_WIFI_GRACE_MS, true, false),
+              "grace measured from power-on, not boot");
+        CHECK( TICK(g, true,  40000 + QMX_PROMPT_WIFI_GRACE_MS, true, false),
+               "not shown after grace from boot complete");
     }
 
     /* 6. ⛔ IT LATCHES. The hosted C6 link dies mid-session (Bryan N0LUF) and
@@ -87,7 +98,8 @@ int main(void)
      *    must not vanish: the boot-time hazard is long past. */
     {
         qmx_prompt_gate_t g = {0};
-        CHECK( TICK(g, true, 15500, true, true),  "not shown once WiFi is up");
+        CHECK(!TICK(g, true, 15500, true, true),  "shown the instant the IP arrived");
+        CHECK( TICK(g, true, 20500, true, true),  "not shown once the IP settled");
         CHECK( TICK(g, true, 90000, true, false), "re-hidden when the WiFi link dropped");
         CHECK( TICK(g, true, 95000, false, false), "re-hidden when WiFi was switched off");
     }
