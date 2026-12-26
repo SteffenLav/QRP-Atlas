@@ -68,6 +68,7 @@ void ui_apply_saved_mode_view(void);
 void ui_apply_saved_mode_start(void);
 void ui_show_home(void);          /* the mode board; called once at boot */
 void ui_home_ready(void);   /* end of start-up: tiles accept taps */
+void ui_splash_fade(int brightness_pct);   /* ends the start-up splash */
 
 // Phase 4/5 hooks (stubs for now)
 void ui_update_frequency(uint32_t freq_hz);

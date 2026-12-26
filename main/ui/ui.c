@@ -24036,23 +24036,54 @@ static void left_drawer_close(void)
 /* The mode board is the home page: every boot starts on it (operator,
  * 2026-12-26). The saved page is restored underneath, so it is the one marked
  * as last active. */
-/* Splash (operator, 2026-12-26). At start-up: the name for 2 s, a 1 s
- * fade to dark, 0.5 s dark, then the home page at once - no cross-fade. Ink is the watermark's blue, brighter (operator). It sits on
- * lv_layer_top() so no start-up overlay or toast can be drawn over the name,
- * and it swallows touches until it is gone. */
+/* Splash (operator, 2026-12-26). At start-up: the name for 2 s, a 1 s fade to
+ * dark, 0.5 s dark, then the home page at once. Ink is the watermark's blue,
+ * brighter (operator). It sits on lv_layer_top() so no start-up overlay or
+ * toast can be drawn over the name, and it swallows touches until it is gone.
+ *
+ * ⛔ The fade is the BACKLIGHT, not LVGL opacity: each opacity level redraws
+ * the screen, and on the glass that was 3-4 visible steps. */
 #define SPLASH_INK        0x5A96DC
 #define UI_SPLASH_VERSION "2.5.0"   /* shown to the user: bump at each release */
 #define SPLASH_HOLD_MS    2000
-#define SPLASH_REVEAL_MS  500       /* display_fade_in_backlight() runs first */
-#define SPLASH_FADE_MS    1000
-#define SPLASH_DARK_MS    500
+#define SPLASH_FADE_STEPS 100       /* x 10 ms = 1 s */
+#define SPLASH_DARK_MS    500       /* the home page is drawn during this */
 
 extern const lv_image_dsc_t g_splash_img;
 
-/* The text has faded out. The dark cover stays, then goes in one step. */
-static void splash_done_cb(lv_anim_t *a)
+static lv_obj_t *s_boot_splash;
+
+static void splash_fade_task(void *arg)
 {
-    lv_obj_delete_delayed(lv_obj_get_parent((lv_obj_t *)a->var), SPLASH_DARK_MS);
+    const int pct = (int)(intptr_t)arg;
+    vTaskDelay(pdMS_TO_TICKS(SPLASH_HOLD_MS));
+    TickType_t tick = xTaskGetTickCount();
+    for (int i = SPLASH_FADE_STEPS - 1; i >= 0; i--) {
+        vTaskDelayUntil(&tick, pdMS_TO_TICKS(10));
+        display_set_brightness(pct * i / SPLASH_FADE_STEPS);
+    }
+    if (display_lock(5000)) {
+        if (s_boot_splash) lv_obj_delete(s_boot_splash);
+        s_boot_splash = NULL;
+        display_unlock();
+    }
+    vTaskDelay(pdMS_TO_TICKS(SPLASH_DARK_MS));
+    display_set_brightness(pct);
+    vTaskDelete(NULL);
+}
+
+/* Call once, with the backlight already at the user's level. */
+void ui_splash_fade(int brightness_pct)
+{
+    if (xTaskCreate(splash_fade_task, "splash", 3072,
+                    (void *)(intptr_t)brightness_pct, 5, NULL) == pdPASS) {
+        return;
+    }
+    if (display_lock(2000)) {   /* no task: drop the splash, keep the light */
+        if (s_boot_splash) lv_obj_delete(s_boot_splash);
+        s_boot_splash = NULL;
+        display_unlock();
+    }
 }
 
 static void splash_show(bool boot)
@@ -24065,39 +24096,25 @@ static void splash_show(bool boot)
     lv_obj_add_flag(s, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
 
-    lv_obj_t *text = lv_obj_create(s);   /* what fades; the cover does not */
-    lv_obj_remove_style_all(text);
-    lv_obj_set_size(text, DISPLAY_H_RES, DISPLAY_V_RES);
-    lv_obj_clear_flag(text, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_clear_flag(text, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *title = lv_image_create(text);
+    lv_obj_t *title = lv_image_create(s);
     lv_image_set_src(title, &g_splash_img);
     lv_obj_set_style_image_recolor(title, lv_color_hex(SPLASH_INK), 0);
     lv_obj_set_style_image_recolor_opa(title, LV_OPA_COVER, 0);
     lv_obj_set_style_image_opa(title, LV_OPA_COVER, 0);
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
 
-    lv_obj_t *by = lv_label_create(text);
+    lv_obj_t *by = lv_label_create(s);
     lv_label_set_text(by, "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV");
     lv_obj_set_style_text_font(by, &lv_font_montserrat_32, 0);
     lv_obj_set_style_text_color(by, lv_color_hex(SPLASH_INK), 0);
     lv_obj_set_style_text_opa(by, LV_OPA_COVER, 0);
     lv_obj_align(by, LV_ALIGN_CENTER, 0, g_splash_img.header.h / 2 + 20);
 
-    if (!boot) {
+    if (boot) {
+        s_boot_splash = s;          /* ui_splash_fade() removes it */
+    } else {
         lv_obj_add_event_cb(s, splash_close_cb, LV_EVENT_CLICKED, NULL);
-        return;
     }
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, text);
-    lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
-    lv_anim_set_exec_cb(&a, mb_fade_cb);
-    lv_anim_set_delay(&a, SPLASH_REVEAL_MS + SPLASH_HOLD_MS);
-    lv_anim_set_duration(&a, SPLASH_FADE_MS);
-    lv_anim_set_completed_cb(&a, splash_done_cb);
-    lv_anim_start(&a);
 }
 
 void ui_show_home(void)

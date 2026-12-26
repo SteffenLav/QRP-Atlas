@@ -460,6 +460,7 @@ void app_main(void)
     }
 
     display_fade_in_backlight(cfg->brightness_pct);  // reveal the app over 500ms instead of an instant flash
+    ui_splash_fade(cfg->brightness_pct);
 
     // === BENCH HOOK - MUST be 0 in shipping builds =======================
     // Opens the Reader at boot so the built-in manual can be screenshotted via
