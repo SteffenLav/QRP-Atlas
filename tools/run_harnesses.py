@@ -46,6 +46,8 @@ def main():
     env = dict(os.environ)
     if GCCDIR and GCCDIR.is_dir():
         env["PATH"] = str(GCCDIR) + os.pathsep + env["PATH"]
+    # Searched after every -I: supplies esp_attr.h to files that need only that.
+    env["C_INCLUDE_PATH"] = str(ROOT / "test" / "stub")
 
     out = Path(tempfile.mkdtemp())
     npass = nfail = nskip = 0
@@ -92,7 +94,11 @@ def main():
         exe = out / (name + ".exe")
         # A Windows path in the REPLACEMENT is not a template - "C:\Users" would
         # be read as an escape. Pass a function so it is taken literally.
-        cmd = re.sub(r"-o\s+\S+", lambda _m: f'-o "{exe.as_posix()}"', cmd, count=1)
+        cmd, had_o = re.subn(r"-o\s+\S+", lambda _m: f'-o "{exe.as_posix()}"', cmd, count=1)
+        # A header with no -o used to leave a.exe in the repo root and read as
+        # BUILD FAIL with an empty message (nine harnesses, 2026-12-26).
+        if not had_o:
+            cmd += f' -o "{exe.as_posix()}"'
 
         # Some headers document their command as run FROM test/ (relative paths
         # like "psk_harness.c" or "../main/adif/lotw_tq8.c"), others from the

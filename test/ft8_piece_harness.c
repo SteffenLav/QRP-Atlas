@@ -11,6 +11,7 @@
  *          passes) and -DMAXOSD (-1 = BP only, 2 = ft8b's OSD)
  * One pass, no subtraction, no AP, so the two differ only in the piece.
  *
+ * Not a pass/fail harness: it needs a WAV and prints numbers.
  * Prints, per WAV:  BASE\t<text>   PIECE\t<text>
  * and on stderr the per-candidate timing of each side.
  *

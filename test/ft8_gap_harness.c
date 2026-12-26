@@ -8,6 +8,7 @@
  *                                         jt9's OWN frequency and DT
  * tools/wsjtx_port/gap_analysis.py does the classification.
  *
+ * Not a pass/fail harness: it needs a WAV and a target list.
  * Usage: ft8_gap_harness <wav> <targets.txt>   (lines: "<freq> <dt> <text>")
  *
  * gcc -O2 -DFT8_DECODER_WSJTX -DWSX_PIECE_ONLY -o gap.exe test/ft8_gap_harness.c

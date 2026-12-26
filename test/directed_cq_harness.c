@@ -2,7 +2,7 @@
  * classifier is judged by reading its output rather than by reasoning about it.
  *
  *   gcc -I main -o /tmp/dcq test/directed_cq_harness.c \
- *       main/ft8_directed_cq.c main/util/geo_coords.c
+ *       main/ft8_directed_cq.c main/util/geo_coords.c main/util/dxcc.c
  *   /tmp/dcq
  *
  * It is the measurement behind the header's claim that the thing is

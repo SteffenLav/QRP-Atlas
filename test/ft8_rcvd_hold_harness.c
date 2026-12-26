@@ -1,6 +1,6 @@
 // Host harness for main/ft8_rcvd_hold.c - links the REAL functions, not a copy.
 //
-//   gcc -std=c11 -Wall -Wextra -I../main -o ft8_rcvd_hold.exe
+//   gcc -std=c11 -Wall -Wextra -I../main -o ft8_rcvd_hold.exe \
 //       ft8_rcvd_hold_harness.c ../main/ft8_rcvd_hold.c
 //
 // Replays the two QSOs of 2026-11-25 that logged with no RST_RCVD, with the
