@@ -23913,6 +23913,21 @@ static void mb_status_build(void)
     mb_status_paint();
 }
 
+static void splash_show(bool boot);
+
+/* Tapping the name on the home page brings the splash back (operator,
+ * 2026-12-26); it then stays until it is tapped. */
+static void splash_open_cb(lv_event_t *e)
+{
+    (void)e;
+    splash_show(false);
+}
+
+static void splash_close_cb(lv_event_t *e)
+{
+    lv_obj_delete_async((lv_obj_t *)lv_event_get_current_target(e));
+}
+
 static void left_drawer_build(void)
 {
     if (s_mb) return;                   /* lazy, like the settings drawer */
@@ -23935,6 +23950,12 @@ static void left_drawer_build(void)
     lv_obj_t *tm = mb_label(s_mb, 0, 0, &lv_font_montserrat_20, UI_COLOR_TEXT, "TM");
     lv_obj_update_layout(brand);
     lv_obj_align_to(tm, brand, LV_ALIGN_OUT_RIGHT_TOP, 4, 4);
+    lv_obj_t *const tap[] = { brand, tm };
+    for (int i = 0; i < 2; i++) {
+        lv_obj_add_flag(tap[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_ext_click_area(tap[i], 24);
+        lv_obj_add_event_cb(tap[i], splash_open_cb, LV_EVENT_CLICKED, NULL);
+    }
     mb_status_build();
 
     for (int m = 0; m < LD_M_N; m++) {
@@ -24015,15 +24036,15 @@ static void left_drawer_close(void)
 /* The mode board is the home page: every boot starts on it (operator,
  * 2026-12-26). The saved page is restored underneath, so it is the one marked
  * as last active. */
-/* Start-up splash (operator, 2026-12-26): the name for 2 s, then it fades and
- * leaves the home page. Ink is the watermark's blue, brighter (operator). It sits on
+/* Splash (operator, 2026-12-26). At start-up: the name for 2 s, then a 1 s
+ * fade to the home page. Ink is the watermark's blue, brighter (operator). It sits on
  * lv_layer_top() so no start-up overlay or toast can be drawn over the name,
  * and it swallows touches until it is gone. */
 #define SPLASH_INK        0x5A96DC
 #define UI_SPLASH_VERSION "2.5.0"   /* shown to the user: bump at each release */
 #define SPLASH_HOLD_MS    2000
 #define SPLASH_REVEAL_MS  500       /* display_fade_in_backlight() runs first */
-#define SPLASH_FADE_MS    600
+#define SPLASH_FADE_MS    1000
 
 extern const lv_image_dsc_t g_splash_img;
 
@@ -24032,7 +24053,7 @@ static void splash_done_cb(lv_anim_t *a)
     lv_obj_delete((lv_obj_t *)a->var);
 }
 
-static void splash_show(void)
+static void splash_show(bool boot)
 {
     lv_obj_t *s = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(s);
@@ -24056,6 +24077,10 @@ static void splash_show(void)
     lv_obj_set_style_text_opa(by, LV_OPA_COVER, 0);
     lv_obj_align(by, LV_ALIGN_CENTER, 0, g_splash_img.header.h / 2 + 20);
 
+    if (!boot) {
+        lv_obj_add_event_cb(s, splash_close_cb, LV_EVENT_CLICKED, NULL);
+        return;
+    }
     lv_anim_t a;
     lv_anim_init(&a);
     lv_anim_set_var(&a, s);
@@ -24078,7 +24103,7 @@ void ui_show_home(void)
         lv_anim_delete(s_mb, mb_fade_cb);
         mb_fade_cb(s_mb, LV_OPA_COVER);
     }
-    splash_show();
+    splash_show(true);
     display_unlock();
 }
 
