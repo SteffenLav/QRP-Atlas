@@ -1,0 +1,237 @@
+#include <string.h>
+#include <stdint.h>
+#include "drawer_cards.h"
+#include "drawer_icons.h"
+
+#define INNER   (DRAWER_CARD_W - 2 * 14 - 2 * 2)
+#define GOLD    0xf0b429
+#define GOLD_FG 0x2a1c00
+#define PILL_BG 0x1b2838
+#define SW_W    96
+/* marks our own objects so sync can find them */
+#define FLAG_PILLS LV_OBJ_FLAG_USER_3
+#define FLAG_STAR  LV_OBJ_FLAG_USER_4
+#define MAX_KIDS   32
+
+static void pill_paint(lv_obj_t *b, bool sel)
+{
+    lv_obj_set_style_bg_color(b, lv_color_hex(sel ? GOLD : PILL_BG), 0);
+    lv_obj_set_style_text_color(b, lv_color_hex(sel ? GOLD_FG : 0xffffff), 0);
+}
+
+static void pill_cb(lv_event_t *e)
+{
+    lv_obj_t *b = lv_event_get_target(e);
+    lv_obj_t *box = lv_obj_get_parent(b);
+    lv_obj_t *dd = lv_obj_get_user_data(box);
+    lv_dropdown_set_selected(dd, (uint32_t)lv_obj_get_index(b));
+    lv_obj_send_event(dd, LV_EVENT_VALUE_CHANGED, NULL);   /* the existing handler */
+    drawer_card_sync(lv_obj_get_parent(box));
+}
+
+/* FNV-1a of the option list, so a changed list is rebuilt. */
+static uint32_t opt_hash(const char *s)
+{
+    uint32_t h = 2166136261u;
+    while (*s) h = (h ^ (uint8_t)*s++) * 16777619u;
+    return h;
+}
+
+static void pills_build(lv_obj_t *box, lv_obj_t *dd)
+{
+    lv_obj_clean(box);
+    const char *opts = lv_dropdown_get_options(dd);
+    int longest = 0, n = 0;
+    for (const char *p = opts; ; p++) {
+        if (*p == '\n' || !*p) { if (n > longest) longest = n; n = 0; if (!*p) break; }
+        else n++;
+    }
+    const int w = longest <= 7 ? (INNER - 16) / 3 : longest <= 13 ? (INNER - 8) / 2 : INNER;
+    for (const char *p = opts; *p; ) {
+        const char *e = strchr(p, '\n');
+        const int len = e ? (int)(e - p) : (int)strlen(p);
+        char text[64];
+        lv_snprintf(text, sizeof(text), "%.*s", len, p);
+        lv_obj_t *b = lv_button_create(box);
+        lv_obj_set_size(b, w, 52);
+        lv_obj_set_style_radius(b, 26, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 2, 0);
+        lv_obj_add_event_cb(b, pill_cb, LV_EVENT_CLICKED, NULL);
+        lv_obj_t *l = lv_label_create(b);
+        lv_label_set_text(l, text);
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+        lv_obj_center(l);
+        p += len + (e ? 1 : 0);
+    }
+}
+
+void drawer_card_sync(lv_obj_t *sec)
+{
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *box = lv_obj_get_child(sec, i);
+        if (!lv_obj_has_flag(box, FLAG_PILLS)) continue;
+        lv_obj_t *dd = lv_obj_get_user_data(box);
+        const bool hide = lv_obj_has_flag(dd, LV_OBJ_FLAG_HIDDEN);
+        if (hide != lv_obj_has_flag(box, LV_OBJ_FLAG_HIDDEN)) {
+            if (hide) lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+            else      lv_obj_clear_flag(box, LV_OBJ_FLAG_HIDDEN);
+        }
+        /* the hash lives on the first pill */
+        const uint32_t h = opt_hash(lv_dropdown_get_options(dd));
+        lv_obj_t *first = lv_obj_get_child(box, 0);
+        if (!first || (uint32_t)(uintptr_t)lv_obj_get_user_data(first) != h) {
+            pills_build(box, dd);
+            first = lv_obj_get_child(box, 0);
+            if (first) lv_obj_set_user_data(first, (void *)(uintptr_t)h);
+        }
+        const uint32_t sel = lv_dropdown_get_selected(dd);
+        const uint32_t cnt = lv_obj_get_child_count(box);
+        for (uint32_t k = 0; k < cnt; k++) pill_paint(lv_obj_get_child(box, k), k == sel);
+    }
+}
+
+void drawer_card_set_star(lv_obj_t *sec, bool on)
+{
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *b = lv_obj_get_child(sec, i);
+        if (!lv_obj_has_flag(b, FLAG_STAR)) continue;
+        lv_obj_t *img = lv_obj_get_child(b, 0);
+        lv_image_set_src(img, on ? &drawer_icon_favon : &drawer_icon_fav);
+        lv_obj_set_style_image_recolor(img, lv_color_hex(on ? GOLD : 0x6f8399), 0);
+    }
+}
+
+static void style_title(lv_obj_t *l)
+{
+    lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(GOLD), 0);
+    lv_obj_set_width(l, INNER - 44);            /* leaves the star its corner */
+}
+
+static void style_button(lv_obj_t *b, int w)
+{
+    lv_obj_set_width(b, w);
+    lv_obj_set_height(b, LV_SIZE_CONTENT);
+    lv_obj_set_style_min_height(b, 56, 0);
+    lv_obj_set_style_radius(b, 26, 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_set_style_pad_all(b, 8, 0);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (l && lv_obj_check_type(l, &lv_label_class)) {
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+        lv_obj_set_width(l, w - 20);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(l);
+    }
+}
+
+void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
+                       lv_event_cb_t star_cb, int id)
+{
+    lv_obj_t *kid[MAX_KIDS];
+    int n = (int)lv_obj_get_child_count(sec);
+    if (n > MAX_KIDS) n = MAX_KIDS;
+    int buttons = 0, others = 0;
+    for (int i = 0; i < n; i++) {
+        kid[i] = lv_obj_get_child(sec, i);
+        if (lv_obj_check_type(kid[i], &lv_button_class)) buttons++; else others++;
+    }
+    open = open && buttons == 1 && others == 0;
+
+    lv_obj_set_size(sec, DRAWER_CARD_W, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_color(sec, lv_color_hex(0x16314d), 0);
+    lv_obj_set_style_bg_opa(sec, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(sec, lv_color_hex(0x2a4b6e), 0);
+    lv_obj_set_style_border_width(sec, 2, 0);
+    lv_obj_set_style_radius(sec, 20, 0);
+    lv_obj_set_style_pad_all(sec, 14, 0);
+    lv_obj_set_style_pad_row(sec, 10, 0);
+    lv_obj_set_style_pad_column(sec, 8, 0);
+    lv_obj_set_flex_flow(sec, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(sec, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+
+    bool titled = false;
+    if (title) {
+        lv_obj_t *t = lv_label_create(sec);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
+        lv_label_set_text(t, title);
+        lv_obj_move_to_index(t, 0);
+        style_title(t);
+        titled = true;
+    }
+
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *c = kid[i];
+        const bool sw_next = i + 1 < n && lv_obj_check_type(kid[i + 1], &lv_switch_class);
+        const bool sw_prev = i > 0 && lv_obj_check_type(kid[i - 1], &lv_switch_class);
+        if (lv_obj_check_type(c, &lv_label_class)) {
+            lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
+            if (!titled && i == 0) { style_title(c); titled = true; continue; }
+            if (lv_obj_get_style_text_font(c, 0) == &lv_font_montserrat_28)
+                lv_obj_set_style_text_font(c, &lv_font_montserrat_24, 0);
+            lv_obj_set_width(c, sw_next || sw_prev ? INNER - SW_W - 8 : INNER);
+        } else if (lv_obj_check_type(c, &lv_switch_class)) {
+            /* right-hand side: alone on its row it needs the margin */
+            const bool beside = i > 1 && lv_obj_check_type(kid[i - 1], &lv_label_class);
+            lv_obj_set_style_margin_left(c, beside ? 0 : INNER - SW_W, 0);
+        } else if (lv_obj_check_type(c, &lv_slider_class)) {
+            lv_obj_set_width(c, INNER - 40);
+            lv_obj_set_style_margin_hor(c, 20, 0);
+            lv_obj_set_style_margin_ver(c, 12, 0);
+            lv_obj_set_style_translate_y(c, 0, LV_PART_MAIN);
+            lv_obj_set_style_pad_right(c, 0, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(c, lv_color_hex(0x0e1b2a), LV_PART_MAIN);
+            lv_obj_set_style_bg_opa(c, LV_OPA_COVER, LV_PART_MAIN);
+            lv_obj_set_style_bg_color(c, lv_color_hex(GOLD), LV_PART_INDICATOR);
+            lv_obj_set_style_bg_color(c, lv_color_hex(0xffffff), LV_PART_KNOB);
+        } else if (lv_obj_check_type(c, &lv_dropdown_class)) {
+            if (lv_dropdown_get_option_count(c) > 10) { lv_obj_set_width(c, INNER); continue; }
+            lv_obj_t *box = lv_obj_create(sec);
+            lv_obj_remove_style_all(box);
+            lv_obj_set_size(box, INNER, LV_SIZE_CONTENT);
+            lv_obj_set_style_pad_row(box, 8, 0);
+            lv_obj_set_style_pad_column(box, 8, 0);
+            lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW_WRAP);
+            lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(box, FLAG_PILLS);
+            lv_obj_set_user_data(box, c);
+            lv_obj_move_to_index(box, lv_obj_get_index(c) + 1);
+            /* The dropdown keeps the value and the handler; only the pills show.
+             * Its HIDDEN flag stays the callers' to set. */
+            lv_obj_add_flag(c, LV_OBJ_FLAG_IGNORE_LAYOUT);
+            lv_obj_clear_flag(c, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_size(c, 1, 1);
+            lv_obj_set_style_opa(c, LV_OPA_TRANSP, 0);
+        } else if (lv_obj_check_type(c, &lv_button_class)) {
+            if (open) {
+                lv_obj_t *l = lv_obj_get_child(c, 0);
+                if (l) lv_label_set_text(l, "Open");
+                style_button(c, 120);
+                lv_obj_set_style_bg_color(c, lv_color_hex(0x2e9e5b), 0);
+                lv_obj_set_style_border_width(c, 0, 0);
+                lv_obj_set_style_margin_left(c, INNER - 120, 0);
+            } else {
+                style_button(c, buttons >= 2 && others == 0 ? (INNER - 8) / 2 : INNER);
+            }
+        } else {
+            lv_obj_set_width(c, INNER);
+        }
+    }
+
+    lv_obj_t *star = lv_button_create(sec);
+    lv_obj_remove_style_all(star);
+    lv_obj_add_flag(star, LV_OBJ_FLAG_IGNORE_LAYOUT);
+    lv_obj_add_flag(star, FLAG_STAR);
+    lv_obj_set_size(star, 56, 52);
+    lv_obj_align(star, LV_ALIGN_TOP_RIGHT, 12, -10);
+    lv_obj_add_event_cb(star, star_cb, LV_EVENT_CLICKED, (void *)(intptr_t)id);
+    lv_obj_t *img = lv_image_create(star);
+    lv_obj_center(img);
+    lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
+    drawer_card_set_star(sec, false);
+    drawer_card_sync(sec);
+}

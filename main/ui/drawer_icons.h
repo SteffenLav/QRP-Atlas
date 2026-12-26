@@ -9,3 +9,4 @@ extern const lv_image_dsc_t drawer_icon_spectrum;
 extern const lv_image_dsc_t drawer_icon_screen;
 extern const lv_image_dsc_t drawer_icon_network;
 extern const lv_image_dsc_t drawer_icon_device;
+extern const lv_image_dsc_t drawer_icon_favon;

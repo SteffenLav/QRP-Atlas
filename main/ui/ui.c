@@ -8,6 +8,7 @@
 #include "webradio_modal.h"
 #include "mode_icons.h"
 #include "drawer_icons.h"
+#include "drawer_cards.h"
 #include "ui_theme.h"
 #include "gps_status_view.h"   // tapping the UTC field opens the GPS page
 #include "cw_decode.h"   /* the QMX decodes CW itself; this just shows it */
@@ -116,7 +117,8 @@ static const char *TAG = "ui";
 /* The side rail sits LEFT of the 520 px of settings. It is the drawer's own left
  * padding, so every section keeps its x=0 and its DRAWER_W layout. */
 #define DRAWER_RAIL_W   150
-#define DRAWER_FULL_W   (DRAWER_W + DRAWER_RAIL_W)
+#define DRAWER_FULL_W   920        /* as in the approved render: rail at x=360 */
+#define DRAWER_BODY_W   (DRAWER_FULL_W - DRAWER_RAIL_W)
 #define BOTTOM_BAR_H    36
 /* ⭐ THE SPECTRUM HEIGHT IS A VARIABLE, NOT A CONSTANT (T216, Robert VE7ZN).
  *
@@ -4199,13 +4201,16 @@ static const uint8_t s_group_page[] = {
     DPAGE_MODE, DPAGE_MODE, DPAGE_MODE, DPAGE_SPECTRUM,
 };
 _Static_assert(sizeof(s_group_page) == N_DRAWER_GROUPS, "a drawer group has no rail page");
-/* The Favourites page. Fixed until the stars are built. */
+/* The Favourites page: the starred cards. These are the first-boot stars, and
+ * their order is the order on the page; others follow in group order. */
 static const uint8_t s_drawer_fav[] = {
     DRAWER_SEC_TUNE2, DRAWER_SEC_QMXVOL, DRAWER_SEC_BRIGHTNESS,
     DRAWER_SEC_OUTPWR, DRAWER_SEC_WIFI, DRAWER_SEC_STILL,
 };
 static int       s_drawer_page = DPAGE_FAV;
 static int       s_drawer_scroll_y = 0;   /* where the open page was left */
+static uint64_t  s_drawer_fav_mask;
+static lv_timer_t *s_drawer_sync_timer;
 static lv_obj_t *s_rail_btn[DPAGE_COUNT];
 static lv_obj_t *s_rail_img[DPAGE_COUNT];
 static lv_obj_t *s_rail_lbl[DPAGE_COUNT];
@@ -9004,7 +9009,7 @@ static bool bottom_grip_tap(lv_event_t *e, int start_x)
     /* ⛔ NOT WHILE THE SETTINGS DRAWER IS OPEN, AND THE ADJACENCY BELOW IS NOT
      * A SUBSTITUTE FOR THIS TEST.
      *
-     * The drawer occupies x 610..1279 and s_drawer_scrim x 0..609. This
+     * The drawer occupies x 360..1279 and s_drawer_scrim x 0..359. This
      * function's window is x 520..759 (grip 580..699 plus 60 px of slop), so
      * the two OVERLAP and only the test below keeps them apart. Until the side
      * rail (2026-12-26) they abutted by one pixel, by arithmetic and not design.
@@ -9160,7 +9165,7 @@ static lv_obj_t *hit_walk(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, bool hot
     // its own to count, which is what excludes the top bar's S-meter bar (an
     // lv_bar with no handlers, reported hot until now) along with backgrounds.
     const lv_obj_class_t *c = lv_obj_get_class(parent);
-    bool interactive_class = (c == &lv_button_class)   || (c == &lv_checkbox_class) ||
+    bool interactive_class = (c == &lv_button_class)   || (c == &lv_checkbox_class) || (c == &lv_switch_class) ||
                              (c == &lv_dropdown_class) || (c == &lv_dropdownlist_class) ||
                              (c == &lv_slider_class)   || (c == &lv_switch_class) ||
                              (c == &lv_textarea_class) || (c == &lv_keyboard_class) ||
@@ -17408,30 +17413,18 @@ static void drawer_dropdown_wspr_dbm_cb(lv_event_t *e)
 static lv_obj_t *make_drawer_checkbox(lv_obj_t *parent, bool checked,
                                        lv_event_cb_t cb, void *user_data)
 {
-    static lv_style_t s_ind;
-    static lv_style_t s_ind_chk;
-    static bool styles_inited = false;
-    if (!styles_inited) {
-        lv_style_init(&s_ind);
-        lv_style_set_bg_color(&s_ind, lv_color_hex(UI_COLOR_SURFACE_RAISED));
-        lv_style_set_border_color(&s_ind, lv_color_hex(UI_COLOR_BORDER));
-        lv_style_set_border_width(&s_ind, 2);
-        lv_style_set_pad_all(&s_ind, 8);
-        lv_style_init(&s_ind_chk);
-        lv_style_set_bg_color(&s_ind_chk, lv_color_hex(UI_COLOR_PRIMARY));
-        lv_style_set_border_color(&s_ind_chk, lv_color_hex(UI_COLOR_PRIMARY_BORDER));
-        styles_inited = true;
-    }
-    lv_obj_t *cbx = lv_checkbox_create(parent);
-    lv_checkbox_set_text(cbx, "");
-    lv_obj_add_style(cbx, &s_ind,     LV_PART_INDICATOR);
-    lv_obj_add_style(cbx, &s_ind_chk, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    /* A switch since the card look (2026-12-26). Same CHECKED state and same
+     * VALUE_CHANGED event, so no handler changed. */
+    lv_obj_t *cbx = lv_switch_create(parent);
+    lv_obj_set_size(cbx, 96, 52);
+    lv_obj_set_style_bg_color(cbx, lv_color_hex(0x33475c), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(cbx, lv_color_hex(0x2e9e5b), LV_PART_INDICATOR | LV_STATE_CHECKED);
     if (checked) lv_obj_add_state(cbx, LV_STATE_CHECKED);
     if (cb) lv_obj_add_event_cb(cbx, cb, LV_EVENT_VALUE_CHANGED, user_data);
     // Expand the touch target well beyond the small visual box - the indicator
     // is only ~30px, fiddly to hit on glass. ext_click_area grows the hittable
     // region on all sides without changing how it looks.
-    lv_obj_set_ext_click_area(cbx, 28);
+    lv_obj_set_ext_click_area(cbx, 14);
     // The big target wins the press; this stops the drawer taking it away again.
     // Same cause as the drawer sliders (see LV_OBJ_FLAG_SCROLL_CHAIN_VER there):
     // a tap that wanders 10 px is reinterpreted as a drawer scroll and the
@@ -17951,6 +17944,94 @@ static const char *const s_page_name[DPAGE_COUNT] = {
     "Favourites", "Station", "Radio", "Spectrum", "Screen", "Modes", "Network", "Device",
 };
 
+static uint64_t drawer_fav_default(void)
+{
+    uint64_t m = 0;
+    for (size_t i = 0; i < sizeof(s_drawer_fav); i++) m |= 1ULL << s_drawer_fav[i];
+    return m;
+}
+
+static void drawer_fav_load(void)
+{
+    s_drawer_fav_mask = drawer_fav_default();
+    nvs_handle_t h;
+    if (nvs_open(DRAWER_CFG_NS, NVS_READONLY, &h) != ESP_OK) return;
+    uint64_t v = 0;
+    if (nvs_get_u64(h, "fav", &v) == ESP_OK) s_drawer_fav_mask = v;
+    nvs_close(h);
+}
+
+static void drawer_star_cb(lv_event_t *e)
+{
+    const int id = (int)(intptr_t)lv_event_get_user_data(e);
+    s_drawer_fav_mask ^= 1ULL << id;
+    drawer_card_set_star(s_drawer_sections[id], (s_drawer_fav_mask >> id) & 1);
+    nvs_handle_t h;
+    if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u64(h, "fav", s_drawer_fav_mask);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    if (s_drawer_page == DPAGE_FAV) drawer_set_mode(ui_mode_get());
+}
+
+static void drawer_cardify_all(void)
+{
+    static const struct { uint8_t id; const char *title; bool open; } k_head[] = {
+        { DRAWER_SEC_TUNE2,      "Antenna Tune",    true },
+        { DRAWER_SEC_WIFI,       "WiFi setup",      true },
+        { DRAWER_SEC_TERM,       "Radio menus",     true },
+        { DRAWER_SEC_GPSSTATS,   "GPS Stats",       true },
+        { DRAWER_SEC_ACTIVATION, "Activation",      true },
+        { DRAWER_SEC_MANLOG,     "Log a contact",   true },
+        { DRAWER_SEC_IDENTITY,   "Callsign & Grid", true },
+        { DRAWER_SEC_WEBRADIO,   "Web radio",       true },
+        { DRAWER_SEC_DISTANCE,   "Options",         false },
+        { DRAWER_SEC_SPOTS,      "Live spots",      false },
+    };
+    drawer_fav_load();
+    for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
+        lv_obj_t *sec = s_drawer_sections[id];
+        if (!sec) continue;
+        const char *title = NULL;
+        bool open = false;
+        for (size_t i = 0; i < sizeof(k_head) / sizeof(k_head[0]); i++)
+            if (k_head[i].id == id) { title = k_head[i].title; open = k_head[i].open; }
+        drawer_card_apply(sec, title, open, drawer_star_cb, id);
+        drawer_card_set_star(sec, (s_drawer_fav_mask >> id) & 1);
+    }
+}
+
+/* Values the radio answers later, and warnings that appear, change a card's
+ * height and a dropdown's selection behind our back. */
+static void drawer_sync_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (!s_drawer || lv_obj_has_flag(s_drawer, LV_OBJ_FLAG_HIDDEN)) return;
+    bool restack = false;
+    for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
+        lv_obj_t *sec = s_drawer_sections[id];
+        if (!sec || lv_obj_has_flag(sec, LV_OBJ_FLAG_HIDDEN)) continue;
+        drawer_card_sync(sec);
+        lv_obj_update_layout(sec);
+        if (lv_obj_get_height(sec) != s_drawer_section_h[id]) restack = true;
+    }
+    if (restack) drawer_set_mode(ui_mode_get());
+}
+
+/* Put one card in the shorter of the two columns. */
+static void drawer_place(int id, int col_y[2])
+{
+    lv_obj_t *sec = s_drawer_sections[id];
+    lv_obj_clear_flag(sec, LV_OBJ_FLAG_HIDDEN);
+    drawer_card_sync(sec);
+    lv_obj_update_layout(sec);
+    const int c = col_y[1] < col_y[0] ? 1 : 0;
+    lv_obj_set_pos(sec, c * (DRAWER_CARD_W + 12), col_y[c]);
+    s_drawer_section_h[id] = lv_obj_get_height(sec);
+    col_y[c] += s_drawer_section_h[id] + 12;
+}
+
 static void drawer_rail_cb(lv_event_t *e)
 {
     int page = (int)(intptr_t)lv_event_get_user_data(e);
@@ -18118,7 +18199,7 @@ static void drawer_build(void)
     // z-order) sections. Not clickable, so the swipe-right-to-close still
     // reaches s_drawer's touch handler.
     lv_obj_t *hdr_bg = lv_obj_create(s_drawer);
-    lv_obj_set_size(hdr_bg, DRAWER_W - 32, 76);
+    lv_obj_set_size(hdr_bg, DRAWER_BODY_W - 32, 76);
     lv_obj_align(hdr_bg, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_obj_set_style_bg_color(hdr_bg, lv_color_hex(0x1c2128), 0);
     lv_obj_set_style_bg_opa(hdr_bg, LV_OPA_COVER, 0);
@@ -18279,11 +18360,32 @@ static void drawer_build(void)
         y += 60 + 20;
     }
 
+    /* One row of four pills under the title, as in the render. */
+    {
+        static const char *const name[4] = { "Manual", "Guidance", "SelfSpotter", "Audio" };
+        const int w = (DRAWER_BODY_W - 32 - 24) / 4;
+        for (int k = 0; k < 4; k++) {
+            lv_obj_t *b = s_drawer_door[k];
+            lv_obj_set_size(b, w, 62);
+            lv_obj_align(b, LV_ALIGN_TOP_LEFT, k * (w + 8), 82);
+            lv_obj_set_style_radius(b, 31, 0);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x1b2838), 0);
+            lv_obj_set_style_border_width(b, 2, 0);
+            lv_obj_set_style_border_color(b, lv_color_hex(k < 2 ? 0x2a6db5 : 0xf0b429), 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_t *l = lv_obj_get_child(b, 0);
+            lv_label_set_text(l, name[k]);
+            lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+            lv_obj_center(l);
+        }
+        y = 156;
+    }
+
     s_drawer_empty_lbl = lv_label_create(s_drawer);
     lv_label_set_long_mode(s_drawer_empty_lbl, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(s_drawer_empty_lbl, DRAWER_W - 32);
+    lv_obj_set_width(s_drawer_empty_lbl, DRAWER_BODY_W - 32);
     lv_label_set_text(s_drawer_empty_lbl,
-                      "Nothing here in the Basic view.\nTap Basic, top right.");
+                      "Nothing here yet.\nStar a card to add it to Favourites,\nor tap Basic, top right.");
     lv_obj_set_style_text_font(s_drawer_empty_lbl, &lv_font_montserrat_28, 0);
     lv_obj_set_style_text_color(s_drawer_empty_lbl, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
     lv_obj_add_flag(s_drawer_empty_lbl, LV_OBJ_FLAG_HIDDEN);
@@ -20841,6 +20943,8 @@ static void drawer_build(void)
 
     // Apply current UI mode's section visibility (drawer is pre-built at
     // boot before ui_apply_saved_mode() runs).
+    drawer_cardify_all();
+    s_drawer_sync_timer = lv_timer_create(drawer_sync_cb, 400, NULL);
     drawer_set_mode(ui_mode_get());
 }
 
@@ -21120,32 +21224,42 @@ static void drawer_set_mode(ui_mode_t mode)
         else     lv_obj_add_flag(s_drawer_door[i], LV_OBJ_FLAG_HIDDEN);
     }
 
-    int y = fav ? s_drawer_sec_y0 : 96;
+    const int top = fav ? s_drawer_sec_y0 : 90;
+    int col_y[2] = { top, top };
     int placed = 0;
     if (fav) {
-        for (int i = 0; i < (int)sizeof(s_drawer_fav); i++) {
-            int id = s_drawer_fav[i];
+        uint64_t done = 0;
+        for (size_t i = 0; i < sizeof(s_drawer_fav); i++) {
+            const int id = s_drawer_fav[i];
+            done |= 1ULL << id;
+            if (!((s_drawer_fav_mask >> id) & 1)) continue;
             if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
-            lv_obj_clear_flag(s_drawer_sections[id], LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_pos(s_drawer_sections[id], 0, y);
-            y += s_drawer_section_h[id] + 8;
+            drawer_place(id, col_y);
             placed++;
+        }
+        for (int g = 0; g < N_DRAWER_GROUPS; g++) {
+            for (int k = 0; k < s_drawer_groups[g].n; k++) {
+                const int id = s_drawer_groups[g].items[k].id;
+                if (((done >> id) & 1) || !((s_drawer_fav_mask >> id) & 1)) continue;
+                if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
+                drawer_place(id, col_y);
+                placed++;
+            }
         }
     } else {
         for (int g = 0; g < N_DRAWER_GROUPS; g++) {
             if (s_group_page[g] != s_drawer_page) continue;
             for (int k = 0; k < s_drawer_groups[g].n; k++) {
-                int id = s_drawer_groups[g].items[k].id;
+                const int id = s_drawer_groups[g].items[k].id;
                 if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
-                lv_obj_clear_flag(s_drawer_sections[id], LV_OBJ_FLAG_HIDDEN);
-                lv_obj_set_pos(s_drawer_sections[id], 0, y);
-                y += s_drawer_section_h[id] + 8;
+                drawer_place(id, col_y);
                 placed++;
             }
         }
     }
+    const int y = top;
     if (s_drawer_empty_lbl) {
-        if (placed == 0 && !fav) {
+        if (placed == 0) {
             lv_obj_set_pos(s_drawer_empty_lbl, 0, y);
             lv_obj_clear_flag(s_drawer_empty_lbl, LV_OBJ_FLAG_HIDDEN);
         } else {
