@@ -104,6 +104,17 @@ void drawer_card_set_star(lv_obj_t *sec, bool on)
     }
 }
 
+void drawer_card_show_star(lv_obj_t *sec, bool show)
+{
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *b = lv_obj_get_child(sec, i);
+        if (!lv_obj_has_flag(b, FLAG_STAR)) continue;
+        if (show) lv_obj_clear_flag(b, LV_OBJ_FLAG_HIDDEN);
+        else      lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 /* The card's one control, if it has exactly one and that is a button, switch or
  * checkbox. Labels, hidden objects and the star do not count. */
 static lv_obj_t *card_only_control(lv_obj_t *sec)

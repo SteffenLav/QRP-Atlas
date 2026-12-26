@@ -22,7 +22,7 @@
 #include "cw_decode.h"
 #include "audio.h"
 #include "line_in.h"   // the 3.5 mm jack as a receive source
-#include "resource_mgmt_modal.h"  // reopened at boot after a source change
+#include "audio_modal.h"          // reopened at boot after a source change
 #include "rx_audio.h"
 #include "util/mic_probe.h"   // one-shot ES7210 channel probe (GitHub #17)
 #include "dsp.h"
@@ -821,9 +821,9 @@ void app_main(void)
      * Last, after everything else is up, and under display_lock because
      * this builds LVGL objects from the main task. One-shot and consumed
      * inside the call, so a failure here cannot loop. */
-    if (resource_mgmt_modal_reopen_pending()) {
+    if (audio_modal_reopen_pending()) {
         if (display_lock(1000)) {
-            resource_mgmt_modal_open();
+            audio_modal_show_tab(AUDIO_TAB_INPUT);
             display_unlock();
         } else {
             ESP_LOGW(TAG, "reopen Audio Settings: display lock timed out");

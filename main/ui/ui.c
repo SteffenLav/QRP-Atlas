@@ -23,6 +23,7 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <strings.h>
 #include <math.h>
 #include <inttypes.h>
@@ -66,7 +67,6 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include "date_confirm_modal.h"
 #include "ft8_tone_modal.h"
 #include "ft8_pileup_modal.h"
-#include "resource_mgmt_modal.h"
 #include "activation_modal.h"
 #include "manual_log_modal.h"
 #include "sched_modal.h"
@@ -3851,21 +3851,12 @@ static bool s_drawer_swipe_vertical = false;  /* this drag went vertical */
                                    // so a second entry point next to Antenna Tune was pure
                                    // duplication. Operator: "drop the Calibrate power button
                                    // from the Radio section."
-#define DRAWER_SEC_QMXVOL     22  // QMX AF gain (volume), directly under Flip 180.
-                                   // Kept in both modes - the radio's audio is
-                                   // just as relevant on the FT8 screen.
+#define DRAWER_SEC_SOUND      22  // Audio window, Sound tab
 #define DRAWER_SEC_SPOTS      23  // panadapter-only: the live-spots lane (POTA, and RBN
                                    // as an opt-in second source). Panadapter-only because
                                    // the lane itself only exists on that page.
-#define DRAWER_SEC_USBSHUT    24  // RETIRED 2026-08-08 - no section is built for this id
-                                   // any more (see the removal note in drawer_build).
-                                   // Kept so the ids below keep their numbers.
-                                   // Was: "Prepare for flashing": orderly USB teardown before
-                                   // the operator re-flashes. Kept in BOTH modes - the
-                                   // moment you need it is whichever screen you happen
-                                   // to be on when you reach for the USB cable.
-#define DRAWER_SEC_QMXRF      25  // QMX RF gain (per band), directly under QMX volume -
-                                   // the radio's two gain controls belong together.
+#define DRAWER_SEC_SPOTNET    24  // SelfSpotter spot map on/off (Network)
+#define DRAWER_SEC_INPUT      25  // Audio window, Input tab
 #define DRAWER_SEC_PAUSE      26  // "Let me use the QMX menus": stops all CAT traffic
                                    // so the radio's own menu and Terminal Applications
                                    // have the pipe to themselves. Kept in BOTH modes.
@@ -3987,8 +3978,9 @@ static bool s_drawer_swipe_vertical = false;  /* this drag went vertical */
 #define DRAWER_SEC_MANUAL     58
 #define DRAWER_SEC_GUIDE      59
 #define DRAWER_SEC_SPOTTER    60
-#define DRAWER_SEC_AUDIO      61
-#define N_DRAWER_SECTIONS     62   /* ids 0..61; 24 retired (no section built) */
+#define DRAWER_SEC_AUDIO      61  // Audio window, Listen tab
+#define DRAWER_SEC_PSKRX      62  // PSK Reporter "who hears me" on/off (Network)
+#define N_DRAWER_SECTIONS     63   /* ids 0..62 */
 
 /* Catches the mistake above at COMPILE time instead of as a crash minutes into
  * a session. Every id must be a valid index; raise N_DRAWER_SECTIONS when you
@@ -4061,10 +4053,10 @@ static const drawer_item_t GRP_TRANSMIT[] = {
     { DRAWER_SEC_TUNE2, "Antenna Tune", true },
 };
 static const drawer_item_t GRP_AUDIO[] = {
-    { DRAWER_SEC_QMXVOL, "QMX volume", true },
-    { DRAWER_SEC_QMXRF, "RF gain (radio's own audio)", true },
+    { DRAWER_SEC_AUDIO, "Listen", true },
+    { DRAWER_SEC_SOUND, "Sound", true },
+    { DRAWER_SEC_INPUT, "Input", true },
     { DRAWER_SEC_WEBRADIO, "Web radio", true },
-    { DRAWER_SEC_AUDIO, "Audio settings", true },
 };
 static const drawer_item_t GRP_NETWORK[] = {
     { DRAWER_SEC_WIFI, "WiFi setup", true },
@@ -4072,6 +4064,8 @@ static const drawer_item_t GRP_NETWORK[] = {
     // when a static address is configured, and when it does exist it is the
     // ONLY way back from an address that made the web UI unreachable.
     { DRAWER_SEC_USEDHCP, "Use DHCP (clear the static IP)", true },
+    { DRAWER_SEC_SPOTNET, "SelfSpotter spot map", true },
+    { DRAWER_SEC_PSKRX, "PSK Reporter: who hears me", true },
     { DRAWER_SEC_BT, "Bluetooth mouse", false },
     { DRAWER_SEC_OTADL, "Download updates in the background", false },
     { DRAWER_SEC_SERVER, "Server mode (screen off, web only)", true },
@@ -4456,10 +4450,6 @@ static bool drawer_sec_visible(int id, ui_mode_t mode, bool tune_ok)
 // Phase 5.10D Stage 2b: drawer widgets we need to keep handles to
 static lv_obj_t *s_slider_keyer = NULL;
 static lv_obj_t *s_lbl_keyer    = NULL;
-static lv_obj_t *s_slider_qmx_vol = NULL;
-static lv_obj_t *s_lbl_qmx_vol    = NULL;
-static lv_obj_t *s_slider_qmx_rf  = NULL;
-static lv_obj_t *s_lbl_qmx_rf     = NULL;
 /* T139 CW monitor: the level slider, its label, and the Absolute checkbox. */
 static lv_obj_t *s_slider_cw_mon  = NULL;
 static lv_obj_t *s_lbl_cw_mon     = NULL;
@@ -4790,8 +4780,6 @@ static void bt_restart_breathe_anim_cb(void *var, int32_t v);
 static void bt_restart_start_breathing(lv_obj_t *lbl);
 static void drawer_cluster_cb(lv_event_t *e);
 static void drawer_slider_brightness_cb(lv_event_t *e);
-static void drawer_slider_qmx_vol_cb(lv_event_t *e);
-static void drawer_refresh_qmx_vol(void);
 static void drawer_refresh_cw_profiles(void);
 /* Keyer speed row. Defined beside drawer_refresh_qmx_vol(), which it mirrors,
  * but built far earlier in drawer_build() - hence the forward declarations. */
@@ -4800,10 +4788,17 @@ static void drawer_refresh_keyer(void);
 static void drawer_slider_keyer_cb(lv_event_t *e);
 static lv_obj_t *s_check_cw_decode;
 static lv_obj_t *s_check_pskrep;
+static lv_obj_t *s_check_spotnet, *s_check_pskrx;
+static void drawer_check_spotnet_cb(lv_event_t *e)
+{
+    settings_set_spotmap_en(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
+static void drawer_check_pskrx_cb(lv_event_t *e)
+{
+    settings_set_psk_rx_en(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
+}
 static lv_obj_t *s_check_wspr_net;
 static void drawer_refresh_checkboxes(void);
-static void drawer_slider_qmx_rf_cb(lv_event_t *e);
-static void drawer_refresh_qmx_rf(void);
 static void drawer_slider_cw_mon_cb(lv_event_t *e);
 static void drawer_check_cw_mon_abs_cb(lv_event_t *e);
 static void drawer_refresh_cw_mon(void);
@@ -5422,7 +5417,9 @@ static void drawer_selfspotter_cb(lv_event_t *e) { (void)e; drawer_close(); spot
 /* Audio Settings, from the drawer - see the button for why the top-bar
  * long-press alone was not enough. Closes the drawer first, same as the other
  * three doors: the panel is modal and would otherwise open behind it. */
-static void drawer_audio_settings_cb(lv_event_t *e) { (void)e; drawer_close(); resource_mgmt_modal_open(); }
+static void drawer_listen_cb(lv_event_t *e) { (void)e; drawer_close(); audio_modal_show_tab(AUDIO_TAB_LISTEN); }
+static void drawer_sound_cb(lv_event_t *e)  { (void)e; drawer_close(); audio_modal_show_tab(AUDIO_TAB_SOUND); }
+static void drawer_input_cb(lv_event_t *e)  { (void)e; drawer_close(); audio_modal_show_tab(AUDIO_TAB_INPUT); }
 
 bool ui_iq_mode_warning_active(void) { return s_iq_warn_active; }
 
@@ -17701,6 +17698,8 @@ static void drawer_refresh_checkboxes(void)
     sync_cb(s_check_wspr_miles,     c->distance_in_miles);
     sync_cb(s_check_ft8_early,      c->ft8_early_decode);
     sync_cb(s_check_pskrep,         c->pskreporter_en);
+    sync_cb(s_check_spotnet,        c->spotmap_en);
+    sync_cb(s_check_pskrx,          c->psk_rx_en);
     sync_cb(s_check_sim_mode,       c->sim_mode_en);
     sync_cb(s_check_wspr_test,      c->sim_mode_en);
     sync_cb(s_check_cw_sim,         c->cw_sim_en);
@@ -17839,13 +17838,229 @@ static uint64_t drawer_fav_default(void)
     return m;
 }
 
+/* ---- Favourites order and long-press drag (operator, 2026-12-26) ----------
+ *
+ * The order is the operator's own, stored as section ids under "favord". A card
+ * that is starred but not in it yet (the first boot, or starred since the last
+ * drag) follows in the default order, then in group order. */
+static uint8_t s_fav_order[N_DRAWER_SECTIONS];
+static int     s_fav_order_n;
+static int     s_card_x[N_DRAWER_SECTIONS], s_card_y[N_DRAWER_SECTIONS];
+
+#define DRAWER_CARDS_TOP 90
+
+/* Every starred card in the operator's order, whether or not this mode shows it. */
+static int drawer_fav_list(uint8_t out[N_DRAWER_SECTIONS])
+{
+    uint64_t done = 0;
+    int n = 0;
+#define FAV_ADD(sec_id) do { const int i_ = (sec_id);                              \
+        if (i_ < N_DRAWER_SECTIONS && !((done >> i_) & 1) &&                       \
+            ((s_drawer_fav_mask >> i_) & 1)) { done |= 1ULL << i_; out[n++] = (uint8_t)i_; } \
+    } while (0)
+    for (int i = 0; i < s_fav_order_n; i++) FAV_ADD(s_fav_order[i]);
+    for (size_t i = 0; i < sizeof(s_drawer_fav); i++) FAV_ADD(s_drawer_fav[i]);
+    for (int g = 0; g < N_DRAWER_GROUPS; g++)
+        for (int k = 0; k < s_drawer_groups[g].n; k++) FAV_ADD(s_drawer_groups[g].items[k].id);
+#undef FAV_ADD
+    return n;
+}
+
+/* The one rule for where a card goes: the shorter of the two columns. */
+static void drawer_slot(int h, int col_y[2], int *x, int *y)
+{
+    const int c = col_y[1] < col_y[0] ? 1 : 0;
+    *x = c * (DRAWER_CARD_W + 12);
+    *y = col_y[c];
+    col_y[c] += h + 12;
+}
+
+static struct {
+    int         id;                     /* the lifted card, -1 when idle */
+    lv_timer_t *timer;
+    lv_indev_t *indev;
+    uint8_t     ids[N_DRAWER_SECTIONS]; /* the cards on the page, in order */
+    int         n;
+    lv_point_t  grab;                   /* finger position inside the card */
+    int         origin_x, origin_y;     /* screen position of content (0,0) */
+    int         scroll0;
+} s_drag = { .id = -1 };
+
+static void drawer_anim_x(void *obj, int32_t v) { lv_obj_set_x(obj, v); }
+static void drawer_anim_y(void *obj, int32_t v) { lv_obj_set_y(obj, v); }
+
+/* The other cards make way. */
+static void drawer_slide(lv_obj_t *obj, int x, int y)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, obj);
+    lv_anim_set_duration(&a, 160);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_exec_cb(&a, drawer_anim_x);
+    lv_anim_set_values(&a, lv_obj_get_style_x(obj, LV_PART_MAIN), x);
+    lv_anim_start(&a);
+    lv_anim_set_exec_cb(&a, drawer_anim_y);
+    lv_anim_set_values(&a, lv_obj_get_style_y(obj, LV_PART_MAIN), y);
+    lv_anim_start(&a);
+}
+
+/* Order with the lifted card moved to index `at`. */
+static void drawer_drag_order(int at, uint8_t out[N_DRAWER_SECTIONS])
+{
+    int n = 0;
+    for (int i = 0; i < s_drag.n; i++)
+        if (s_drag.ids[i] != s_drag.id) out[n++] = s_drag.ids[i];
+    memmove(&out[at + 1], &out[at], (size_t)(n - at));
+    out[at] = (uint8_t)s_drag.id;
+}
+
+static void drawer_drag_end(void)
+{
+    if (s_drag.id < 0) return;
+    lv_obj_t *sec = s_drawer_sections[s_drag.id];
+    lv_timer_delete(s_drag.timer);
+    s_drag.timer = NULL;
+    s_drag.id = -1;
+    lv_obj_set_style_border_color(sec, lv_color_hex(0x2a4b6e), 0);
+    lv_obj_set_style_border_width(sec, 2, 0);
+
+    /* Cards this mode does not show keep their places in the stored order. */
+    uint8_t all[N_DRAWER_SECTIONS];
+    const int n = drawer_fav_list(all);
+    uint64_t shown = 0;
+    for (int i = 0; i < s_drag.n; i++) shown |= 1ULL << s_drag.ids[i];
+    for (int i = 0, j = 0; i < n; i++)
+        if ((shown >> all[i]) & 1) all[i] = s_drag.ids[j++];
+    memcpy(s_fav_order, all, (size_t)n);
+    s_fav_order_n = n;
+
+    nvs_handle_t h;
+    if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_blob(h, "favord", s_fav_order, (size_t)n);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    drawer_set_mode(ui_mode_get());
+}
+
+static void drawer_drag_step(lv_timer_t *t)
+{
+    (void)t;
+    if (lv_indev_get_state(s_drag.indev) != LV_INDEV_STATE_PRESSED ||
+        lv_obj_has_flag(s_drawer, LV_OBJ_FLAG_HIDDEN)) {
+        drawer_drag_end();
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(s_drag.indev, &p);
+    /* Favourites can be longer than the screen. */
+    if (p.y > 670)      lv_obj_scroll_by_bounded(s_drawer, 0, -14, LV_ANIM_OFF);
+    else if (p.y < 100) lv_obj_scroll_by_bounded(s_drawer, 0, 14, LV_ANIM_OFF);
+
+    lv_obj_t *sec = s_drawer_sections[s_drag.id];
+    const int x = p.x - s_drag.grab.x - s_drag.origin_x;
+    const int y = p.y - s_drag.grab.y - s_drag.origin_y +
+                  (lv_obj_get_scroll_y(s_drawer) - s_drag.scroll0);
+    lv_obj_set_pos(sec, x, y);
+
+    /* The slot nearest to where the card is now. The present slot wins a tie,
+     * so cards do not swap back and forth under a still finger. */
+    int now = 0;
+    for (int i = 0; i < s_drag.n; i++) if (s_drag.ids[i] == s_drag.id) now = i;
+    int best = now, best_d = INT_MAX;
+    uint8_t order[N_DRAWER_SECTIONS];
+    for (int k = 0; k < s_drag.n; k++) {
+        const int at = (now + k) % s_drag.n;
+        drawer_drag_order(at, order);
+        int col_y[2] = { DRAWER_CARDS_TOP, DRAWER_CARDS_TOP };
+        for (int i = 0; i <= at; i++) {
+            int sx, sy;
+            drawer_slot(s_drawer_section_h[order[i]], col_y, &sx, &sy);
+            if (i != at) continue;
+            const int d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+            if (d < best_d) { best_d = d; best = at; }
+        }
+    }
+    if (best == now) return;
+
+    drawer_drag_order(best, order);
+    memcpy(s_drag.ids, order, (size_t)s_drag.n);
+    int col_y[2] = { DRAWER_CARDS_TOP, DRAWER_CARDS_TOP };
+    for (int i = 0; i < s_drag.n; i++) {
+        const int id = s_drag.ids[i];
+        int sx, sy;
+        drawer_slot(s_drawer_section_h[id], col_y, &sx, &sy);
+        s_card_x[id] = sx;
+        s_card_y[id] = sy;
+        if (id != s_drag.id) drawer_slide(s_drawer_sections[id], sx, sy);
+    }
+}
+
+static void drawer_long_cb(lv_event_t *e)
+{
+    const int id = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (s_drawer_page != DPAGE_FAV || s_drag.id >= 0 || !indev) return;
+
+    uint8_t all[N_DRAWER_SECTIONS];
+    const int n = drawer_fav_list(all);
+    s_drag.n = 0;
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *c = s_drawer_sections[all[i]];
+        if (c && !lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) s_drag.ids[s_drag.n++] = all[i];
+    }
+
+    lv_obj_t *sec = s_drawer_sections[id];
+    lv_point_t p;
+    lv_area_t a;
+    lv_indev_get_point(indev, &p);
+    lv_obj_get_coords(sec, &a);
+    s_drag.id       = id;
+    s_drag.indev    = indev;
+    s_drag.grab.x   = p.x - a.x1;
+    s_drag.grab.y   = p.y - a.y1;
+    s_drag.origin_x = a.x1 - s_card_x[id];
+    s_drag.origin_y = a.y1 - s_card_y[id];
+    s_drag.scroll0  = lv_obj_get_scroll_y(s_drawer);
+
+    /* The rest of this press belongs to the drag: no CLICKED on release, so a
+     * card held on "Power off" does not power off. */
+    lv_indev_wait_release(indev);
+    lv_obj_clear_state(lv_event_get_current_target(e), LV_STATE_PRESSED);
+    lv_obj_clear_state(sec, LV_STATE_PRESSED);
+    lv_obj_move_foreground(sec);
+    lv_obj_set_style_border_color(sec, lv_color_hex(0xf0b429), 0);
+    lv_obj_set_style_border_width(sec, 4, 0);
+    s_drag.timer = lv_timer_create(drawer_drag_step, 30, NULL);
+}
+
+/* The card and everything on it that takes a press, except sliders (a slow
+ * drag of a slider is not a move of the card). */
+static void drawer_drag_arm(lv_obj_t *sec, int id)
+{
+    lv_obj_add_event_cb(sec, drawer_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)id);
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(sec, i);
+        if (lv_obj_check_type(c, &lv_slider_class) || !lv_obj_has_flag(c, LV_OBJ_FLAG_CLICKABLE))
+            continue;
+        lv_obj_add_event_cb(c, drawer_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)id);
+    }
+}
+
 static void drawer_fav_load(void)
 {
     s_drawer_fav_mask = drawer_fav_default();
     nvs_handle_t h;
     if (nvs_open(DRAWER_CFG_NS, NVS_READONLY, &h) != ESP_OK) return;
     uint64_t v = 0;
-    if (nvs_get_u64(h, "fav2", &v) == ESP_OK) s_drawer_fav_mask = v;
+    if (nvs_get_u64(h, "fav3", &v) == ESP_OK) s_drawer_fav_mask = v;
+    /* "fav2" is from before ids 22, 24 and 25 changed owner. */
+    else if (nvs_get_u64(h, "fav2", &v) == ESP_OK)
+        s_drawer_fav_mask = v & ~((1ULL << 22) | (1ULL << 24) | (1ULL << 25));
+    size_t len = sizeof(s_fav_order);
+    if (nvs_get_blob(h, "favord", s_fav_order, &len) == ESP_OK) s_fav_order_n = (int)len;
     nvs_close(h);
 }
 
@@ -17856,7 +18071,7 @@ static void drawer_star_cb(lv_event_t *e)
     drawer_card_set_star(s_drawer_sections[id], (s_drawer_fav_mask >> id) & 1);
     nvs_handle_t h;
     if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_u64(h, "fav2", s_drawer_fav_mask);
+        nvs_set_u64(h, "fav3", s_drawer_fav_mask);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -17879,7 +18094,9 @@ static void drawer_cardify_all(void)
         { DRAWER_SEC_MANUAL,     "User manual",     true },
         { DRAWER_SEC_GUIDE,      "Need guidance?",  true },
         { DRAWER_SEC_SPOTTER,    "SelfSpotter",     true },
-        { DRAWER_SEC_AUDIO,      "Audio settings",  true },
+        { DRAWER_SEC_AUDIO,      "Listen",          true },
+        { DRAWER_SEC_SOUND,      "Sound",           true },
+        { DRAWER_SEC_INPUT,      "Input",           true },
     };
     drawer_fav_load();
     for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
@@ -17891,6 +18108,7 @@ static void drawer_cardify_all(void)
             if (k_head[i].id == id) { title = k_head[i].title; open = k_head[i].open; }
         drawer_card_apply(sec, title, open, drawer_star_cb, id);
         drawer_card_set_star(sec, (s_drawer_fav_mask >> id) & 1);
+        drawer_drag_arm(sec, id);
     }
 }
 
@@ -17900,6 +18118,7 @@ static void drawer_sync_cb(lv_timer_t *t)
 {
     (void)t;
     if (!s_drawer || lv_obj_has_flag(s_drawer, LV_OBJ_FLAG_HIDDEN)) return;
+    if (s_drag.id >= 0) return;   /* the drag lays the page out */
     bool restack = false;
     for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
         lv_obj_t *sec = s_drawer_sections[id];
@@ -17918,10 +18137,12 @@ static void drawer_place(int id, int col_y[2])
     lv_obj_clear_flag(sec, LV_OBJ_FLAG_HIDDEN);
     drawer_card_sync(sec);
     lv_obj_update_layout(sec);
-    const int c = col_y[1] < col_y[0] ? 1 : 0;
-    lv_obj_set_pos(sec, c * (DRAWER_CARD_W + 12), col_y[c]);
+    drawer_card_show_star(sec, s_drawer_page != DPAGE_FAV);
+    lv_obj_update_layout(sec);
+    lv_anim_delete(sec, NULL);
     s_drawer_section_h[id] = lv_obj_get_height(sec);
-    col_y[c] += s_drawer_section_h[id] + 12;
+    drawer_slot(s_drawer_section_h[id], col_y, &s_card_x[id], &s_card_y[id]);
+    lv_obj_set_pos(sec, s_card_x[id], s_card_y[id]);
 }
 
 static void drawer_rail_cb(lv_event_t *e)
@@ -18192,7 +18413,9 @@ static void drawer_build(void)
             { DRAWER_SEC_MANUAL,  user_manual_cb },
             { DRAWER_SEC_GUIDE,   whats_wrong_cb },
             { DRAWER_SEC_SPOTTER, drawer_selfspotter_cb },
-            { DRAWER_SEC_AUDIO,   drawer_audio_settings_cb },
+            { DRAWER_SEC_AUDIO,   drawer_listen_cb },
+            { DRAWER_SEC_SOUND,   drawer_sound_cb },
+            { DRAWER_SEC_INPUT,   drawer_input_cb },
         };
         for (size_t k = 0; k < sizeof(door) / sizeof(door[0]); k++) {
             lv_obj_t *sec = drawer_section(door[k].id, y, 72);
@@ -18206,6 +18429,32 @@ static void drawer_build(void)
             lv_obj_center(l);
             y += 72;
         }
+    }
+
+    /* The two feeds that wait while audio plays. Their switches were in the old
+     * audio window; they are network settings. */
+    {
+        SETTINGS_ON_HEAP(fc);
+        settings_load_all(fc);
+        lv_obj_t *sec = drawer_section(DRAWER_SEC_SPOTNET, y, 150);
+        lv_obj_t *t = lv_label_create(sec);
+        lv_label_set_text(t, "SelfSpotter spot map");
+        s_check_spotnet = make_drawer_checkbox(sec, fc->spotmap_en, drawer_check_spotnet_cb, NULL);
+        lv_obj_t *n = lv_label_create(sec);
+        lv_label_set_text(n, "Waits while RX audio is on.");
+        lv_obj_set_style_text_font(n, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_color(n, lv_color_hex(0xc9d8e6), 0);
+        y += 150;
+
+        sec = drawer_section(DRAWER_SEC_PSKRX, y, 150);
+        t = lv_label_create(sec);
+        lv_label_set_text(t, "PSK Reporter: who hears me");
+        s_check_pskrx = make_drawer_checkbox(sec, fc->psk_rx_en, drawer_check_pskrx_cb, NULL);
+        n = lv_label_create(sec);
+        lv_label_set_text(n, "Waits while RX audio is on.");
+        lv_obj_set_style_text_font(n, &lv_font_montserrat_20, 0);
+        lv_obj_set_style_text_color(n, lv_color_hex(0xc9d8e6), 0);
+        y += 150;
     }
 
     s_drawer_empty_lbl = lv_label_create(s_drawer);
@@ -18242,97 +18491,6 @@ static void drawer_build(void)
     // behind the operator's back on power-up. Same geometry as the brightness
     // slider below; the shared drawer_sliders[] loop applies the common
     // thin-track/knob/hit-test tweaks.
-    {
-        SETTINGS_ON_HEAP(vcfg);
-        settings_load_all(vcfg);
-
-        /* 152: the caption added 2026-11-02 wraps to two 24 px lines from
-         * y=76, so it ends at 124 in what was a 126 px box - flush, with 2 px
-         * to spare, which is not margin. Same measurement as DRAWER_SEC_CWMON
-         * below. */
-        lv_obj_t *sec = drawer_section(DRAWER_SEC_QMXVOL, y, 152);
-        s_lbl_qmx_vol = lv_label_create(sec);
-        char vbuf[32];
-        snprintf(vbuf, sizeof(vbuf), "QMX volume: %u dB", (unsigned)vcfg->qmx_vol_db);
-        lv_label_set_text(s_lbl_qmx_vol, vbuf);
-        lv_obj_set_style_text_color(s_lbl_qmx_vol, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_font(s_lbl_qmx_vol, &lv_font_montserrat_28, 0);
-        lv_obj_align(s_lbl_qmx_vol, LV_ALIGN_TOP_LEFT, 0, 10);
-
-        s_slider_qmx_vol = lv_slider_create(sec);
-        lv_obj_set_size(s_slider_qmx_vol, DRAWER_W - 32, 30);
-        // Full range the radio's own volume knob covers ("the 0 to 200dB gain
-        // selected by the volume control knob"), so the slider can reach every
-        // value the LCD can show - nothing more, nothing less.
-        lv_slider_set_range(s_slider_qmx_vol, 0, CAT_AF_GAIN_DB_MAX);
-        lv_slider_set_value(s_slider_qmx_vol, vcfg->qmx_vol_db, LV_ANIM_OFF);
-        lv_obj_align(s_slider_qmx_vol, LV_ALIGN_TOP_LEFT, 0, 40);
-        lv_obj_add_event_cb(s_slider_qmx_vol, drawer_slider_qmx_vol_cb, LV_EVENT_VALUE_CHANGED, NULL);
-        lv_obj_add_event_cb(s_slider_qmx_vol, drawer_slider_qmx_vol_cb, LV_EVENT_RELEASED, NULL);
-
-        /* ⭐ T139's SECOND HALF, and it is a labelling fault not a code one.
-         * Michael KZ4LY could not tell that this row is the radio's own main
-         * volume control - the one his "Sidetone abs/rel = Relative" setting
-         * ties his CW monitor to. So it says so, and names the row below that
-         * breaks the tie. 96 -> 126 for the line. */
-        lv_obj_t *vcap = lv_label_create(sec);
-        lv_label_set_long_mode(vcap, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(vcap, DRAWER_W - 32);
-        lv_label_set_text(vcap, "The radio's main volume - moves the CW monitor too "
-                                "unless that is set Absolute below");
-        lv_obj_set_style_text_font(vcap, &lv_font_montserrat_20, 0);
-        lv_obj_set_style_text_color(vcap, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
-        lv_obj_align(vcap, LV_ALIGN_TOP_LEFT, 0, 76);
-        y += 152;
-    }
-
-    // QMX RF gain (Stan's suggestion via Samuel W7STF, 2026-08-07), directly
-    // under the volume so the radio's two gain controls sit together.
-    //
-    // Unlike the volume this commits on RELEASED, not on every VALUE_CHANGED:
-    // RG is not marked session-only in the CAT manual and edits the same
-    // per-band figure as the Band Configuration screen, so a drag should write
-    // once, not sixty times. It also shows no stored fallback - the value is
-    // PER BAND, so anything remembered from another band would be a lie; until
-    // the radio answers RG; the label says so.
-    {
-        lv_obj_t *sec = drawer_section(DRAWER_SEC_QMXRF, y, 126);
-        s_lbl_qmx_rf = lv_label_create(sec);
-        int rf_now = cat_get_rf_gain();
-        char rbuf[48];
-        if (rf_now >= 0)          snprintf(rbuf, sizeof(rbuf), "QMX RF gain: %d dB", rf_now);
-        else if (cat_is_ready())  snprintf(rbuf, sizeof(rbuf), "QMX RF gain: reading...");
-        else                      snprintf(rbuf, sizeof(rbuf), "QMX RF gain: radio not connected");
-        lv_label_set_text(s_lbl_qmx_rf, rbuf);
-        lv_obj_set_style_text_color(s_lbl_qmx_rf, lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_font(s_lbl_qmx_rf, &lv_font_montserrat_28, 0);
-        lv_obj_align(s_lbl_qmx_rf, LV_ALIGN_TOP_LEFT, 0, 10);
-
-        s_slider_qmx_rf = lv_slider_create(sec);
-        lv_obj_set_size(s_slider_qmx_rf, DRAWER_W - 32, 30);
-        lv_slider_set_range(s_slider_qmx_rf, 0, CAT_RF_GAIN_DB_MAX);
-        lv_slider_set_value(s_slider_qmx_rf, rf_now >= 0 ? rf_now : 54, LV_ANIM_OFF);
-        lv_obj_align(s_slider_qmx_rf, LV_ALIGN_TOP_LEFT, 0, 40);
-        // Two handlers on purpose: VALUE_CHANGED only moves the LABEL (free,
-        // immediate feedback under the finger), RELEASED is what reaches the
-        // radio.
-        lv_obj_add_event_cb(s_slider_qmx_rf, drawer_slider_qmx_rf_cb, LV_EVENT_VALUE_CHANGED, NULL);
-        lv_obj_add_event_cb(s_slider_qmx_rf, drawer_slider_qmx_rf_cb, LV_EVENT_RELEASED, NULL);
-
-        /* ⛔ WHOSE AUDIO (T96). The control works, on the radio's own
-         * headphone output - it cannot reach the Tab5, because I/Q mode
-         * carries the raw PCM1804 samples from before the QMX's own DSP
-         * (Stan KC7XE, 2026-10-28). Saying so here is cheaper than the
-         * next operator measuring the same 0.06 dB. */
-        lv_obj_t *cap = lv_label_create(sec);
-        lv_label_set_long_mode(cap, LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(cap, DRAWER_W - 32);
-        lv_label_set_text(cap, "Affects the radio's own audio, not the Tab5's");
-        lv_obj_set_style_text_font(cap, &lv_font_montserrat_20, 0);
-        lv_obj_set_style_text_color(cap, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
-        lv_obj_align(cap, LV_ALIGN_TOP_LEFT, 0, 76);
-        y += 126;
-    }
 
     /* CW monitor level (T139, Michael KZ4LY), directly under the two gain
      * controls it has to be read against.
@@ -18408,7 +18566,7 @@ static void drawer_build(void)
         lv_obj_add_event_cb(s_slider_cw_mon, drawer_slider_cw_mon_cb, LV_EVENT_RELEASED, NULL);
 
         s_lbl_cw_mon_abs = lv_label_create(sec);
-        lv_label_set_text(s_lbl_cw_mon_abs, "Independent of QMX volume");
+        lv_label_set_text(s_lbl_cw_mon_abs, "Independent of Radio AF gain");
         lv_obj_set_style_text_color(s_lbl_cw_mon_abs, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_text_font(s_lbl_cw_mon_abs, &lv_font_montserrat_24, 0);
         lv_obj_align(s_lbl_cw_mon_abs, LV_ALIGN_TOP_LEFT, 0, 84);
@@ -20693,7 +20851,7 @@ static void drawer_build(void)
         s_slider_db_min, s_slider_db_max, s_slider_alpha, s_slider_cwpitch,
         s_slider_ifcal, s_slider_brightness,
         s_slider_wf_black, s_slider_wf_contrast,
-        s_slider_charge_limit_pct, s_slider_qmx_vol, s_slider_qmx_rf, s_slider_cw_mon,
+        s_slider_charge_limit_pct, s_slider_cw_mon,
         s_slider_cwtxoff, s_outpwr_slider,
         /* ⛔ A SLIDER LEFT OUT OF THIS LIST LOOKS WRONG AND NOTHING SAYS SO.
            The keyer row was added without it and rendered a 30 px track
@@ -20822,10 +20980,8 @@ static void drawer_open(void)
     lv_anim_set_completed_cb(&a, drawer_timing_done);
 #endif
     lv_anim_start(&a);
-    drawer_refresh_qmx_vol();   // show what the RADIO is set to, not our last write
     drawer_refresh_keyer();     // same: the QMX's own encoder moves this too
     drawer_refresh_activation();
-    drawer_refresh_qmx_rf();    // and its per-band RF gain, which changes with the band
     drawer_refresh_cw_mon();    // T139: and the CW monitor, which he may have set on the radio
     drawer_refresh_qsk();       // T144: and Semi QSK, same reason
     gain_resolve_start();       // ...and repaint whichever of those answers late
@@ -20978,25 +21134,6 @@ static void drawer_set_mode(ui_mode_t mode)
             s_drawer_scroll_y = 0;
         }
     }
-    static const int keep[]   = { DRAWER_SEC_FLIP, DRAWER_SEC_QMXVOL, DRAWER_SEC_QMXRF, DRAWER_SEC_SLEEP, DRAWER_SEC_CHARGE, DRAWER_SEC_BRIGHTNESS, DRAWER_SEC_DISTANCE, DRAWER_SEC_SIMMODE, DRAWER_SEC_WIFI, DRAWER_SEC_IDENTITY, DRAWER_SEC_PAUSE, DRAWER_SEC_TERM };
-    // Heights must line up 1:1 with keep[] above (same order) - each is the
-    // height passed to that section's own drawer_section(ID, y, height) call.
-    // (WiFi is 72, matching its drawer_section call - was mistakenly 128, which
-    //  left a 56 px dead gap between WiFi setup and Callsign in FT8 mode.)
-    // (BRIGHTNESS is 96 since its "Display" header was dropped - it was left
-    //  at 130, leaving a 34 px dead gap under the brightness slider. DISTANCE
-    //  is 168 since it gained the PSK Reporter row - it was left at 112, so
-    //  the Simulation-Mode section below it drew ON TOP of that row.)
-    // (QMXVOL is 96, matching its drawer_section call - same geometry as the
-    //  brightness slider it was copied from. QMXRF is 96 for the same reason.)
-    // (PAUSE and USBSHUT are 72 each. USBSHUT was NOT in this list before, which
-    //  contradicted its own comment at the #define - "kept in BOTH modes, the
-    //  moment you need it is whichever screen you happen to be on" - and it was
-    //  in fact invisible in FT8. Same argument applies to PAUSE: you reach for
-    //  it because the radio is in front of you, not because of the screen.)
-    static const int keep_h[] = { 56, 96, 96, 124, 136, 96, 168, 56, 72, 72, 72 };
-    const int n_keep = sizeof(keep) / sizeof(keep[0]);
-
     // Antenna Tune: shown only in Panadapter mode with confirmed 1_04+
     // firmware. Its section sits right above WiFi setup; when hidden, the
     // panadapter layout below closes its slot so no button-sized hole is
@@ -21007,7 +21144,7 @@ static void drawer_set_mode(ui_mode_t mode)
         else lv_obj_add_flag(s_tune_entry_btn, LV_OBJ_FLAG_HIDDEN);
     }
 
-    (void)keep; (void)keep_h; (void)n_keep;   // superseded by the group table below
+    if (s_drag.id >= 0) { drawer_drag_end(); return; }   /* it restacks */
 
     // Hide everything first: the walk below shows only what it places, so a
     // section that falls out of every group cannot be left floating where the
@@ -21042,28 +21179,18 @@ static void drawer_set_mode(ui_mode_t mode)
                                                                       : s_page_name[s_drawer_page]);
 
     const bool fav = (s_drawer_page == DPAGE_FAV);
-    const int top = 90;
+    const int top = DRAWER_CARDS_TOP;
     int col_y[2] = { top, top };
     int placed = 0;
     s_drawer_any_level = fav;
     if (fav) {
-        uint64_t done = 0;
-        for (size_t i = 0; i < sizeof(s_drawer_fav); i++) {
-            const int id = s_drawer_fav[i];
-            done |= 1ULL << id;
-            if (!((s_drawer_fav_mask >> id) & 1)) continue;
+        uint8_t list[N_DRAWER_SECTIONS];
+        const int n = drawer_fav_list(list);
+        for (int i = 0; i < n; i++) {
+            const int id = list[i];
             if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
             drawer_place(id, col_y);
             placed++;
-        }
-        for (int g = 0; g < N_DRAWER_GROUPS; g++) {
-            for (int k = 0; k < s_drawer_groups[g].n; k++) {
-                const int id = s_drawer_groups[g].items[k].id;
-                if (((done >> id) & 1) || !((s_drawer_fav_mask >> id) & 1)) continue;
-                if (!s_drawer_sections[id] || !drawer_sec_visible(id, mode, tune_ok)) continue;
-                drawer_place(id, col_y);
-                placed++;
-            }
         }
     } else {
         for (int g = 0; g < N_DRAWER_GROUPS; g++) {
@@ -21416,56 +21543,6 @@ static void drawer_slider_brightness_cb(lv_event_t *e)
     }
 }
 
-// QMX volume, in DECIBELS - deliberately the same number the radio puts on its
-// own LCD (operation manual: "the new volume is displayed ... The volume is
-// shown in decibels"), so the Tab5 and the radio never disagree. The radio's
-// CAT unit is 0.25 dB steps, hence the x4. Sent through the CAT poll task
-// because a direct write from this thread races the FA/MD/FW poll.
-// Requested by Randy N4OPI, who runs a QMX+ with no control panel and so has no
-// other way to set the volume at all.
-static void drawer_slider_qmx_vol_cb(lv_event_t *e)
-{
-    int db = (int)lv_slider_get_value(lv_event_get_target(e));
-    settings_set_qmx_vol_db((uint8_t)db);
-    cat_request_af_gain((uint16_t)(db * 4));
-    // Sidetone mirror (CW page auto-management) commits on RELEASE only - it
-    // is the expensive MM/MU; write, and this callback itself fires on every
-    // drag tick for the cheap AG write above.
-    if (lv_event_get_code(e) == LV_EVENT_RELEASED)
-        cat_sidetone_mirror_from_af_gain((uint16_t)(db * 4));
-    if (s_lbl_qmx_vol) {
-        char b[32];
-        snprintf(b, sizeof(b), "QMX volume: %d dB", db);
-        lv_label_set_text(s_lbl_qmx_vol, b);
-    }
-}
-
-// Pull the radio's CURRENT volume into the slider. Without this the slider shows
-// the last value THIS UI sent, which disagrees with the radio the moment the
-// operator uses its own volume knob - and the whole point is that the number
-// matches the LCD. Called when the drawer opens: cat_query_af_gain() only asks,
-// so this also refreshes from the answer to the previous ask.
-static void paint_qmx_vol(int ag)
-{
-    if (!s_slider_qmx_vol || ag < 0) return;
-    {
-        int db = ag / 4;
-        // The slider only spans the USABLE range (see CAT_AF_GAIN_DB_MAX), so a
-        // radio turned up past that with its own knob pins the knob at the end -
-        // but the LABEL still reports the radio's true dB. The label is what has
-        // to agree with the LCD; clamping it too would have made the Tab5 quietly
-        // disagree with the radio, which is the one thing this control must not do.
-        int knob = (db > CAT_AF_GAIN_DB_MAX) ? CAT_AF_GAIN_DB_MAX : db;
-        lv_slider_set_value(s_slider_qmx_vol, knob, LV_ANIM_OFF);
-        settings_set_qmx_vol_db((uint8_t)knob);   // keep the fallback in step
-        if (s_lbl_qmx_vol) {
-            char b[32];
-            snprintf(b, sizeof(b), "QMX volume: %d dB", db);
-            lv_label_set_text(s_lbl_qmx_vol, b);
-        }
-    }
-}
-
 /* Paint the keyer row from whatever the RADIO last said, not from our last
  * write - the operator can turn the speed with the QMX's own encoder, and a
  * Tab5 that disagrees with the radio is the one thing this control must not
@@ -21530,53 +21607,6 @@ static void drawer_slider_keyer_cb(lv_event_t *e)
     ESP_LOGI(TAG, "keyer speed -> %d WPM from the drawer", wpm);
 }
 
-static void drawer_refresh_qmx_vol(void)
-{
-    if (!s_slider_qmx_vol) return;
-    paint_qmx_vol(cat_get_af_gain());
-    cat_query_af_gain();   // ask again for next time the drawer opens
-}
-
-// RF gain. VALUE_CHANGED moves the label only; RELEASED is the one that writes
-// to the radio - see the section comment for why a drag must not stream sixty
-// writes into a stored per-band setting.
-static void drawer_slider_qmx_rf_cb(lv_event_t *e)
-{
-    int db = (int)lv_slider_get_value(lv_event_get_target(e));
-    if (s_lbl_qmx_rf) {
-        char b[40];
-        snprintf(b, sizeof(b), "QMX RF gain: %d dB", db);
-        lv_label_set_text(s_lbl_qmx_rf, b);
-    }
-    if (lv_event_get_code(e) != LV_EVENT_RELEASED) return;
-    cat_request_rf_gain((uint8_t)db);
-    // RF gain moves the noise floor this display is calibrated against, so the
-    // flat-mode floor has to be re-learned or the whole trace sits at the wrong
-    // height until it drifts back on its own.
-    ui_flat_mode_reset();
-    ESP_LOGI(TAG, "QMX RF gain -> %d dB (this band)", db);
-}
-
-// Same read-back-on-open reasoning as the volume, with one more: RF gain is per
-// band, so the previous band's value is not just stale, it is wrong.
-static void paint_qmx_rf(int rf)
-{
-    if (!s_slider_qmx_rf || rf < 0) return;
-    lv_slider_set_value(s_slider_qmx_rf, rf, LV_ANIM_OFF);
-    if (s_lbl_qmx_rf) {
-        char b[40];
-        snprintf(b, sizeof(b), "QMX RF gain: %d dB", rf);
-        lv_label_set_text(s_lbl_qmx_rf, b);
-    }
-}
-
-static void drawer_refresh_qmx_rf(void)
-{
-    if (!s_slider_qmx_rf) return;
-    paint_qmx_rf(cat_get_rf_gain());
-    cat_query_rf_gain();   // ask again for next time the drawer opens
-}
-
 /* ---- T139 CW monitor ------------------------------------------------------
  * The note line says who owns the value, which is the half of Michael's report
  * that was not about a number. It changes with the Absolute checkbox because
@@ -21588,8 +21618,8 @@ static void paint_cw_mon_note(void)
     if (!s_lbl_cw_mon_note) return;
     int a = cat_get_sidetone_absolute();
     lv_label_set_text(s_lbl_cw_mon_note,
-        a == 1 ? "Held by the radio. QMX volume no longer moves it."
-      : a == 0 ? "The radio is Relative: QMX volume moves this too. Tick the box above."
+        a == 1 ? "Held by the radio. Radio AF gain no longer moves it."
+      : a == 0 ? "The radio is Relative: Radio AF gain moves this too. Tick the box above."
                : "Stored in the radio, not on the Tab5.");
 }
 
@@ -21751,8 +21781,6 @@ static void drawer_refresh_cw_mon(void)
 
 static lv_timer_t *s_gain_resolve_timer = NULL;
 static int  s_gain_resolve_ticks = 0;
-static bool s_rf_unresolved = false;
-static bool s_af_unresolved = false;
 /* T139 joins this timer rather than growing a third copy of the same wait.
  * Same fault to avoid: the first open after boot is before CAT link-up, so the
  * row would say "reading..." for the whole session on one lost query. */
@@ -21770,32 +21798,11 @@ static void gain_resolve_stop(void)
     }
 }
 
-// RF gain is the only one of the two with no fallback to show, so it is the one
-// that needs words when there is no number. "reading..." was the only thing it
-// ever said, which is a lie when the radio is not connected at all - it reads as
-// a conversation in progress. Samuel W7STF saw exactly that.
-static void paint_qmx_rf_unknown(const char *why)
-{
-    if (!s_lbl_qmx_rf) return;
-    char b[48];
-    snprintf(b, sizeof(b), "QMX RF gain: %s", why);
-    lv_label_set_text(s_lbl_qmx_rf, b);
-}
-
 static void gain_resolve_cb(lv_timer_t *t)
 {
     (void)t;
     const bool cat_up = cat_is_ready();
 
-    if (s_rf_unresolved) {
-        int rf = cat_get_rf_gain();
-        if (rf >= 0) { paint_qmx_rf(rf); s_rf_unresolved = false; }
-        else         paint_qmx_rf_unknown(cat_up ? "reading..." : "radio not connected");
-    }
-    if (s_af_unresolved) {
-        int ag = cat_get_af_gain();
-        if (ag >= 0) { paint_qmx_vol(ag); s_af_unresolved = false; }
-    }
     if (s_mon_unresolved) {
         /* The RANGE first: it is what reveals the row at all, and it cannot be
          * known at drawer_build() time. Then the value. */
@@ -21812,7 +21819,7 @@ static void gain_resolve_cb(lv_timer_t *t)
         int d = cat_get_cw_qsk_delay();
         if (mode[0] && d >= 0) { drawer_refresh_qsk(); s_qsk_unresolved = false; }
     }
-    if (!s_rf_unresolved && !s_af_unresolved && !s_mon_unresolved && !s_qsk_unresolved) {
+    if (!s_mon_unresolved && !s_qsk_unresolved) {
         gain_resolve_stop();
         return;
     }
@@ -21826,7 +21833,6 @@ static void gain_resolve_cb(lv_timer_t *t)
     if (!cat_up) return;
 
     if (++s_gain_resolve_ticks >= GAIN_RESOLVE_MAX_TICKS) {
-        if (s_rf_unresolved) paint_qmx_rf_unknown("no answer from radio");
         if (s_mon_unresolved && s_lbl_cw_mon)
             lv_label_set_text(s_lbl_cw_mon, cat_sidetone_vol_max()
                 ? "CW monitor: no answer from radio"
@@ -21839,8 +21845,6 @@ static void gain_resolve_cb(lv_timer_t *t)
     // The open-time query can be lost (CAT busy, radio mid-menu), and one lost
     // query is what made this stick before. Ask again while we are still waiting.
     if ((s_gain_resolve_ticks % GAIN_RESOLVE_REASK_EVERY) == 0) {
-        if (s_rf_unresolved) cat_query_rf_gain();
-        if (s_af_unresolved) cat_query_af_gain();
         if (s_mon_unresolved) cat_query_sidetone();
         if (s_qsk_unresolved) cat_query_cw_qsk();
     }
@@ -21848,8 +21852,6 @@ static void gain_resolve_cb(lv_timer_t *t)
 
 static void gain_resolve_start(void)
 {
-    s_rf_unresolved = (s_slider_qmx_rf  != NULL) && (cat_get_rf_gain() < 0);
-    s_af_unresolved = (s_slider_qmx_vol != NULL) && (cat_get_af_gain() < 0);
     /* Unresolved while EITHER is missing: the range reveals the row, the
      * value fills it. The slider object always exists now, so this is a
      * question about the radio and not about the widget. */
@@ -21858,7 +21860,7 @@ static void gain_resolve_start(void)
     s_qsk_unresolved = (s_dropdown_qsk != NULL) &&
                       (!cat_get_cw_qsk_mode()[0] || cat_get_cw_qsk_delay() < 0);
     s_gain_resolve_ticks = 0;
-    if (!s_rf_unresolved && !s_af_unresolved && !s_mon_unresolved && !s_qsk_unresolved) {
+    if (!s_mon_unresolved && !s_qsk_unresolved) {
         gain_resolve_stop(); return;
     }
     if (!s_gain_resolve_timer) {
