@@ -14424,6 +14424,24 @@ function drawBandplanOob(ctx, W, H, dpr) {
     if (lastScreen === "rtty" && lastBandplan) bpRttyFrozen = bpRttyTrack(lastBandplan);
     canvas.setPointerCapture(e.pointerId);
     e.preventDefault();
+    /* The slider goes to the pointer on the press, as ui.c does; a drag then
+       continues from there. Not out of band: a tapped x has no meaning. */
+    if (lastBandplan) {
+      const rect = canvas.getBoundingClientRect();
+      const r = bpEffectiveRange(lastBandplan);
+      const hz = clamp(r.lo + (startX - rect.left) * (r.hi - r.lo) / rect.width);
+      if (lastView && typeof lastView.span === "number") {
+        const d = hz - lastFreqHz;
+        lastView = { ...lastView, lo: lastView.lo + d, hi: lastView.hi + d,
+                     capLo: (typeof lastView.capLo === "number") ? lastView.capLo + d : lastView.capLo,
+                     capHi: (typeof lastView.capHi === "number") ? lastView.capHi + d : lastView.capHi };
+        startCenter = targetCenter = lastView.lo + lastView.span / 2;
+      } else {
+        startCenter = targetCenter = hz;
+      }
+      startFreq = targetHz = hz;
+      commit(hz);
+    }
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -14433,6 +14451,9 @@ function drawBandplanOob(ctx, W, H, dpr) {
       if (dx > -BP_DRAG_THRESHOLD_PX && dx < BP_DRAG_THRESHOLD_PX) return;
       bpDragging = true;
       canvas.classList.add("dragging");
+      /* The device has usually reported the new window by now; start from it. */
+      if (lastBandplan && lastView && typeof lastView.span === "number")
+        startCenter = lastView.lo + lastView.span / 2;
     }
     const rectW = canvas.getBoundingClientRect().width;
 
@@ -14539,11 +14560,6 @@ function drawBandplanOob(ctx, W, H, dpr) {
       bpDragging = false;      /* before the fade starts, or alpha stays pinned at 0 */
       bpStartFade();
       commitCenter(targetCenter);
-    } else {
-      const rect = canvas.getBoundingClientRect();
-      const r = bpEffectiveRange(lastBandplan);
-      const hzPerPx = (r.hi - r.lo) / rect.width;
-      commit(clamp(r.lo + (startX - rect.left) * hzPerPx));
     }
     bpDragging = false;
     bpRttyFrozen = null;   /* commit*() above drew with the frozen track; the next poll recomputes */

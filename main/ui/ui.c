@@ -15445,6 +15445,37 @@ static void touch_event_cb(lv_event_t *e)
             s_bp_drag_band_lo = s_bp_drag_band_hi = 0;
             s_bp_oob_drag = true;
         }
+        /* The slider goes to the finger on the PRESS, exactly as a tap did on
+         * lift (operator, 2026-12-26). A drag then continues from there. Uses
+         * the touch-down x, so there is no lift-off jitter. Not out of band (a
+         * tapped x has no frequency there) and not in the #218 guard. */
+        if (!s_bp_oob_drag && s_bp_drag_band_hi > s_bp_drag_band_lo && !s_bp_tap_guarded) {
+            double hz_per_px = (double)(s_bp_drag_band_hi - s_bp_drag_band_lo) /
+                               (double)ui_spec_w();
+            int64_t tap_hz = (int64_t)s_bp_drag_band_lo + (int64_t)lround((double)p.x * hz_per_px);
+            tap_hz = ((tap_hz + 500) / 1000) * 1000;   // snap centre to whole kHz (xx.xxx.000 Hz)
+            if (tap_hz < (int64_t)s_bp_drag_band_lo) tap_hz = (int64_t)s_bp_drag_band_lo;
+            if (tap_hz > (int64_t)s_bp_drag_band_hi) tap_hz = (int64_t)s_bp_drag_band_hi;
+            cat_set_frequency_forced((uint32_t)tap_hz);
+            ui_note_view_reframe();   /* a place in the band was pointed at */
+            ui_update_frequency((uint32_t)tap_hz);
+            /* The drag starts from where the window is NOW. */
+            s_bp_drag_start_freq    = tap_hz;
+            s_bp_drag_target_hz     = tap_hz;
+            s_bp_preview_pan_hz     = ui_get_pan_offset_hz();
+            s_bp_drag_start_view_hz = tap_hz + s_bp_preview_pan_hz;
+            s_bp_drag_view_hz       = s_bp_drag_start_view_hz;
+            /* The RTTY track follows the window, so take it again. */
+            if (ui_mode_get() == UI_MODE_RTTY && n > 0) {
+                int32_t span_hz = (int32_t)(48000.0f / s_zoom_factor);
+                uint32_t tl, th;
+                if (rtty_strip_range(segs, n, s_bp_drag_start_view_hz - span_hz / 2,
+                                     s_bp_drag_start_view_hz + span_hz / 2, &tl, &th)) {
+                    s_bp_drag_band_lo = tl;
+                    s_bp_drag_band_hi = th;
+                }
+            }
+        }
         return;
     }
     if (s_touch_on_bandplan) {
@@ -15620,25 +15651,8 @@ static void touch_event_cb(lv_event_t *e)
                 s_bp_dragging = false;   /* so the strip draws from the REAL pan now */
                 ui_bandplan_move_view(s_bp_drag_view_hz);
             }
-            // A plain tap (never exceeded the drag threshold): jump straight
-            // to the tapped position in the band, same "tap anywhere to go
-            // there" feel as the spectrum's own tap-to-tune.
-            else if (s_bp_drag_band_hi > s_bp_drag_band_lo && !s_bp_tap_guarded) {
-                // Use the clean touch-DOWN x, not the release x: touch controllers
-                // report a small coordinate jump at lift-off, which nudged the
-                // frequency right as the finger left the glass (same fix as the
-                // spectrum tune — the drag path already uses the last stable
-                // PRESSING value via s_bp_drag_target_hz).
-                double hz_per_px = (double)(s_bp_drag_band_hi - s_bp_drag_band_lo) /
-                               (double)ui_spec_w();
-                int64_t tap_hz = (int64_t)s_bp_drag_band_lo + (int64_t)lround((double)s_bp_drag_start_pt.x * hz_per_px);
-                tap_hz = ((tap_hz + 500) / 1000) * 1000;   // snap centre to whole kHz (xx.xxx.000 Hz)
-                if (tap_hz < (int64_t)s_bp_drag_band_lo) tap_hz = (int64_t)s_bp_drag_band_lo;
-                if (tap_hz > (int64_t)s_bp_drag_band_hi) tap_hz = (int64_t)s_bp_drag_band_hi;
-                cat_set_frequency_forced((uint32_t)tap_hz);
-                ui_note_view_reframe();   /* a place in the band was pointed at */
-                ui_update_frequency((uint32_t)tap_hz);
-            }
+            /* A plain tap has already tuned on the press - see the PRESSED
+             * branch above. */
             s_touch_on_bandplan = false;
             s_bp_dragging = false;
             if (was_dragging) {
