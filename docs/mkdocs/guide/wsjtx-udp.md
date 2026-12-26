@@ -18,7 +18,7 @@ Set the receiving program to listen for WSJT-X on the same port. The Tab5 and th
 - **Decodes** as the FT8 page hears them: time, signal-to-noise, time offset, audio frequency and message text.
 - **Logged contacts.** A contact is sent as an ADIF record **after it was written to the log**. Contacts logged on the other pages (RTTY, PSK31, Olivia and others) are sent too.
 
-The program name in the messages is `QMX-Panadapter`.
+The program name in the messages is `QRP-Atlas`.
 
 ## Limits
 

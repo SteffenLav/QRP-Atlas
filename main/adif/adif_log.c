@@ -2167,7 +2167,7 @@ int adif_log_export_activation(const char *sig_info, char *out_path, size_t out_
         ESP_LOGE(TAG, "activation export: cannot create %s", path);
         return -1;
     }
-    fprintf(out, "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n");
+    fprintf(out, "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
 
     char needle[40];
     snprintf(needle, sizeof(needle), "<MY_SIG_INFO:%u>%s",

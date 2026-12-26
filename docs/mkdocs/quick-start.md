@@ -1,11 +1,11 @@
 # Quick Start
 
-Get your QMX Panadapter on air in 10 minutes.
+Get your QRP-Atlas on air in 10 minutes.
 
 ## Prerequisites
 
 - **M5Stack Tab5** (ESP32-P4, 5" display)
-- **QRP Labs QMX or QMX+** transceiver
+- **QRP Labs QMX, QMX+ or QDX** transceiver
 - **USB-C power cable** (5 V / 2 A minimum)
 - **USB-A to USB-C data cable** (connects Tab5 to QMX)
 - **WiFi network** (optional, for remote control and logging)

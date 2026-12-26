@@ -1503,7 +1503,7 @@ Smarter manual FT8 operation — built around field feedback from **Roy KI0ER** 
 
 ### v1.0.0 — 2026-07-16
 
-**The 1.0.** The beta label is gone: the QMX Panadapter is a complete, self-contained FT8/FT4 station — receive, transmit, auto-QSO, logging, and upload to **all three major logbooks** — with no PC anywhere in the loop.
+**The 1.0.** The beta label is gone: QRP-Atlas is a complete, self-contained FT8/FT4 station — receive, transmit, auto-QSO, logging, and upload to **all three major logbooks** — with no PC anywhere in the loop.
 
 - **LoTW upload — the final piece.** QSOs are signed on the device with your own ARRL callsign certificate and uploaded directly to Logbook of the World. One-time guided setup from the web page (step-by-step TQSL certificate export, then import — your certificate passphrase never leaves your browser). Live-verified against lotw.arrl.org. Certificate renewal: Ctrl-click the LoTW button
 - **The FT8 "everything sent twice" behaviour is fixed.** Replies used to miss their own slot by ~2 seconds and go out again next cycle, doubling QSO duration; the transmitter now holds ~2 seconds for the fresh reply and fires it on the same slot. Field-verified on air
@@ -1650,7 +1650,7 @@ Every goal on the original roadmap is met in v2.0.0. What remains is proof on th
 
 ### Longer term
 
-- **Other I/Q transceivers.** The panadapter is built for the QMX/QMX+. Other radios that send I/Q over USB are a possible later step, not part of the original plan. The QDX / QDX-M is the nearest candidate.
+- **Other I/Q transceivers.** The QMX, QMX+ and QDX are supported. Other radios that send I/Q over USB are a possible later step.
 
 ## Download & Documentation
 

@@ -25,7 +25,7 @@ while pos < len(data):
 
     assert get("I") == 0xadbccbda and get("I") == 2
     kind = get("I")
-    assert get("s") == "QMX-Panadapter"
+    assert get("s") == "QRP-Atlas"
     fields = [get(f) for f in SPEC[kind].split()]
     assert p == len(d), (kind, p, len(d))
     seen.append(kind)

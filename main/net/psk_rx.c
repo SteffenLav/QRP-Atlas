@@ -396,7 +396,7 @@ static void fetch_once(const char *mycall)
     if (!client) { heap_caps_free(buf); return; }
     // Identify ourselves. The collector is a free service run by one person and
     // asks that clients be attributable.
-    esp_http_client_set_header(client, "User-Agent", "qmx-panadapter (github.com/SteffenLav/qmx-panadapter)");
+    esp_http_client_set_header(client, "User-Agent", "qrp-atlas (github.com/SteffenLav/qmx-panadapter)");
 
     /* No webserver_ws_set_paused() - periodic background fetch, same reason as
      * net/spots.c, where the measurement is. The pause is for user-initiated

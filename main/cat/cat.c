@@ -83,7 +83,7 @@ bool cat_is_qdx(void) { return s_radio_type == CAT_RADIO_QDX; }
 /* The attached radio's name for user-visible text: "QMX", "QDX", or "radio"
  * before one is identified ("your radio will need a power cycle" reads right).
  * From Mark Hammond N8MH's M5c (7fdfb9bd), 2026-11-28. Product names
- * ("QMX-Panadapter") and text for QMX-only features keep "QMX". */
+ * ("QRP-Atlas") and text for QMX-only features keep "QMX". */
 const char *cat_radio_name(void)
 {
     return s_radio_type == CAT_RADIO_QDX ? "QDX"

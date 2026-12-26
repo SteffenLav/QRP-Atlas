@@ -272,7 +272,7 @@ static bool do_login(char *rx_buf)
     url_encode(s_password, enc_pass, sizeof(enc_pass));
 
     char url[320];
-    snprintf(url, sizeof(url), "%s?username=%s;password=%s;agent=qmx-panadapter",
+    snprintf(url, sizeof(url), "%s?username=%s;password=%s;agent=qrp-atlas",
              QRZ_URL, enc_user, enc_pass);
 
     if (!http_get(url, rx_buf)) return false;

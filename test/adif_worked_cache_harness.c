@@ -71,7 +71,7 @@ static void write_log(int n)
 {
     FILE *f = fopen(s_log, "w");
     if (!f) { printf("  FAIL cannot write %s\n", s_log); fails++; return; }
-    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n");
+    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
     for (int i = 0; i < n; i++) {
         char call[16];
         make_call(call, i);
@@ -160,7 +160,7 @@ static void test_same_call_two_bands(void)
     remove(s_log);
     FILE *f = fopen(s_log, "w");
     if (!f) { printf("  FAIL cannot write %s\n", s_log); fails++; return; }
-    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n");
+    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
     /* Bulk, so the pair under test sits well past the old 1024 boundary. */
     for (int i = 0; i < 1500; i++) {
         char call[16];

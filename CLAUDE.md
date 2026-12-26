@@ -1,4 +1,4 @@
-# CLAUDE.md — QMX Panadapter
+# CLAUDE.md — QRP-Atlas (was QMX-Panadapter, renamed 2026-12-26)
 
 ## RTTY is on main (since 2026-11-15)
 
@@ -7,7 +7,7 @@ Open items: `TODO-RTTY.md` (R-IDs). Design and measurements: `docs/rtty-feasibil
 `docs/rtty-tx-design.md`. ⛔ Before ANY key-down test the dial must be on
 `antenna.band` in bench.json - the band guard checks the licence, not the antenna.
 
-ESP-IDF firmware for M5Stack Tab5 (ESP32-P4). Real-time panadapter for the QRP Labs QMX/QMX+ HF transceiver: USB host captures IQ audio (UAC) + CAT (CDC-ACM), FFT runs on-device, spectrum + waterfall rendered on the 5" touch display (landscape 1280×720).
+ESP-IDF firmware for M5Stack Tab5 (ESP32-P4). Real-time panadapter for the QRP Labs QMX/QMX+ and QDX HF transceivers (QDX on main since 2026-12-26, `cat_is_qdx()`: the Tab5 demodulates and sends TX audio over USB): USB host captures IQ audio (UAC) + CAT (CDC-ACM), FFT runs on-device, spectrum + waterfall rendered on the 5" touch display (landscape 1280×720).
 
 **Detailed project truth has been moved to the memory system** (C:/Users/Steffen/.claude/projects/C--dev-qmx-panadapter/memory/) to keep sessions fast. This file contains only build essentials and the most critical operational rules.
 
@@ -27,6 +27,11 @@ Exit monitor: `Ctrl+T` then `Ctrl+X`.
 Fixes AND features go to `main`. `feat/next` is retired (merged as `922932ed`).
 The few things that stay on private branches are in the memory file
 `feedback_follow_the_feature_track_rules.md`.
+
+⛔ Rename: the product text says QRP-Atlas. These keep the old name because field
+units depend on them: the OTA asset `qmx_panadapter.bin`, the SD folder
+`/sdcard/qmx-panadapter/`, `latest.json`. Never create a new repo called
+qmx-panadapter: it kills the GitHub redirect that old firmware updates through.
 
 ## ⛔⛔ NEVER START A RELEASE UNLESS HE SAYS "WRAP-UP"
 

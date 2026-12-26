@@ -774,7 +774,7 @@ What is sent, over the internet only and **never on the air**: your callsign and
 
 It does nothing at all until both your **callsign and grid** are set, and it is disabled outright in **Simulation Mode**, so practice contacts can never reach the public map. Uncheck this box to switch it off entirely.
 
-> The first report goes out 5–5½ minutes after switching on, so nothing appears immediately. To check it is working, look for **QMX Panadapter** under "Software in use" at [pskreporter.info/cgi-bin/pskstats.pl](https://pskreporter.info/cgi-bin/pskstats.pl).
+> The first report goes out 5–5½ minutes after switching on, so nothing appears immediately. To check it is working, look for **QRP-Atlas** under "Software in use" at [pskreporter.info/cgi-bin/pskstats.pl](https://pskreporter.info/cgi-bin/pskstats.pl).
 
 **Band hopping (FT8/FT4)** *(v2.2.0)* — Shown on the FT8 and FT4 pages. **Choose bands...** opens the band picker: tick two or more bands and the Tab5 moves between them, with a stay time and a CQ period per stay. CQ and auto-answer go with it, so it transmits on every ticked band. See [Band hopping](ft8-tx.md#band-hopping-ft8-and-ft4-v220).
 

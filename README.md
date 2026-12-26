@@ -1,8 +1,8 @@
-# QMX+ Panadapter
+# QRP-Atlas
 
 *By Steffen Lav (OZ1LAV).*
 
-A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX/QMX+](https://www.qrp-labs.com/qmxp.html) HF transceiver, running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display).
+A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX, QMX+](https://www.qrp-labs.com/qmxp.html) and QDX HF transceivers, running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display).
 
 The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Tab5 connects to the QMX as a USB host, decodes the I/Q in real time on the ESP32-P4, and renders a touch-driven panadapter with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
 
@@ -1436,11 +1436,8 @@ The full per-version changelog — every release from v0.1.0 onward — lives in
 
 ### Longer term
 
-- **Other I/Q transceivers.** The panadapter is built for the QMX/QMX+. Other radios that
-  send I/Q over USB are a possible later step, not part of the original plan. The QDX /
-  QDX-M is the nearest candidate and has been asked for: receive is close, but transmit
-  needs a different route, because the QDX has no equivalent of the CAT tone command the
-  Tab5 uses to key FT8. See `docs/qdx-vs-qmx-comparison.md`.
+- **Other I/Q transceivers.** The QMX, QMX+ and QDX are supported. Other radios that
+  send I/Q over USB are a possible later step.
 
 ---
 

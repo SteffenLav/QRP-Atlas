@@ -20,7 +20,7 @@
 #include <string.h>
 
 const char ROT_ARC_HEADER[] =
-    "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n";
+    "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n";
 
 #define TAG_ARCHIVED  "<APP_QMXPAN_ARCHIVED:"
 #define TAG_ARC_BYTES "<APP_QMXPAN_ARCHIVE_BYTES:"
@@ -61,7 +61,7 @@ int rot_hdr_format(char *out, size_t sz, const rot_hdr_t *h)
     int al = snprintf(a, sizeof a, "%lu", (unsigned long)h->archived);
     int bl = snprintf(b, sizeof b, "%lu", (unsigned long)h->arc_bytes);
     return snprintf(out, sz,
-        "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter "
+        "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas "
         TAG_ARCHIVED "%d>%s " TAG_ARC_BYTES "%d>%s <EOH>\n", al, a, bl, b);
 }
 

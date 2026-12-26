@@ -5814,7 +5814,7 @@ static esp_err_t adif_get_handler(httpd_req_t *req)
     FILE *f = fopen(adif_log_file_path(), "r");
     if (!f) {
         esp_err_t err = httpd_resp_sendstr(req,
-            "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n");
+            "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
         webserver_ws_set_paused(false);
         return err;
     }

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in the QMX Panadapter.
+Thanks for your interest in QRP-Atlas.
 
 ## Code contributions are not being accepted right now
 

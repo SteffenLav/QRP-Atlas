@@ -449,7 +449,7 @@ static void webradio_net_task(void *arg)
     /* Ask for the metadata. A server that does not do ICY simply omits the
      * header and s_metaint stays 0, which the reader treats as "all audio". */
     esp_http_client_set_header(cl, "Icy-MetaData", "1");
-    esp_http_client_set_header(cl, "User-Agent", "qmx-panadapter/1.0");
+    esp_http_client_set_header(cl, "User-Agent", "qrp-atlas/1.0");
 
     /* ⛔ REDIRECTS ARE OURS TO FOLLOW HERE. esp_http_client only chases them
      * inside _perform(); this opens the connection by hand so it can stream,

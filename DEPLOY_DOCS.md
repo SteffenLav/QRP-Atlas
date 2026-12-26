@@ -1,6 +1,6 @@
 # Deploying the MkDocs Site
 
-The QMX Panadapter documentation is built with **MkDocs** and deployed to **tab5.lav.dk**.
+The QRP-Atlas documentation is built with **MkDocs** and deployed to **tab5.lav.dk**.
 
 ## Prerequisites
 

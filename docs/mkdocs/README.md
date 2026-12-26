@@ -1,4 +1,4 @@
-# QMX Panadapter Documentation (MkDocs)
+# QRP-Atlas Documentation (MkDocs)
 
 This is the source for the official documentation site at **qmxpanadapter.lav.dk**.
 

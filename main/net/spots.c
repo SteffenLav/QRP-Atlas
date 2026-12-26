@@ -784,7 +784,7 @@ static int http_get_json(const char *url, char **buf_out)
     // see who is calling can tell us apart from a runaway client.
     const esp_app_desc_t *app = esp_app_get_description();
     char ua[80];
-    snprintf(ua, sizeof(ua), "QMX-Panadapter/%s (+https://tab5.lav.dk)",
+    snprintf(ua, sizeof(ua), "QRP-Atlas/%s (+https://tab5.lav.dk)",
              app ? app->version : "dev");
     esp_http_client_set_header(client, "User-Agent", ua);
 

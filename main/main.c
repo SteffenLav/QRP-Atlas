@@ -218,7 +218,7 @@ void app_main(void)
     // the partitions we may be about to erase. No-op on a normal boot.
     factory_reset_apply_pending();
 
-    ESP_LOGI(TAG, "QMX+ Panadapter starting");
+    ESP_LOGI(TAG, "QRP-Atlas starting");
     ESP_LOGI(TAG, "HEAP boot: int=%uKB psram=%zuMB",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024,
              heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / (1024 * 1024));
@@ -624,7 +624,7 @@ void app_main(void)
                       "project flasher and choose E (clean), which rewrites the "
                       "partition table; the M5Launcher's layout has no user_nvs.");
         ui_toast_ms("Settings cannot be saved on this unit - nothing you enter will be kept. "
-                    "Re-flash with the QMX-Panadapter flasher and choose E (clean).",
+                    "Re-flash with the QRP-Atlas flasher and choose E (clean).",
                     30000);
     }
 

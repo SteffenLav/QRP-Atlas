@@ -195,7 +195,7 @@ bool eqsl_upload_pending(eqsl_upload_result_t *result)
             break;
         }
         int blob_len = snprintf(blob, EQSL_RAW_CAP,
-            "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n");
+            "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
 
         int batch_n = 0;
         uint32_t idx = n;

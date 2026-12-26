@@ -72,7 +72,7 @@ static void save_last_radio(bool qdx)
 }
 
 static const char *host_name(void)     { return s_qdx ? MDNS_SVC_HOSTNAME_QDX : MDNS_SVC_HOSTNAME; }
-static const char *instance_name(void) { return s_qdx ? "QDX Panadapter" : "QMX Panadapter"; }
+static const char *instance_name(void) { return s_qdx ? "QRP-Atlas (QDX)" : "QRP-Atlas (QMX)"; }
 
 void mdns_svc_start(void)
 {

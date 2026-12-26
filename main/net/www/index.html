@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>QMX+ Panadapter</title>
+<title>QRP-Atlas</title>
 <style>
   :root {
     --bg: #0a0e14;
@@ -1325,7 +1325,7 @@
 <div id="no-persist-banner" style="display:none; position:fixed; left:0; right:0; top:0; z-index:9999;
      background:#962020; color:#fff; padding:8px 14px; font-size:14px; text-align:center;">
   <b>Settings cannot be saved on this unit.</b>
-  Nothing you enter here is kept. Re-flash with the QMX-Panadapter flasher and
+  Nothing you enter here is kept. Re-flash with the QRP-Atlas flasher and
   choose <b>E</b> (clean) at the prompt - that rewrites the partition table.
   Installing with the M5Launcher is the usual cause.
 </div>
@@ -4720,8 +4720,8 @@ function adifImportMessage(j) {
     const now = new Date();
     const pad = n => String(n).padStart(2, "0");
     const stamp = now.getUTCFullYear() + pad(now.getUTCMonth() + 1) + pad(now.getUTCDate());
-    const body = "QMX-Panadapter selected QSOs" + String.fromCharCode(10) +
-      "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>" + String.fromCharCode(10) +
+    const body = "QRP-Atlas selected QSOs" + String.fromCharCode(10) +
+      "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>" + String.fromCharCode(10) +
       chosen.map(r => r._raw + "<EOR>").join(String.fromCharCode(10)) + String.fromCharCode(10);
     const url = URL.createObjectURL(new Blob([body], { type: "text/plain" }));
     const a = document.createElement("a");
@@ -10836,11 +10836,11 @@ async function tick() {
       }
       /* Tab title mirrors the state so an unfocused tab still signals it. */
       document.title =
-        s.ft8.st === "active" ? "\u{1F534} TX - QMX+ Panadapter" :
-        s.ft8.st === "armed"  ? "\u{1F7E0} armed - QMX+ Panadapter" :
-                                "QMX+ Panadapter";
-    } else if (document.title !== "QMX+ Panadapter") {
-      document.title = "QMX+ Panadapter";
+        s.ft8.st === "active" ? "\u{1F534} TX - QRP-Atlas" :
+        s.ft8.st === "armed"  ? "\u{1F7E0} armed - QRP-Atlas" :
+                                "QRP-Atlas";
+    } else if (document.title !== "QRP-Atlas") {
+      document.title = "QRP-Atlas";
     }
 
     /* Flat mode follows the DEVICE, every poll - not just the first. It is one

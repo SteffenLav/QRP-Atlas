@@ -218,7 +218,7 @@ static int make_rec(int seq, char *out)
 static void write_dev_header(void)
 {
     spiffs_file f = SPIFFS_open(&fs, g_log, SPIFFS_O_CREAT | SPIFFS_O_TRUNC | SPIFFS_O_WRONLY, 0);
-    const char *h = "<ADIF_VER:5>3.1.4 <PROGRAMID:13>QMX-Panadapter <EOH>\n";
+    const char *h = "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n";
     SPIFFS_write(&fs, f, (void *)h, (s32_t)strlen(h)); SPIFFS_fflush(&fs, f); SPIFFS_close(&fs, f); SPIFFS_clearerr(&fs);
 }
 // One QSO the way the firmware writes it: admitted, appended in 128 B chunks.

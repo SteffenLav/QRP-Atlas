@@ -31,7 +31,7 @@ static const char *TAG = "update_check";
 
 #define GITHUB_RELEASES_URL "https://api.github.com/repos/SteffenLav/qmx-panadapter/releases?per_page=5"
 #define LATEST_JSON_URL     "https://tab5.lav.dk/latest.json"
-#define USER_AGENT          "qmx-panadapter-tab5"
+#define USER_AGENT          "qrp-atlas-tab5"
 
 #define RESP_MAX_BYTES      (48 * 1024)
 #define FIRST_DELAY_MS      30000              // let WiFi/SNTP settle first

@@ -355,7 +355,7 @@ uint8_t *lotw_build_tq8_gz(int from, int max_qsos,
 
     {
         char ident[64];
-        snprintf(ident, sizeof ident, "QMX-Panadapter %s",
+        snprintf(ident, sizeof ident, "QRP-Atlas %s",
                  esp_app_get_description()->version);
         // Tolerate a county entered in the ADIF "ST,County" style: LoTW wants
         // the name alone and rejects the combined form outright, so strip

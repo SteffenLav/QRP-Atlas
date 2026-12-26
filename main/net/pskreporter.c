@@ -314,7 +314,7 @@ static void psk_task(void *arg)
 
         char sw[48];
         const esp_app_desc_t *app = esp_app_get_description();
-        snprintf(sw, sizeof(sw), "QMX Panadapter %s", app ? app->version : "?");
+        snprintf(sw, sizeof(sw), "QRP-Atlas %s", app ? app->version : "?");
 
         bool with_desc = (sends < 3) ||
                          (time(NULL) - last_desc_s >= DESC_EVERY_S);
@@ -364,7 +364,7 @@ static void psk_bench_selftest(void)
     settings_load_all(s);
     char sw[48];
     const esp_app_desc_t *app = esp_app_get_description();
-    snprintf(sw, sizeof(sw), "QMX Panadapter %s", app ? app->version : "?");
+    snprintf(sw, sizeof(sw), "QRP-Atlas %s", app ? app->version : "?");
 
     static uint8_t dg[DGRAM_MAX];
     int len = build_datagram(dg, s_batch, s_batch_n, true,

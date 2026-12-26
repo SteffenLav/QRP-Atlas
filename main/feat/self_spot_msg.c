@@ -39,7 +39,7 @@ bool self_spot_json(char *out, size_t sz, const char *call, const char *referenc
     int n = snprintf(out, sz,
         "{\"activator\":\"%s\",\"spotter\":\"%s\",\"reference\":\"%s\","
         "\"frequency\":\"%lu.%lu\",\"mode\":\"%s\",\"comments\":\"%s\","
-        "\"source\":\"QMX Panadapter\"}",
+        "\"source\":\"QRP-Atlas\"}",
         c, c, r, (unsigned long)(hz / 1000), (unsigned long)((hz % 1000) / 100), m, t);
     return n > 0 && (size_t)n < sz;
 }
