@@ -17842,9 +17842,14 @@ static uint64_t drawer_fav_default(void)
  *
  * The order is the operator's own, stored as section ids under "favord". A card
  * that is starred but not in it yet (the first boot, or starred since the last
- * drag) follows in the default order, then in group order. */
+ * drag) follows in the default order, then in group order.
+ *
+ * Each card also owns its column ("favR", with "favK" saying which ids have
+ * one). Cards make way up and down only: nothing changes column except the
+ * card under the finger. */
 static uint8_t s_fav_order[N_DRAWER_SECTIONS];
 static int     s_fav_order_n;
+static uint64_t s_fav_right, s_fav_col_known;
 static int     s_card_x[N_DRAWER_SECTIONS], s_card_y[N_DRAWER_SECTIONS];
 
 #define DRAWER_CARDS_TOP 90
@@ -17873,6 +17878,21 @@ static void drawer_slot(int h, int col_y[2], int *x, int *y)
     *x = c * (DRAWER_CARD_W + 12);
     *y = col_y[c];
     col_y[c] += h + 12;
+}
+
+/* A favourite goes in its own column. One that has none yet takes the shorter. */
+static void drawer_fav_slot(int id, int col_y[2], int *x, int *y)
+{
+    const uint64_t bit = 1ULL << id;
+    if (!(s_fav_col_known & bit)) {
+        if (col_y[1] < col_y[0]) s_fav_right |= bit;
+        else                     s_fav_right &= ~bit;
+        s_fav_col_known |= bit;
+    }
+    const int c = (s_fav_right & bit) ? 1 : 0;
+    *x = c * (DRAWER_CARD_W + 12);
+    *y = col_y[c];
+    col_y[c] += s_drawer_section_h[id] + 12;
 }
 
 static struct {
@@ -17905,16 +17925,6 @@ static void drawer_slide(lv_obj_t *obj, int x, int y)
     lv_anim_start(&a);
 }
 
-/* Order with the lifted card moved to index `at`. */
-static void drawer_drag_order(int at, uint8_t out[N_DRAWER_SECTIONS])
-{
-    int n = 0;
-    for (int i = 0; i < s_drag.n; i++)
-        if (s_drag.ids[i] != s_drag.id) out[n++] = s_drag.ids[i];
-    memmove(&out[at + 1], &out[at], (size_t)(n - at));
-    out[at] = (uint8_t)s_drag.id;
-}
-
 static void drawer_drag_end(void)
 {
     if (s_drag.id < 0) return;
@@ -17938,6 +17948,8 @@ static void drawer_drag_end(void)
     nvs_handle_t h;
     if (nvs_open(DRAWER_CFG_NS, NVS_READWRITE, &h) == ESP_OK) {
         nvs_set_blob(h, "favord", s_fav_order, (size_t)n);
+        nvs_set_u64(h, "favR", s_fav_right);
+        nvs_set_u64(h, "favK", s_fav_col_known);
         nvs_commit(h);
         nvs_close(h);
     }
@@ -17964,36 +17976,43 @@ static void drawer_drag_step(lv_timer_t *t)
                   (lv_obj_get_scroll_y(s_drawer) - s_drag.scroll0);
     lv_obj_set_pos(sec, x, y);
 
-    /* The slot nearest to where the card is now. The present slot wins a tie,
-     * so cards do not swap back and forth under a still finger. */
-    int now = 0;
-    for (int i = 0; i < s_drag.n; i++) if (s_drag.ids[i] == s_drag.id) now = i;
-    int best = now, best_d = INT_MAX;
-    uint8_t order[N_DRAWER_SECTIONS];
-    for (int k = 0; k < s_drag.n; k++) {
-        const int at = (now + k) % s_drag.n;
-        drawer_drag_order(at, order);
-        int col_y[2] = { DRAWER_CARDS_TOP, DRAWER_CARDS_TOP };
-        for (int i = 0; i <= at; i++) {
-            int sx, sy;
-            drawer_slot(s_drawer_section_h[order[i]], col_y, &sx, &sy);
-            if (i != at) continue;
-            const int d = (sx - x) * (sx - x) + (sy - y) * (sy - y);
-            if (d < best_d) { best_d = d; best = at; }
-        }
+    /* The column the card's middle is over, and the nearest slot in it. */
+    const int bit_col = (x + DRAWER_CARD_W / 2 >= DRAWER_CARD_W + 6) ? 1 : 0;
+    uint8_t others[N_DRAWER_SECTIONS];
+    int n = 0, now = 0;
+    for (int i = 0; i < s_drag.n; i++) {
+        if (s_drag.ids[i] == s_drag.id) now = i;
+        else others[n++] = s_drag.ids[i];
     }
-    if (best == now) return;
+    /* `at` is the index in others[] to insert before. */
+    int at = n, slot_y = DRAWER_CARDS_TOP, best_d = INT_MAX, last = -1;
+    for (int i = 0; i < n; i++) {
+        if (((int)((s_fav_right >> others[i]) & 1)) != bit_col) continue;
+        const int d = abs(slot_y - y);
+        if (d < best_d) { best_d = d; at = i; }
+        slot_y += s_drawer_section_h[others[i]] + 12;
+        last = i;
+    }
+    if (abs(slot_y - y) < best_d) at = last + 1;    /* bottom of the column */
 
-    drawer_drag_order(best, order);
-    memcpy(s_drag.ids, order, (size_t)s_drag.n);
+    const int was_col = (int)((s_fav_right >> s_drag.id) & 1);
+    if (at == now && bit_col == was_col) return;
+
+    if (bit_col) s_fav_right |= 1ULL << s_drag.id;
+    else         s_fav_right &= ~(1ULL << s_drag.id);
+    memcpy(s_drag.ids, others, (size_t)at);
+    s_drag.ids[at] = (uint8_t)s_drag.id;
+    memcpy(&s_drag.ids[at + 1], &others[at], (size_t)(n - at));
+
     int col_y[2] = { DRAWER_CARDS_TOP, DRAWER_CARDS_TOP };
     for (int i = 0; i < s_drag.n; i++) {
         const int id = s_drag.ids[i];
         int sx, sy;
-        drawer_slot(s_drawer_section_h[id], col_y, &sx, &sy);
+        drawer_fav_slot(id, col_y, &sx, &sy);
+        if (id != s_drag.id && (sx != s_card_x[id] || sy != s_card_y[id]))
+            drawer_slide(s_drawer_sections[id], sx, sy);
         s_card_x[id] = sx;
         s_card_y[id] = sy;
-        if (id != s_drag.id) drawer_slide(s_drawer_sections[id], sx, sy);
     }
 }
 
@@ -18059,6 +18078,11 @@ static void drawer_fav_load(void)
     /* "fav2" is from before ids 22, 24 and 25 changed owner. */
     else if (nvs_get_u64(h, "fav2", &v) == ESP_OK)
         s_drawer_fav_mask = v & ~((1ULL << 22) | (1ULL << 24) | (1ULL << 25));
+    uint64_t r = 0, k = 0;
+    if (nvs_get_u64(h, "favR", &r) == ESP_OK && nvs_get_u64(h, "favK", &k) == ESP_OK) {
+        s_fav_right = r;
+        s_fav_col_known = k;
+    }
     size_t len = sizeof(s_fav_order);
     if (nvs_get_blob(h, "favord", s_fav_order, &len) == ESP_OK) s_fav_order_n = (int)len;
     nvs_close(h);
@@ -18141,7 +18165,8 @@ static void drawer_place(int id, int col_y[2])
     lv_obj_update_layout(sec);
     lv_anim_delete(sec, NULL);
     s_drawer_section_h[id] = lv_obj_get_height(sec);
-    drawer_slot(s_drawer_section_h[id], col_y, &s_card_x[id], &s_card_y[id]);
+    if (s_drawer_page == DPAGE_FAV) drawer_fav_slot(id, col_y, &s_card_x[id], &s_card_y[id]);
+    else drawer_slot(s_drawer_section_h[id], col_y, &s_card_x[id], &s_card_y[id]);
     lv_obj_set_pos(sec, s_card_x[id], s_card_y[id]);
 }
 
