@@ -3089,6 +3089,10 @@ int16_t  ui_get_if_cal_hz(void)   { return s_cw_cal_hz; }
 static int s_target_x = -1;
 static uint64_t s_target_until_us = 0;
 static int64_t s_target_freq_hz = 0;  // snapped absolute freq for the live cursor tooltip
+/* The cursor is showing what a too-short tap would have needed, with a line of
+ * help, instead of following a finger. It expires; a new press ends it. */
+#define TAP_HINT_MS 1800
+static bool s_tap_hint = false;
 #define TARGET_DISPLAY_MS  600
 
 // Multi-touch / zoom+pan state
@@ -10145,6 +10149,7 @@ void ui_init(lv_display_t *disp)
     lv_obj_set_style_bg_color(s_tune_tooltip, lv_color_hex(0x000000), 0);
     lv_obj_set_style_bg_opa(s_tune_tooltip, LV_OPA_70, 0);
     lv_obj_set_style_pad_all(s_tune_tooltip, 4, 0);
+    lv_obj_set_style_text_align(s_tune_tooltip, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_add_flag(s_tune_tooltip, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_tune_tooltip);
 
@@ -13952,19 +13957,28 @@ void ui_push_spectrum(const float *bins, int n_bins)
                 if (tip_hz > 0) {
                     char tbuf[24];
                     format_freq_hz((uint32_t)tip_hz, g_freq_style, tbuf, sizeof(tbuf));
-                    lv_label_set_text(s_tune_tooltip, tbuf);
+                    if (s_tap_hint)
+                        lv_label_set_text_fmt(s_tune_tooltip, "%s\nHold, drag, release to tune", tbuf);
+                    else
+                        lv_label_set_text(s_tune_tooltip, tbuf);
                     // Position label directly above cyan line, centered on it.
                     // Clamp tx to keep label on-screen, then position with offset from the cyan x.
                     int clamped_tx = tx;
-                    if (clamped_tx < 40) clamped_tx = 40;
-                    if (clamped_tx > DISPLAY_H_RES - 40) clamped_tx = DISPLAY_H_RES - 40;
+                    /* The hint is much wider than a bare frequency. */
+                    int half = 40;
+                    if (s_tap_hint) {
+                        lv_obj_update_layout(s_tune_tooltip);
+                        half = lv_obj_get_width(s_tune_tooltip) / 2;
+                    }
+                    if (clamped_tx < half) clamped_tx = half;
+                    if (clamped_tx > DISPLAY_H_RES - half) clamped_tx = DISPLAY_H_RES - half;
                     lv_obj_set_x(s_tune_tooltip, clamped_tx);
                     lv_obj_set_y(s_tune_tooltip, TOP_BAR_H + 4);
                     // Center the label horizontally on the cyan line using alignment
                     lv_obj_align(s_tune_tooltip, LV_ALIGN_TOP_MID, clamped_tx - DISPLAY_H_RES/2, TOP_BAR_H + 4);
                     lv_obj_clear_flag(s_tune_tooltip, LV_OBJ_FLAG_HIDDEN);
                     // Keep label visible as long as we're in TUNE mode (not panning)
-                    s_target_until_us = esp_timer_get_time() + 200000;
+                    if (!s_tap_hint) s_target_until_us = esp_timer_get_time() + 200000;
                 }
             }
         } else {
@@ -15779,11 +15793,13 @@ static void touch_event_cb(lv_event_t *e)
             s_target_x = tt_x0 + tt_w / 2 + snapped_dx;
             s_target_freq_hz = rounded_target;
         }
+        s_tap_hint = false;
         s_target_until_us = esp_timer_get_time() + 200000;
         return;
     }
     if (code == LV_EVENT_RELEASED) {
         // Clear cyan line and label immediately on finger lift
+        const int lifted_x = s_target_x;   // a too-short tap puts it back, with help
         s_target_x = -1;
         if (s_tune_tooltip) lv_obj_add_flag(s_tune_tooltip, LV_OBJ_FLAG_HIDDEN);
 
@@ -15814,7 +15830,7 @@ static void touch_event_cb(lv_event_t *e)
         // long-press on the top-bar hit zones instead (see hit_zones[]
         // below) - off the tune surface entirely, zero risk.
         uint64_t now_us = esp_timer_get_time();
-        if (s_last_tap_x >= 0 &&
+        if (!s_stroll_active && s_last_tap_x >= 0 &&
             (now_us - s_last_tap_us) < (uint64_t)DOUBLE_TAP_MS * 1000 &&
             abs((int)p.x - s_last_tap_x) < DOUBLE_TAP_PX) {
             ESP_LOGI("ui_touch", "Double-tap: reset zoom+pan");
@@ -15832,6 +15848,18 @@ static void touch_event_cb(lv_event_t *e)
         uint64_t hold_us = now_us - s_touch_down_us;
         if (hold_us < (uint64_t)TUNE_HOLD_MS * 1000) {
             ESP_LOGI("ui_touch", "RELEASED too quickly (%" PRIu64 " ms) — no tune", hold_us / 1000);
+            /* A first-time user taps and nothing happens (operator, 2026-12-26).
+             * Show the line and frequency where the finger was, and say what to
+             * do. A tap still never tunes. Recorded as a tap, so that a quick
+             * double tap resets the zoom. */
+            if (lifted_x >= 0 && s_last_qmx_freq_hz != 0 &&
+                abs((int)p.x - s_screen_swipe_start_x) < TUNE_STILL_PX) {
+                s_target_x        = lifted_x;
+                s_tap_hint        = true;
+                s_target_until_us = now_us + TAP_HINT_MS * 1000ULL;
+                s_last_tap_us     = now_us;
+                s_last_tap_x      = (int)p.x;
+            }
             return;
         }
         s_last_tap_us = now_us;
