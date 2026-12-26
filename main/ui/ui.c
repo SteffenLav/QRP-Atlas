@@ -23875,7 +23875,7 @@ static void mb_status_paint(void)
         "No WiFi - turn on or reboot your transceiver",
         "Transceiver connected",
     };
-    const uint32_t c = st == 0 ? 0x8fa3b8 : st == 3 ? 0xffffff : 0xf0b429;
+    const uint32_t c = 0x8fa3b8;   /* grey in every state (operator, 2026-12-26) */
     lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
     lv_obj_set_style_text_opa(s_mb_status_lbl, LV_OPA_COVER, 0);
     lv_label_set_text(s_mb_status_lbl, txt[st]);
@@ -24015,6 +24015,57 @@ static void left_drawer_close(void)
 /* The mode board is the home page: every boot starts on it (operator,
  * 2026-12-26). The saved page is restored underneath, so it is the one marked
  * as last active. */
+/* Start-up splash (operator, 2026-12-26): the name for 2 s, then it fades and
+ * leaves the home page. Ink is the watermark's: 0x355C8A at 60 %. It sits on
+ * lv_layer_top() so no start-up overlay or toast can be drawn over the name,
+ * and it swallows touches until it is gone. */
+#define UI_SPLASH_VERSION "2.5.0"   /* shown to the user: bump at each release */
+#define SPLASH_HOLD_MS    2000
+#define SPLASH_REVEAL_MS  500       /* display_fade_in_backlight() runs first */
+#define SPLASH_FADE_MS    600
+
+extern const lv_image_dsc_t g_splash_img;
+
+static void splash_done_cb(lv_anim_t *a)
+{
+    lv_obj_delete((lv_obj_t *)a->var);
+}
+
+static void splash_show(void)
+{
+    lv_obj_t *s = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(s);
+    lv_obj_set_size(s, DISPLAY_H_RES, DISPLAY_V_RES);
+    lv_obj_set_style_bg_color(s, lv_color_hex(0x05090d), 0);
+    lv_obj_set_style_bg_opa(s, LV_OPA_COVER, 0);
+    lv_obj_add_flag(s, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(s, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *title = lv_image_create(s);
+    lv_image_set_src(title, &g_splash_img);
+    lv_obj_set_style_image_recolor(title, lv_color_hex(0x355C8A), 0);
+    lv_obj_set_style_image_recolor_opa(title, LV_OPA_COVER, 0);
+    lv_obj_set_style_image_opa(title, LV_OPA_60, 0);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
+
+    lv_obj_t *by = lv_label_create(s);
+    lv_label_set_text(by, "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV");
+    lv_obj_set_style_text_font(by, &lv_font_montserrat_32, 0);
+    lv_obj_set_style_text_color(by, lv_color_hex(0x355C8A), 0);
+    lv_obj_set_style_text_opa(by, LV_OPA_60, 0);
+    lv_obj_align(by, LV_ALIGN_CENTER, 0, g_splash_img.header.h / 2 + 20);
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s);
+    lv_anim_set_values(&a, LV_OPA_COVER, LV_OPA_TRANSP);
+    lv_anim_set_exec_cb(&a, mb_fade_cb);
+    lv_anim_set_delay(&a, SPLASH_REVEAL_MS + SPLASH_HOLD_MS);
+    lv_anim_set_duration(&a, SPLASH_FADE_MS);
+    lv_anim_set_completed_cb(&a, splash_done_cb);
+    lv_anim_start(&a);
+}
+
 void ui_show_home(void)
 {
     if (!display_lock(2000)) {
@@ -24026,6 +24077,7 @@ void ui_show_home(void)
         lv_anim_delete(s_mb, mb_fade_cb);
         mb_fade_cb(s_mb, LV_OPA_COVER);
     }
+    splash_show();
     display_unlock();
 }
 
