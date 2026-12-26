@@ -5480,7 +5480,6 @@ static void sim_border_keepalive_cb(lv_timer_t *t)
 // children and would otherwise cover it).
 static lv_obj_t *s_iq_warn_banner = NULL;
 static lv_obj_t *s_iq_warn_label = NULL;
-static bool      s_iq_warn_menus_text = false;
 
 /* Two causes, two texts. Randy N4OPI 2026-11-30: a menus exit that failed left
  * the radio in its menus, Q9 went unanswered, and the banner sent him to the
@@ -5491,7 +5490,16 @@ static bool      s_iq_warn_menus_text = false;
  * (sim 2026-11-30). The boot log prints the widths again. */
 #define IQ_WARN_TEXT_IQ    LV_SYMBOL_WARNING " IQ mode not confirmed - spectrum may be mirrored. "                            "Power-cycle the radio or check IQ Mode.  [tap for help]"
 #define IQ_WARN_TEXT_MENUS LV_SYMBOL_WARNING " The QMX is still in its menus - IQ mode not checked. "                            "Open and close Radio menus, or power-cycle.  [tap]"
+#define IQ_WARN_TEXT_QDX   LV_SYMBOL_WARNING " QDX IQ mode not confirmed - spectrum may be mirrored/shifted. " \
+                           "Power-cycle the QDX.  [tap for help]"
 static bool      s_iq_warn_active = false;
+/* The one place that picks the wording: the radio can be swapped while the
+ * banner exists. A QDX has no menus and no System Config. */
+static const char *iq_warn_text(void)
+{
+    if (cat_is_qdx()) return IQ_WARN_TEXT_QDX;
+    return qmx_term_left_in_menus() ? IQ_WARN_TEXT_MENUS : IQ_WARN_TEXT_IQ;
+}
 
 // Layer 3 of the context help: a warning the operator cannot act on is only half
 // a message. These handlers take them straight to the section that explains the
@@ -5525,12 +5533,8 @@ void ui_set_iq_mode_warning(bool active)
     if (display_lock(20)) {
         if (active) {
             /* Worded for the radio that is attached (the label is built at
-             * boot, before any radio is known). A QDX has no System Config
-             * menu. Sweep of Mark N8MH's build-14 list, 2026-11-28. */
-            lv_obj_t *lbl = lv_obj_get_child(s_iq_warn_banner, 0);
-            if (lbl && cat_is_qdx())
-                lv_label_set_text(lbl, LV_SYMBOL_WARNING " QDX IQ mode not confirmed - spectrum may be "
-                                  "mirrored/shifted. Power-cycle the QDX.  [tap for help]");
+             * boot, before any radio is known). Mark N8MH, 2026-11-28. */
+            if (s_iq_warn_label) lv_label_set_text(s_iq_warn_label, iq_warn_text());
             lv_obj_clear_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(s_iq_warn_banner);
         } else {
@@ -5555,11 +5559,9 @@ static void iq_warn_banner_keepalive_cb(lv_timer_t *t)
         return;
     }
     if (hidden) lv_obj_clear_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
-    bool menus = qmx_term_left_in_menus();
-    if (s_iq_warn_label && (hidden || menus != s_iq_warn_menus_text)) {
-        s_iq_warn_menus_text = menus;
-        lv_label_set_text(s_iq_warn_label, menus ? IQ_WARN_TEXT_MENUS : IQ_WARN_TEXT_IQ);
-    }
+    const char *txt = iq_warn_text();
+    if (s_iq_warn_label && strcmp(lv_label_get_text(s_iq_warn_label), txt) != 0)
+        lv_label_set_text(s_iq_warn_label, txt);
     if (reader_view_is_active()) return;   // don't draw over the docs Reader
     lv_obj_move_foreground(s_iq_warn_banner);
 }

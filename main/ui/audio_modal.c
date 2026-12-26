@@ -236,13 +236,16 @@ static void refresh(void)
     }
 
     /* A QDX has no audio output of its own, and AG/RG are refused on it
-     * (cat.c), so its AF and RF gain rows are not shown (Mark N8MH). */
+     * (cat.c): greyed, like everything else it cannot do (operator 12-26). */
     lv_obj_t *radio_rows[] = { s_lbl_af, s_sld_af, s_lbl_rf, s_sld_rf, s_lbl_rf_sub };
     const bool qdx = cat_is_qdx();
     set_live(s_btn_voice, !qdx);          /* voice_tx.c refuses a QDX */
     for (size_t i = 0; i < sizeof radio_rows / sizeof radio_rows[0]; i++) {
-        if (qdx) lv_obj_add_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
-        else     lv_obj_clear_flag(radio_rows[i], LV_OBJ_FLAG_HIDDEN);
+        set_live(radio_rows[i], !qdx);
+    }
+    if (qdx) {
+        lv_label_set_text(s_lbl_af, "Radio AF gain  not on a QDX");
+        lv_label_set_text(s_lbl_rf, "RF gain  not on a QDX");
     }
 
     agc_layout();
