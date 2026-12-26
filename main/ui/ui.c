@@ -23676,8 +23676,10 @@ static int mb_current(void)
     }
 }
 
+static bool s_home_ready;   /* start-up finished, see ui_home_ready() */
 static void left_drawer_btn_cb(lv_event_t *e)
 {
+    if (!s_home_ready) { ui_toast("Still starting..."); return; }
     left_drawer_go(lv_event_get_user_data(e));
 }
 
@@ -23873,7 +23875,7 @@ static void mb_status_paint(void)
         "No WiFi - turn on or reboot your transceiver",
         "Transceiver connected",
     };
-    const uint32_t c = st == 0 ? 0x8fa3b8 : st == 3 ? 0x4fd17a : 0xf0b429;
+    const uint32_t c = st == 0 ? 0x8fa3b8 : st == 3 ? 0xffffff : 0xf0b429;
     lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
     lv_obj_set_style_text_opa(s_mb_status_lbl, LV_OPA_COVER, 0);
     lv_label_set_text(s_mb_status_lbl, txt[st]);
@@ -23928,7 +23930,11 @@ static void left_drawer_build(void)
     lv_obj_add_flag(s_mb, UI_FLAG_NOT_HOT);
 
     /* No close button: the operator always picks one of the 12 (2026-12-18). */
-    mb_label(s_mb, MB_MARGIN + 8, 32, &lv_font_montserrat_48, UI_COLOR_TEXT, "QRP-ATLAS");
+    lv_obj_t *brand = mb_label(s_mb, MB_MARGIN + 8, 32, &lv_font_montserrat_48, UI_COLOR_TEXT, "QRP-ATLAS");
+    /* Superscript by position: the built-in fonts have no trade mark glyph. */
+    lv_obj_t *tm = mb_label(s_mb, 0, 0, &lv_font_montserrat_20, UI_COLOR_TEXT, "TM");
+    lv_obj_update_layout(brand);
+    lv_obj_align_to(tm, brand, LV_ALIGN_OUT_RIGHT_TOP, 4, 4);
     mb_status_build();
 
     for (int m = 0; m < LD_M_N; m++) {
@@ -24016,6 +24022,22 @@ void ui_show_home(void)
         return;
     }
     left_drawer_open();
+    if (s_mb) {   /* no fade at boot: nothing may show through */
+        lv_anim_delete(s_mb, mb_fade_cb);
+        mb_fade_cb(s_mb, LV_OPA_COVER);
+    }
+    display_unlock();
+}
+
+/* End of start-up: the tiles take taps from here on. The board is already up. */
+void ui_home_ready(void)
+{
+    if (!display_lock(2000)) {
+        s_home_ready = true;
+        return;
+    }
+    s_home_ready = true;
+    if (s_mb_open) lv_obj_move_foreground(s_mb);
     onboarding_raise();   /* first boot: the WiFi question stays on top */
     display_unlock();
 }

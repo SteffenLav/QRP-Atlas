@@ -453,6 +453,7 @@ void app_main(void)
      * we are the main task, not taskLVGL. */
     if (display_lock(2000)) {
         ui_apply_saved_mode_view();
+        ui_show_home();   /* the home page is the first frame anybody sees */
         display_unlock();
     } else {
         ESP_LOGW(TAG, "no display lock - the saved page will not be restored");
@@ -892,7 +893,7 @@ void app_main(void)
      * as data arrives. */
     ui_apply_saved_mode_start();
     MEM_LEDGER("ui_apply_saved_mode");
-    ui_show_home();
+    ui_home_ready();
     MEM_LEDGER("home page");
 
     ft8_arrl_fd_selftest();
