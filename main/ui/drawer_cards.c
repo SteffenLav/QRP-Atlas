@@ -174,9 +174,13 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
             if (lv_obj_get_style_text_font(c, 0) == &lv_font_montserrat_28)
                 lv_obj_set_style_text_font(c, &lv_font_montserrat_24, 0);
             lv_obj_set_width(c, sw_next || sw_prev ? INNER - SW_W - 8 : INNER);
+            /* muted grey is too faint on the card */
+            if (lv_color_eq(lv_obj_get_style_text_color(c, 0), lv_color_hex(0x808890)))
+                lv_obj_set_style_text_color(c, lv_color_hex(0xc9d8e6), 0);
         } else if (lv_obj_check_type(c, &lv_switch_class)) {
             /* right-hand side: alone on its row it needs the margin */
-            const bool beside = i > 1 && lv_obj_check_type(kid[i - 1], &lv_label_class);
+            const bool beside = i > 0 && lv_obj_check_type(kid[i - 1], &lv_label_class)
+                                && (title || i > 1);   /* not the heading */
             lv_obj_set_style_margin_left(c, beside ? 0 : INNER - SW_W, 0);
         } else if (lv_obj_check_type(c, &lv_slider_class)) {
             lv_obj_set_width(c, INNER - 40);
@@ -189,7 +193,14 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
             lv_obj_set_style_bg_color(c, lv_color_hex(GOLD), LV_PART_INDICATOR);
             lv_obj_set_style_bg_color(c, lv_color_hex(0xffffff), LV_PART_KNOB);
         } else if (lv_obj_check_type(c, &lv_dropdown_class)) {
-            if (lv_dropdown_get_option_count(c) > 10) { lv_obj_set_width(c, INNER); continue; }
+            if (lv_dropdown_get_option_count(c) > 10) {      /* stays a dropdown */
+                lv_obj_set_width(c, INNER);
+                lv_obj_set_style_bg_color(c, lv_color_hex(PILL_BG), 0);
+                lv_obj_set_style_text_color(c, lv_color_hex(0xffffff), 0);
+                lv_obj_set_style_border_width(c, 0, 0);
+                lv_obj_set_style_radius(c, 26, 0);
+                continue;
+            }
             lv_obj_t *box = lv_obj_create(sec);
             lv_obj_remove_style_all(box);
             lv_obj_set_size(box, INNER, LV_SIZE_CONTENT);
@@ -215,7 +226,8 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
                 lv_obj_set_style_border_width(c, 0, 0);
                 lv_obj_set_style_margin_left(c, INNER - 120, 0);
             } else {
-                style_button(c, buttons >= 2 && others == 0 ? (INNER - 8) / 2 : INNER);
+                /* without a heading the star needs the corner */
+                style_button(c, buttons >= 2 ? (INNER - 8) / 2 : titled ? INNER : INNER - 52);
             }
         } else {
             lv_obj_set_width(c, INNER);

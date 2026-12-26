@@ -17982,7 +17982,7 @@ static void drawer_cardify_all(void)
         { DRAWER_SEC_WIFI,       "WiFi setup",      true },
         { DRAWER_SEC_TERM,       "Radio menus",     true },
         { DRAWER_SEC_GPSSTATS,   "GPS Stats",       true },
-        { DRAWER_SEC_ACTIVATION, "Activation",      true },
+        { DRAWER_SEC_ACTIVATION, "Activation",      false },  /* its text changes */
         { DRAWER_SEC_MANLOG,     "Log a contact",   true },
         { DRAWER_SEC_IDENTITY,   "Callsign & Grid", true },
         { DRAWER_SEC_WEBRADIO,   "Web radio",       true },
@@ -18199,8 +18199,10 @@ static void drawer_build(void)
     // z-order) sections. Not clickable, so the swipe-right-to-close still
     // reaches s_drawer's touch handler.
     lv_obj_t *hdr_bg = lv_obj_create(s_drawer);
-    lv_obj_set_size(hdr_bg, DRAWER_BODY_W - 32, 76);
-    lv_obj_align(hdr_bg, LV_ALIGN_TOP_LEFT, 0, 0);
+    /* Starts above the drawer's 16 px top padding, or scrolled cards show
+     * through that gap over the title. */
+    lv_obj_set_size(hdr_bg, DRAWER_BODY_W - 32, 92);
+    lv_obj_align(hdr_bg, LV_ALIGN_TOP_LEFT, 0, -16);
     lv_obj_set_style_bg_color(hdr_bg, lv_color_hex(0x1c2128), 0);
     lv_obj_set_style_bg_opa(hdr_bg, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(hdr_bg, 0, 0);
@@ -18218,7 +18220,7 @@ static void drawer_build(void)
     lv_label_set_text(title, "Settings");
     lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_48, 0);
-    lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 8);
 
     // One toggle beside the title, not two buttons in the list. It has to answer
     // both questions at a glance, so it says both: the top line is where you are
