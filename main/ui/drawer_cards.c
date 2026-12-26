@@ -104,11 +104,21 @@ void drawer_card_set_star(lv_obj_t *sec, bool on)
     }
 }
 
+/* A card whose only control is "Open": a tap anywhere on it is a tap on the
+ * button (operator, 2026-12-26). PRESSED is passed on as well, for the manual. */
+static void card_open_cb(lv_event_t *e)
+{
+    lv_obj_t *btn = lv_event_get_user_data(e);
+    lv_obj_send_event(btn, lv_event_get_code(e), NULL);
+}
+
 static void style_title(lv_obj_t *l)
 {
     lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(GOLD), 0);
-    lv_obj_set_width(l, INNER - 44);            /* leaves the star its corner */
+    /* full width, or the centred row would move it; padded off the star */
+    lv_obj_set_width(l, INNER);
+    lv_obj_set_style_pad_right(l, 44, 0);
 }
 
 static void style_button(lv_obj_t *b, int w)
@@ -152,7 +162,9 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
     lv_obj_set_style_pad_row(sec, 10, 0);
     lv_obj_set_style_pad_column(sec, 8, 0);
     lv_obj_set_flex_flow(sec, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_flex_align(sec, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+    /* Centred rows: a switch or button alone on its line sits in the middle of
+     * the card (operator, 2026-12-26). Everything else fills its row. */
+    lv_obj_set_flex_align(sec, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
 
     bool titled = false;
     if (title) {
@@ -177,11 +189,6 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
             /* muted grey is too faint on the card */
             if (lv_color_eq(lv_obj_get_style_text_color(c, 0), lv_color_hex(0x808890)))
                 lv_obj_set_style_text_color(c, lv_color_hex(0xc9d8e6), 0);
-        } else if (lv_obj_check_type(c, &lv_switch_class)) {
-            /* right-hand side: alone on its row it needs the margin */
-            const bool beside = i > 0 && lv_obj_check_type(kid[i - 1], &lv_label_class)
-                                && (title || i > 1);   /* not the heading */
-            lv_obj_set_style_margin_left(c, beside ? 0 : INNER - SW_W, 0);
         } else if (lv_obj_check_type(c, &lv_slider_class)) {
             lv_obj_set_width(c, INNER - 40);
             lv_obj_set_style_margin_hor(c, 20, 0);
@@ -224,7 +231,10 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
                 style_button(c, 120);
                 lv_obj_set_style_bg_color(c, lv_color_hex(0x2e9e5b), 0);
                 lv_obj_set_style_border_width(c, 0, 0);
-                lv_obj_set_style_margin_left(c, INNER - 120, 0);
+                lv_obj_add_flag(sec, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_set_style_bg_color(sec, lv_color_hex(0x1f4266), LV_STATE_PRESSED);
+                lv_obj_add_event_cb(sec, card_open_cb, LV_EVENT_PRESSED, c);
+                lv_obj_add_event_cb(sec, card_open_cb, LV_EVENT_CLICKED, c);
             } else {
                 /* without a heading the star needs the corner */
                 style_button(c, buttons >= 2 ? (INNER - 8) / 2 : titled ? INNER : INNER - 52);

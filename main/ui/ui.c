@@ -17989,9 +17989,10 @@ static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_
             lv_label_set_text(s_rail_lbl[i], mode_name);
             lv_image_set_src(s_rail_img[i], mode_img);
         }
-        /* Sorted by the label on screen (operator, 2026-12-26). */
+        /* Favourites stays on top (it is i == 0, so it is placed first); the
+         * rest sort by the label on screen (operator, 2026-12-26). */
         int k = n++;
-        while (k > 0 && strcasecmp(lv_label_get_text(s_rail_lbl[order[k - 1]]),
+        while (k > 1 && strcasecmp(lv_label_get_text(s_rail_lbl[order[k - 1]]),
                                    lv_label_get_text(s_rail_lbl[i])) > 0) {
             order[k] = order[k - 1];
             k--;
