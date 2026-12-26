@@ -7312,7 +7312,11 @@ static void update_bandplan_strip(uint32_t freq_hz)
         }
         bp_type_c_init = true;
     }
-    const int W_BP = DISPLAY_H_RES;
+    /* The strip's own place and width, set before the out-of-band branch too:
+     * on the CW and RTTY pages it starts right of the left pane. */
+    const int W_BP = ui_spec_w();
+    lv_obj_set_pos(s_bandplan_obj, ui_spec_x0(), DISPLAY_V_RES - BOTTOM_BAR_H - BANDPLAN_H);
+    lv_obj_set_width(s_bandplan_obj, W_BP);
 
     /* Narrow getter instead of settings_load_all(). It returns exactly the two
      * fields wanted here - bandplan_region and my_grid - and this function is
@@ -7457,20 +7461,7 @@ static void update_bandplan_strip(uint32_t freq_hz)
     uint32_t band_hi = segs[n - 1].hi_hz;
     double   span    = (double)(band_hi - band_lo);
     if (span < 1.0) span = 1.0;
-    // CW page: the strip spans only the spectrum width, to the right of the
-    // 320 px left pane - full-width ran under the panel and covered its
-    // status text (operator, 2026-08-01). Everywhere else: full width.
-    // (LVGL no-ops unchanged coords, so re-asserting per tick is cheap.)
-    const int strip_x = ui_mode_has_left_pane(ui_mode_get()) ? 320 : 0;
-    const int W = DISPLAY_H_RES - strip_x;
-    /* ⛔ DISPLAY_V_RES, not a literal 720. This said 720 - the Tab5's height -
-     * and on the Waveshare's 600 px panel that is y=672, i.e. the whole strip
-     * (and the knob, which is its child) parked 72 px BELOW the screen. It is
-     * created at the right place from DISPLAY_V_RES at build time and this
-     * re-assert, which runs on every band-plan update, then threw it off. The
-     * strip was simply absent on that board and nothing logged a thing. */
-    lv_obj_set_pos(s_bandplan_obj, strip_x, DISPLAY_V_RES - BOTTOM_BAR_H - BANDPLAN_H);
-    lv_obj_set_width(s_bandplan_obj, W);
+    const int W = W_BP;
 
     for (int i = 0; i < BANDPLAN_MAX_SEG; i++) {
         if (i >= n) {
@@ -15482,7 +15473,7 @@ static void touch_event_cb(lv_event_t *e)
         if (!s_bp_oob_drag && s_bp_drag_band_hi > s_bp_drag_band_lo && !s_bp_tap_guarded) {
             double hz_per_px = (double)(s_bp_drag_band_hi - s_bp_drag_band_lo) /
                                (double)ui_spec_w();
-            int64_t tap_hz = (int64_t)s_bp_drag_band_lo + (int64_t)lround((double)p.x * hz_per_px);
+            int64_t tap_hz = (int64_t)s_bp_drag_band_lo + (int64_t)lround((double)(p.x - ui_spec_x0()) * hz_per_px);
             tap_hz = ((tap_hz + 500) / 1000) * 1000;   // snap centre to whole kHz (xx.xxx.000 Hz)
             if (tap_hz < (int64_t)s_bp_drag_band_lo) tap_hz = (int64_t)s_bp_drag_band_lo;
             if (tap_hz > (int64_t)s_bp_drag_band_hi) tap_hz = (int64_t)s_bp_drag_band_hi;
@@ -15524,7 +15515,7 @@ static void touch_event_cb(lv_event_t *e)
             // grabbed, but measuring from centre would mean a press anywhere else
             // deflected the control the instant it was touched - the dial would
             // jump before the finger had moved at all.
-            const int half = DISPLAY_H_RES / 2;
+            const int half = ui_spec_w() / 2;   /* the strip's, not the screen's */
             int off_px = dx;
             if (off_px >  half) off_px =  half;
             if (off_px < -half) off_px = -half;
@@ -15545,7 +15536,7 @@ static void touch_event_cb(lv_event_t *e)
             if (s_bp_knob) {
                 int kx = half + off_px - BP_OOB_KNOB_W_PX / 2;
                 if (kx < 0) kx = 0;
-                if (kx > DISPLAY_H_RES - BP_OOB_KNOB_W_PX) kx = DISPLAY_H_RES - BP_OOB_KNOB_W_PX;
+                if (kx > ui_spec_w() - BP_OOB_KNOB_W_PX) kx = ui_spec_w() - BP_OOB_KNOB_W_PX;
                 /* Through the cached setter, not lv_obj_set_pos: this is a
                  * SECOND writer of the knob's x, and update_bandplan_strip now
                  * skips writes that match its cache. A raw write here would
@@ -15662,7 +15653,7 @@ static void touch_event_cb(lv_event_t *e)
                 if (s_bp_knob) {
                     /* Cached setter - same reason as the drag site above. */
                     bp_set_x(s_bp_knob, &bp_knobx,
-                             DISPLAY_H_RES / 2 - BP_OOB_KNOB_W_PX / 2);
+                             ui_spec_w() / 2 - BP_OOB_KNOB_W_PX / 2);
                 }
                 s_stroll_active = false;
                 s_hide_passband_now = true;
