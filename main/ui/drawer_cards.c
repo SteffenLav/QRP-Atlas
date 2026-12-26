@@ -104,12 +104,39 @@ void drawer_card_set_star(lv_obj_t *sec, bool on)
     }
 }
 
-/* A card whose only control is "Open": a tap anywhere on it is a tap on the
- * button (operator, 2026-12-26). PRESSED is passed on as well, for the manual. */
-static void card_open_cb(lv_event_t *e)
+/* The card's one control, if it has exactly one and that is a button, switch or
+ * checkbox. Labels, hidden objects and the star do not count. */
+static lv_obj_t *card_only_control(lv_obj_t *sec)
 {
-    lv_obj_t *btn = lv_event_get_user_data(e);
-    lv_obj_send_event(btn, lv_event_get_code(e), NULL);
+    lv_obj_t *found = NULL;
+    const uint32_t n = lv_obj_get_child_count(sec);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(sec, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_has_flag(c, FLAG_STAR) ||
+            lv_obj_check_type(c, &lv_label_class)) continue;
+        if (found || !(lv_obj_check_type(c, &lv_button_class) ||
+                       lv_obj_check_type(c, &lv_switch_class) ||
+                       lv_obj_check_type(c, &lv_checkbox_class))) return NULL;
+        found = c;
+    }
+    return found;
+}
+
+/* A tap anywhere on such a card is a tap on that control (operator,
+ * 2026-12-26). Looked up at tap time, because a card can show a second control
+ * later (Bluetooth "Restart now"). LVGL sends no CLICKED after a scroll. */
+static void card_tap_cb(lv_event_t *e)
+{
+    lv_obj_t *c = card_only_control(lv_event_get_current_target(e));
+    if (!c || lv_obj_has_state(c, LV_STATE_DISABLED)) return;
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (lv_obj_check_type(c, &lv_button_class)) {
+        lv_obj_send_event(c, code, NULL);          /* PRESSED too, for the manual */
+    } else if (code == LV_EVENT_CLICKED) {
+        if (lv_obj_has_state(c, LV_STATE_CHECKED)) lv_obj_clear_state(c, LV_STATE_CHECKED);
+        else                                       lv_obj_add_state(c, LV_STATE_CHECKED);
+        lv_obj_send_event(c, LV_EVENT_VALUE_CHANGED, NULL);
+    }
 }
 
 static void style_title(lv_obj_t *l)
@@ -231,13 +258,10 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
                 style_button(c, 120);
                 lv_obj_set_style_bg_color(c, lv_color_hex(0x2e9e5b), 0);
                 lv_obj_set_style_border_width(c, 0, 0);
-                lv_obj_add_flag(sec, LV_OBJ_FLAG_CLICKABLE);
-                lv_obj_set_style_bg_color(sec, lv_color_hex(0x1f4266), LV_STATE_PRESSED);
-                lv_obj_add_event_cb(sec, card_open_cb, LV_EVENT_PRESSED, c);
-                lv_obj_add_event_cb(sec, card_open_cb, LV_EVENT_CLICKED, c);
             } else {
-                /* without a heading the star needs the corner */
-                style_button(c, buttons >= 2 ? (INNER - 8) / 2 : titled ? INNER : INNER - 52);
+                /* clear of the star in the corner, on both sides to stay centred */
+                style_button(c, buttons < 2 ? INNER - 104
+                                : titled ? (INNER - 8) / 2 : (INNER - 112) / 2);
             }
         } else {
             lv_obj_set_width(c, INNER);
@@ -256,4 +280,10 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
     lv_obj_set_style_image_recolor_opa(img, LV_OPA_COVER, 0);
     drawer_card_set_star(sec, false);
     drawer_card_sync(sec);
+
+    lv_obj_add_flag(sec, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(sec, card_tap_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(sec, card_tap_cb, LV_EVENT_CLICKED, NULL);
+    if (card_only_control(sec))
+        lv_obj_set_style_bg_color(sec, lv_color_hex(0x1f4266), LV_STATE_PRESSED);
 }

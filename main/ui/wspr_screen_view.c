@@ -478,7 +478,6 @@ static void tone_label_cb(lv_event_t *e)
     settings_set_wspr_tx_tone_hz(0);
     ESP_LOGI(TAG, "WSPR TX tone released - a fresh random tone every burst again");
     tx_tone_label_refresh();
-    ui_toast("WSPR TX tone: random again");
 }
 
 /* ---- TX tone picker ------------------------------------------------------
@@ -804,7 +803,6 @@ static void clear_spots_cb(lv_event_t *e)
         wspr_spots_clear();
         if (s_lbl_clr) lv_label_set_text(s_lbl_clr, "Flush");
         ESP_LOGI(TAG, "WSPR decode list cleared by the operator");
-        ui_toast("Decodes cleared");
         return;
     }
     s_clr_armed_us = now;

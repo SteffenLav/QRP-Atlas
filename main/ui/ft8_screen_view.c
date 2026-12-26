@@ -4858,7 +4858,6 @@ static void js8_chip_cb(lv_event_t *e)
     (void)e;
     if (!js8_target_any()) return;
     js8_target_set(NULL);
-    ui_toast("Showing all stations");
     conv_repaint();
     js8_tx_bar_sync();
 }

@@ -4172,6 +4172,7 @@ static uint64_t  s_drawer_fav_mask;
 static lv_timer_t *s_drawer_sync_timer;
 static lv_obj_t *s_rail_btn[DPAGE_COUNT];
 static lv_obj_t *s_rail_img[DPAGE_COUNT];
+static lv_obj_t *s_rail_call;
 static lv_obj_t *s_rail_lbl[DPAGE_COUNT];
 static lv_obj_t *s_drawer_title;
 static lv_obj_t *s_drawer_empty_lbl;
@@ -4661,7 +4662,6 @@ static void drawer_cw_clear_cb(lv_event_t *e)
 {
     (void)e;
     cw_decode_clear();
-    ui_toast("Decoded CW cleared");
 }
 
 static void drawer_slider_cwpitch_cb(lv_event_t *e);
@@ -4773,8 +4773,6 @@ static void drawer_spotmode_cb(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     settings_set_spots_mode_filter(on);
-    ui_toast(on ? "Spots: this mode only"
-                : "Spots: all modes - labels now tagged CW / SB / FT");
     ESP_LOGI(TAG, "spot mode filter %s", on ? "on" : "off");
 }
 
@@ -5520,7 +5518,6 @@ static void pause_banner_tap_cb(lv_event_t *e)
 {
     (void)e;
     ui_set_cat_paused(false);
-    ui_toast("Radio back under Tab5 control");
 }
 
 void ui_set_cat_paused(bool paused)
@@ -17973,6 +17970,13 @@ static void drawer_rail_build(void)
         lv_obj_align(s_rail_lbl[i], LV_ALIGN_BOTTOM_MID, 0, -3);
         s_rail_btn[i] = b;
     }
+    /* Station shows the operator's own callsign; the icon is for an unset one. */
+    s_rail_call = lv_label_create(s_rail_btn[DPAGE_STATION]);
+    lv_obj_set_width(s_rail_call, DRAWER_RAIL_W - 20);
+    lv_label_set_long_mode(s_rail_call, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_align(s_rail_call, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(s_rail_call, &lv_font_montserrat_24, 0);
+    lv_obj_align(s_rail_call, LV_ALIGN_TOP_MID, 0, 12);
 }
 
 /* Stack the visible rail entries and mark the selected one. `mode_name` is NULL
@@ -17980,6 +17984,14 @@ static void drawer_rail_build(void)
 static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_img)
 {
     int order[DPAGE_COUNT], n = 0;
+    if (!s_rail_call) return;
+    {
+        SETTINGS_ON_HEAP(cfg);
+        settings_load_all(cfg);
+        lv_label_set_text(s_rail_call, cfg->my_callsign);
+        if (cfg->my_callsign[0]) lv_obj_add_flag(s_rail_img[DPAGE_STATION], LV_OBJ_FLAG_HIDDEN);
+        else                     lv_obj_clear_flag(s_rail_img[DPAGE_STATION], LV_OBJ_FLAG_HIDDEN);
+    }
     for (int i = 0; i < DPAGE_COUNT; i++) {
         lv_obj_t *b = s_rail_btn[i];
         if (!b) return;
@@ -18008,6 +18020,7 @@ static void drawer_rail_paint(const char *mode_name, const lv_image_dsc_t *mode_
         lv_obj_set_style_bg_color(b, lv_color_hex(0xf0b429), 0);
         lv_obj_set_style_bg_opa(b, sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         lv_obj_set_style_text_color(s_rail_lbl[i], fg, 0);
+        if (i == DPAGE_STATION) lv_obj_set_style_text_color(s_rail_call, fg, 0);
         lv_obj_set_style_image_recolor(s_rail_img[i], fg, 0);
         lv_obj_set_style_image_recolor_opa(s_rail_img[i], LV_OPA_COVER, 0);
     }
@@ -21208,8 +21221,6 @@ static void drawer_check_tx_subnet_cb(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     settings_set_tx_subnet_interlock(on);
-    ui_toast(on ? "Transmit requests from outside this network will be refused"
-                : "Transmit requests from any network are allowed again");
 }
 
 static void drawer_switch_flat_cb(lv_event_t *e)
@@ -21940,8 +21951,6 @@ static void drawer_pause_btn_cb(lv_event_t *e)
     (void)e;
     bool now_paused = !cat_user_pause_active();
     ui_set_cat_paused(now_paused);
-    ui_toast(now_paused ? "Radio released - the QMX menu is yours"
-                        : "Radio back under Tab5 control");
 }
 
 // "Radio menus" - open the QMX's own menu system full-screen (#147).
@@ -22119,8 +22128,6 @@ static void drawer_cluster_cb(lv_event_t *e)
 {
     bool on = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
     settings_set_cluster_en(on);
-    ui_toast(on ? "DX cluster on - human spots, including phone"
-                : "DX cluster off");
     ESP_LOGI(TAG, "DX cluster %s", on ? "enabled" : "disabled");
 }
 
@@ -22574,15 +22581,6 @@ static void drawer_dropdown_swrlim_cb(lv_event_t *e)
     uint16_t idx = lv_dropdown_get_selected(lv_event_get_target(e));
     if (idx >= (sizeof(map) / sizeof(map[0]))) return;
     settings_set_swr_limit_x10(map[idx]);
-    if (map[idx] == 0) {
-        ui_toast("SWR protection off");
-    } else {
-        // Turning protection back on does NOT clear a latch that is already
-        // set - the antenna fault it caught is still there until looked at.
-        char t[48];
-        snprintf(t, sizeof(t), "SWR protection: stop above %.1f:1", (double)map[idx] / 10.0);
-        ui_toast(t);
-    }
     ESP_LOGI(TAG, "SWR protection limit set: %u (x10)", (unsigned)map[idx]);
 }
 
@@ -22631,8 +22629,6 @@ static void drawer_dropdown_port_a_mode_cb(lv_event_t *e)
         return;
     }
     porta_warn_refresh(want);
-    ui_toast(want == PORT_A_MODE_UNIT_GPS ? "Unit GPS owns PORT.A"
-                                          : "Relay owns PORT.A");
     ESP_LOGI(TAG, "port mode: %s", port_a_mode_str(want));
 }
 

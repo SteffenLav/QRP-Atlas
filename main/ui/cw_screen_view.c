@@ -1390,7 +1390,6 @@ static void next_clicked_cb(lv_event_t *e)
     (void)e;
     if (s_next_press_tick && lv_tick_elaps(s_next_press_tick) >= 600) {
         cw_qso_reset();
-        ui_toast("Ladder reset - back to CQ");
         refresh_next_label();
         return;
     }
@@ -1571,7 +1570,6 @@ static void clear_btn_clicked_cb(lv_event_t *e)
 {
     (void)e;
     cw_decode_clear();
-    ui_toast("Decoded CW cleared");
 }
 
 static void card_clicked_cb(lv_event_t *e)
