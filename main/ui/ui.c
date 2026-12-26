@@ -23880,6 +23880,8 @@ static void mb_status_paint(void)
     lv_obj_set_style_border_color(s_mb_status_dot, lv_color_hex(c), 0);
     lv_obj_set_style_bg_color(s_mb_status_dot, lv_color_hex(c), 0);
     lv_obj_set_style_bg_opa(s_mb_status_dot, st == 0 ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_update_layout(s_mb_status);
+    lv_obj_align_to(s_mb_status_dot, s_mb_status_lbl, LV_ALIGN_OUT_LEFT_MID, -14, 0);
     if (st == 1 || st == 2) qmx_wait_start_breathing(s_mb_status_lbl);
 }
 
@@ -23894,17 +23896,17 @@ static void mb_status_build(void)
 {
     s_mb_status = lv_obj_create(s_mb);
     lv_obj_remove_style_all(s_mb_status);
-    lv_obj_set_size(s_mb_status, LV_SIZE_CONTENT, 80);
+    /* Fixed width, dot placed by hand: a content-sized flex row drew the text
+     * but not the dot (screenshot, 2026-12-26). */
+    lv_obj_set_size(s_mb_status, 720, 80);
     lv_obj_align(s_mb_status, LV_ALIGN_TOP_RIGHT, -(MB_MARGIN + 8), 20);
-    lv_obj_set_flex_flow(s_mb_status, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(s_mb_status, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(s_mb_status, 14, 0);
     lv_obj_clear_flag(s_mb_status, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_mb_status, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_mb_status, mb_status_cb, LV_EVENT_CLICKED, NULL);
+    s_mb_status_lbl = mb_label(s_mb_status, 0, 0, &lv_font_montserrat_28, 0x8fa3b8, "");
+    lv_obj_align(s_mb_status_lbl, LV_ALIGN_RIGHT_MID, 0, 0);
     s_mb_status_dot = mb_box(s_mb_status, 0, 0, 22, 22, 0x8fa3b8, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
     lv_obj_set_style_border_width(s_mb_status_dot, 3, 0);
-    s_mb_status_lbl = mb_label(s_mb_status, 0, 0, &lv_font_montserrat_28, 0x8fa3b8, "");
     mb_status_paint();
 }
 
