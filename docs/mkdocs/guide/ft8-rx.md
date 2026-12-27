@@ -5,6 +5,10 @@ The panadapter includes **on-device FT8 and FT4 decoders** and a live list of he
 
 ### 1. FT8 & FT4 View
 
+![FT8 page on 20 m](../img/ft8-20m.png)
+
+*FT8 on 20 m. Left: controls and a small waterfall. Right: the decode list.*
+
 Swipe → from the left edge to open the **page picker**, then tap the **FT8** or **FT4** tile. The picker is a full-screen wall of tiles, one per mode and grouped by colour, so each one is a single tap rather than a sequence of swipes. The same decode list and waterfall serve all three modes — FT8, FT4 and **JS8** — switched with the **Preset** dropdown in the left pane (top). JS8 adds a Conversation tab and free-text sending; see [JS8](js8.md).
 
 **FT4 notes:**
@@ -82,6 +86,8 @@ information sits in the same place whichever screen you are on.
 **Nonstandard callsigns** — special-event and compound calls now resolve to the full callsign instead of showing `<...>`, once the station has been heard in full.
 
 ### 3. FT8 Options
+
+![FT8 Options window](../img/ft8-options.png)
 
 Tap the **Options** button to open the Options window. From v2.3.0 it fills the
 whole screen and has three parts:

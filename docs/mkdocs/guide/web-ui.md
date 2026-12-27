@@ -64,6 +64,10 @@ Everything mirrors the Tab5 display with sub-second latency.
 
 ## Spectrum Waterfall
 
+![Panadapter in the browser](../img/web-panadapter.png)
+
+*The browser view of the 20 m CW band.*
+
 The waterfall is **live-streamed** from the Tab5 every ~100 ms. You see the same real-time signal activity as on the device itself.
 
 Click anywhere on the spectrum to tune to that frequency. The waterfall updates continuously — no refresh needed.
@@ -83,6 +87,10 @@ The band-plan strip below drags the *opposite* way, on purpose: there your hand 
 > **In FT8 or FT4 mode the live stream pauses.** The browser stops streaming the spectrum/waterfall and shows a notice plus the log and upload controls instead. This is deliberate — while you're operating digital modes the stream would compete with the on-device decoder and the WiFi link, so pausing it keeps FT8 decoding and WiFi noticeably steadier. Switch the Tab5 back to Panadapter mode and the stream resumes automatically.
 
 ## FT8 Control
+
+![FT8 in the browser](../img/web-ft8.png)
+
+*The FT8 page in the browser.*
 
 When the Tab5 is in **FT8/FT4 mode**, the browser pauses the live spectrum stream (see [Spectrum Waterfall](#spectrum-waterfall) above) and instead shows a **live TX status banner**, a **Call CQ** button, and the **log and upload controls** — download your ADIF, upload to QRZ/eQSL/LoTW, grab the diagnostic log. Everything else about operating FT8 (watching the decode list, tapping a station to reply) happens **on the Tab5 itself**.
 

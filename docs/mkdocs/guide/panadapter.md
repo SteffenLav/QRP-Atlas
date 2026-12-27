@@ -4,6 +4,10 @@ The panadapter is your primary view — a real-time spectrum analyser and waterf
 
 ### 1. Layout
 
+![Panadapter on 20 m CW](../img/panadapter-20m-cw.png)
+
+*20 m CW at zoom x2. The decoded CW text runs across the waterfall.*
+
 ```qmxdiagram
 type: stack
 title: The panadapter screen, top to bottom
@@ -245,6 +249,10 @@ Tap any item to open its selector:
 
 ### 4. Spectrum & Waterfall
 
+![Panadapter at 14.074 MHz](../img/panadapter-20m-ft8.png)
+
+*The FT8 part of 20 m at zoom x1. The shaded area is the receive passband.*
+
 The **spectrum** shows signal power in dBm (default range −130 to −30 dBm) as a green curve with a dim fill. Each frame is smoothed per-bin with a running average — the **Smoothing** control in the drawer, 60% by default, where 0 is off and higher is smoother — which balances a stable picture against a snappy response to CW keying and SSB attack transients.
 
 The scale labels down the right-hand edge are **worked out from the dB range you set**
@@ -339,6 +347,8 @@ Each slot shows its **label in large text**, with the mode and frequency dimmed 
 **Out-of-band frequencies are rejected immediately** — if you enter a frequency outside a recognised amateur band, the keypad stays open so you can correct it rather than silently saving a wrong value.
 
 ### 7. Band Presets
+
+![Band list](../img/band-menu.png)
 
 Tap the **band name** on the top bar to switch between configured bands. The band selector shows:
 

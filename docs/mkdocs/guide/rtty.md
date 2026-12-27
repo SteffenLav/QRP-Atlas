@@ -20,6 +20,10 @@ To open the page, open the **page picker** (swipe right from the left edge, or t
 
 ## The screen
 
+![RTTY page](../img/rtty-page.png)
+
+*The RTTY page, waiting for a signal.*
+
 **Left pane, top to bottom:**
 
 | Control | What it does |

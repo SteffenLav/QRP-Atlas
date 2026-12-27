@@ -16,6 +16,10 @@ all from a browser.
 
 ## The screen
 
+![CW page](../img/cw-page.png)
+
+*The CW page on 20 m. The decoder has read a callsign and offers the station.*
+
 **Left pane, top to bottom:**
 
 | Control | What it does |

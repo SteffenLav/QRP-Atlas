@@ -37,6 +37,10 @@ That slow rhythm is why the page looks calm compared with the FT8 screen. There 
 
 ### 2. Reading the page
 
+![WSPR page on 20 m](../img/wspr-page.png)
+
+*The WSPR page on 20 m, before the first decode.*
+
 The browser's WSPR list carries the same columns, and from **v1.20.2** that
 includes **BAND** - it was on the Tab5 and not in the browser. It matters most
 with band hopping on, where every spot sits inside the same 200 Hz window and

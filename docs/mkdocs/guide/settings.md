@@ -56,6 +56,10 @@ it is a preference about the menu, not a station or radio setting.
 
 ## Radio
 
+![Settings, Radio page](../img/drawer-radio.png)
+
+*The Radio page with Advanced on.*
+
 These reach the radio itself over the CAT link. On a **QDX** the entries it cannot use are
 greyed: Radio AF gain, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
 Calibrate Power, SWR sweep, SWR protection, **Let me use the QMX menus** and

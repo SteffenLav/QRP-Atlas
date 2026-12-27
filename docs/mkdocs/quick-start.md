@@ -159,6 +159,8 @@ You'll see faint "breathing" grip handles on the edges — they show you where t
 
 ## Step 7: Start Listening
 
+![Panadapter on 20 m CW](img/panadapter-20m-cw.png)
+
 You're now receiving. The **spectrum** shows signal strength across the band, and the **waterfall** scrolls down showing signal activity over time.
 
 - **Tap the spectrum or waterfall** to tune to that frequency
@@ -170,6 +172,8 @@ You're now receiving. The **spectrum** shows signal strength across the band, an
 - **Tap Mode** to switch USB/LSB/CW/DiGi (plus AM with a QDX or on QMX firmware 1.04 or later)
 
 ## Step 8: FT8, FT4 and JS8 (Optional)
+
+![FT8 page on 20 m](img/ft8-20m.png)
 
 Swipe → from the left edge and tap the **FT8** tile in the page picker to open the **decode view**. You'll see:
 

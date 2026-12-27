@@ -37,6 +37,10 @@ Switch to USB to listen.
 
 ### 2. RX audio is off by default, and enabling it needs a restart
 
+![Settings, Audio page](../img/drawer-audio.png)
+
+*The Audio page of the settings drawer.*
+
 Tap the **S-meter**, or open the settings drawer → **Audio** → **Listen**, and switch on
 **RX audio**. Then **restart the Tab5**.
 
@@ -59,6 +63,8 @@ and in both cases the stream was working and the button had never been pressed. 
 [Listen in the browser](#listen-in-the-browser).
 
 ### The audio panel - one tap on the S-meter
+
+![The Listen tab of the Audio window](../img/audio-listen.png)
 
 New in v1.20.5, after Samuel W7STF counted four gestures to change the volume.
 **Tap the S-meter in the top bar.** The **Audio window** opens. It has three tabs: **Listen**,

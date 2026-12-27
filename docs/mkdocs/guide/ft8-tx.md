@@ -30,6 +30,10 @@ FT4 has full feature parity with FT8, including time-sync from decoded signals (
 
 ### 2. Switching Between FT8 and FT4
 
+![FT8 preset list](../img/ft8-preset.png)
+
+*The Preset button opens the frequency list.*
+
 **In FT8 screen (left pane):**
 - Tap the **Preset** dropdown (shows current frequency/mode)
 - Select an FT4 frequency to switch to FT4
