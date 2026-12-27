@@ -62,7 +62,7 @@ it is a preference about the menu, not a station or radio setting.
 
 These reach the radio itself over the CAT link. On a **QDX** the entries it cannot use are
 greyed: Radio AF gain, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
-Calibrate Power, SWR sweep, SWR protection, **Let me use the QMX menus** and
+Calibrate Power, [SWR sweep](#swr-sweep), SWR protection, **Let me use the QMX menus** and
 **Radio menus**. See [Supported radios](radios.md).
 
 **QDX model (transmit bands)** — shown only with a QDX. Select the version you have: **QDX
@@ -1145,6 +1145,53 @@ automatically.
 
 **Uploading just one activation:** the web UI's ADIF download can be limited to a
 single reference, so you get that park's log rather than your entire file.
+
+---
+
+## SWR sweep
+
+An SWR sweep draws a graph of the SWR across a band. It shows where the antenna is resonant and
+how much of the band you can use. It needs a **QMX or QMX+ with firmware 1.04 or newer**. A QDX
+does not measure SWR, so the button is greyed.
+
+!!! warning "The sweep transmits"
+    The radio sends a short carrier at every point, 1.5 seconds each at the longest. Connect
+    the antenna first, and listen that the range is free.
+
+**To start it on the Tab5:** open the settings drawer → **Transmit** → **Antenna Tune**, then tap **SWR sweep**.
+In the browser, open **Radio ▲** at the bottom and select **SWR sweep**.
+
+1. Select the **Band**. Only the bands that your radio has are offered. The window opens on the
+   band you are on.
+2. Select the **Range**: **All**, **CW**, **Digi** or **Phone**. To set your own range, tap
+   **From** or **To** and type the frequency.
+3. Leave **Step** on **auto**, or select your own. A smaller step gives more points and takes
+   longer. The maximum is 61 points.
+4. Press **Start sweep**. One point takes about 2.5 seconds, so 20 points take about 50 seconds.
+
+The Tab5 speaker is muted during the sweep. At the end the radio goes back to the frequency and
+mode you had before.
+
+**To stop it**, press **Stop**. Closing the window on the Tab5 also stops the sweep. In the
+browser, closing the panel stops a sweep that you started there.
+
+**How to read the graph:**
+
+- The line above the graph gives the **best SWR** and its frequency. On the Tab5 it also gives the
+  range around it that is under your SWR protection limit.
+- The dashed horizontal line is that limit. It is only a line in the graph: **SWR protection does
+  not stop a sweep**. With SWR protection set to Off there is no line.
+- Tap a point to read its frequency and SWR.
+- **Tune here** sets the radio to the point you tapped, or to the best point if you tapped none.
+  It does not transmit.
+- A gap in the graph is a point where the radio gave no reading.
+
+| Message | What to do |
+|---|---|
+| **Set the IARU region first** | Select the region in the settings drawer, or let the GPS set your grid. The Tab5 does not transmit before it knows your band limits |
+| **No power reading. Is this a band your radio covers?** | The radio gave no output at three points in a row. Select a band that the radio is built for |
+| **A transmission is armed or running** | Stop FT8, FT4, WSPR, RTTY or SSTV transmit first |
+| **Radio released - take it back first** | End **Let me use the QMX menus** |
 
 ---
 

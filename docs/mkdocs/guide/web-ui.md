@@ -469,6 +469,9 @@ Both ends carry a **60-second safety stop**: the device's own timer fires even
 if the browser tab dies, and the radio's prior mode is restored, never left
 keyed. Stopping Tune from the QMX's own front panel is honoured too.
 
+**SWR sweep**, next to Antenna Tune, draws a graph of the SWR across a band. It transmits a
+short carrier at every point. See [SWR sweep](settings.md#swr-sweep).
+
 ## Settings, with a real keyboard
 
 The **Settings** button in the bottom bar edits the
