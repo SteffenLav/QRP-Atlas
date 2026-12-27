@@ -31,6 +31,7 @@
 #include "audio.h"
 #include "ui_mode.h"
 #include "iq_balance.h"
+#include "ssb_image.h"
 #include "spur_map.h"
 #include "storage/settings.h"   // rx_source_is_real: latched in dsp_init()
 
@@ -415,6 +416,12 @@ bool dsp_transfer_quiet_settled(void) { return s_xfer_quiet && s_xfer_quiet_sett
 
 static float s_ft8_mix_buf[DSP_FFT_SIZE];
 static float s_ft8_dec_buf[DSP_FFT_SIZE / 4];
+/* The Q half of the capture, and the filter that uses it to remove everything
+ * below the dial. See ssb_image.h for why the real part alone is not enough. */
+static float       s_ft8_dec_q[DSP_FFT_SIZE / 4];
+static float       s_ft8_fir_delay_q[31];
+static fir_f32_t   s_ft8_fir_q;
+static ssb_image_t s_ft8_img;
 // Debug instrumentation: once-per-second log of FT8 branch activity.
 static uint32_t s_ft8_iter_count = 0;
 static uint32_t s_ft8_total_n_out = 0;
@@ -1299,6 +1306,10 @@ static void fft_task(void *arg)
                 memset(s_ft8_fir_delay, 0, sizeof(s_ft8_fir_delay));
                 dsps_fird_init_f32(&s_ft8_fir, (float *)s_ft8_lpf_taps,
                                    s_ft8_fir_delay, 31, 4);
+                memset(s_ft8_fir_delay_q, 0, sizeof(s_ft8_fir_delay_q));
+                dsps_fird_init_f32(&s_ft8_fir_q, (float *)s_ft8_lpf_taps,
+                                   s_ft8_fir_delay_q, 31, 4);
+                ssb_image_reset(&s_ft8_img);
                 s_pre_head       = 0;
                 s_cap_read_head  = 0;
                 s_ft8_in_mode    = true;
@@ -1326,6 +1337,7 @@ static void fft_task(void *arg)
              * The QMX puts the signal of interest at +12 kHz in its IQ
              * stream, so the loop below multiplies by e^-j*2pi*fs/4 and
              * takes the real part - the {+I,+Q,-I,-Q} pattern - landing it
+             * (the imaginary part follows below, to remove the lower sideband)
              * at DC before the /4 decimation to a real 12 kHz baseband.
              *
              * The 3.5 mm jack delivers audio that is ALREADY at baseband.
@@ -1352,6 +1364,20 @@ static void fft_task(void *arg)
             // NB: dsps_fird_f32's `len` is OUTPUT length: 256 out from 1024 in.
             int n_out = dsps_fird_f32(&s_ft8_fir, s_ft8_mix_buf,
                                       s_ft8_dec_buf, DSP_FFT_SIZE / 4);
+            if (!s_src_is_real) {
+                /* The imaginary part of the same mix, into the same buffer: the
+                 * I half is already decimated. */
+                for (int i = 0; i < DSP_FFT_SIZE; i += 4) {
+                    s_ft8_mix_buf[i + 0] =  (float)samples[2*(i+0) + 1];  // +Q
+                    s_ft8_mix_buf[i + 1] = -(float)samples[2*(i+1)];      // -I
+                    s_ft8_mix_buf[i + 2] = -(float)samples[2*(i+2) + 1];  // -Q
+                    s_ft8_mix_buf[i + 3] =  (float)samples[2*(i+3)];      // +I
+                }
+                int n_q = dsps_fird_f32(&s_ft8_fir_q, s_ft8_mix_buf,
+                                        s_ft8_dec_q, DSP_FFT_SIZE / 4);
+                if (n_q == n_out && n_out > 0)
+                    ssb_image_process(&s_ft8_img, s_ft8_dec_buf, s_ft8_dec_q, n_out);
+            }
             if (n_out > 0 && s_ft8_pre) {
                 uint32_t pos   = s_pre_head % FT8_PRE_CAP;
                 uint32_t first = FT8_PRE_CAP - pos;
