@@ -535,6 +535,9 @@ void ui_rit_notify_retune(void);
 // UI's view buttons.
 void ui_request_base_mode(bool ft8);
 void ui_request_base_mode_m(ui_mode_t m);
+/* A page switch is queued, or its saved dial/mode is still being restored.
+ * LVGL thread only. A preset asked for with the page must wait for this. */
+bool ui_page_switch_pending(void);
 // Any task: open or close the mode board, and read it. The browser follows it.
 void ui_request_mode_board(bool open);
 bool ui_mode_board_shown(void);

@@ -23778,6 +23778,11 @@ void ui_request_base_mode(bool ft8)
     s_web_base_mode_req = ft8 ? (int)UI_MODE_FT8 : (int)UI_MODE_PANADAPTER;
 }
 
+bool ui_page_switch_pending(void)
+{
+    return s_web_base_mode_req >= 0 || s_restore_timer != NULL;
+}
+
 // Same deferral, but able to name any of the three pages - the bool form
 // predates WSPR and cannot express it.
 void ui_request_base_mode_m(ui_mode_t m)

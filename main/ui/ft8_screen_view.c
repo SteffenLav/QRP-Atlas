@@ -2315,7 +2315,12 @@ static void t_clock_cb(lv_timer_t *t)
     // Web reply request: consumed even when FT8 is not up, same reasoning as the
     // CQ flag - a stale TX request firing minutes later, unasked, is the one
     // failure mode this deferral must never have.
-    if (s_web_preset_hz) {
+    /* ⛔ THE PAGE FIRST, THEN THE PRESET. set_screen queues both and two timers
+     * drain them. When this one won, the page switch then restored the FT8
+     * page's saved dial over the preset: "FT8" sat on 14.080 for its first
+     * slot, and the page left behind saved 14.074 as its own dial (bench1,
+     * 2026-12-27). Any radio, not only a QDX. */
+    if (s_web_preset_hz && !ui_page_switch_pending()) {
         uint32_t hz  = s_web_preset_hz;
         ft8_op_mode_t mode = s_web_preset_mode;
         s_web_preset_hz = 0;                    // consume before acting
