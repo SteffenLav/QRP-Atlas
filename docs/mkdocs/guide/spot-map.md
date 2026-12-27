@@ -8,6 +8,10 @@ skimmer that copied your CQ, the FT8 station whose decode of you reached PSK
 Reporter, the WSPR receiver that logged your beacon — each drawn as a line from
 your grid square to theirs.
 
+![The SelfSpotter map with lines to the stations that hear you](../img/spot-map.png)
+
+*The reports in the pictures on this page are example data with made-up callsigns.*
+
 This is Uwe DL8UG's work, contributed to the project.
 
 !!! note "Always on, no setting to find"
@@ -89,13 +93,15 @@ drawn on top of everything.
 FREQUENCY, SNR, KM** and **AGE** — when you want the numbers rather than the
 picture. Every column is sortable; tap a header to sort by it.
 
+![The LIST tab with receiver, grid, mode, band and distance](../img/spot-map-list.png)
+
 **GRID** is the locator the receiving station itself sent, not one worked
 backwards from a position, so it is blank for CW skimmers: they report a
 callsign and not a location. **COUNTRY** names the *country*, which can differ
 from the DXCC entity the map plots — a Hawaiian station's marker sits on
 Hawaii, while its country reads United States.
 
-**CONDITIONS** is HF propagation from hamqsl.com: day and night ratings per band
+**PROP** is HF propagation from hamqsl.com: day and night ratings per band
 group, plus solar flux, A and K index, sunspot number, geomagnetic field and
 signal noise. It refreshes about hourly, which is as often as the source updates.
 

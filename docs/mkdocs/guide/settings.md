@@ -1207,6 +1207,8 @@ FT8 screen.
 
 Choose **Off, 2.0:1, 2.5:1, 3.0:1 or 4.0:1**. The default is **3.0:1**.
 
+![The Transmit page of the drawer with the SWR protection card](../img/drawer-transmit.png)
+
 This is one station-wide setting and one latch. A bad antenna is a fact about
 your station, not about the mode you happened to be using, so a trip in WSPR
 stops FT8 as well and the other way round.

@@ -14,6 +14,8 @@ The Tab5 has no microphone input for this. You add the messages on the **web pag
 
 ### Add a message
 
+![The Voice messages window on the web page, with four empty slots](../img/web-voice-messages.png)
+
 1. Open the web page. In the menu, tap **Voice messages (SSB)**.
 2. For a slot, tap **Record** or **File**.
     - **Record** opens a small window for the microphone. A browser gives the microphone only to pages on HTTPS, and the Tab5 serves plain HTTP. So the recorder page is loaded from `tab5.lav.dk`. **It needs internet.** The page hands the audio back to the Tab5 page in your browser. It makes no network request of its own with the audio.

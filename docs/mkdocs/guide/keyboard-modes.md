@@ -16,6 +16,10 @@ These five modes share one page with RTTY. The Tab5 decodes them itself from the
 
 PSK31 is a text mode of 31.25 baud. PSK63 sends the same text at 62.5 baud.
 
+![The PSK31 page with four signals on the waterfall and decoded text](../img/psk31-page.png)
+
+*The signals in this picture are generated examples.*
+
 - **Tune:** tap the signal on the waterfall, as on the RTTY page. The decoder takes the signal at 1500 Hz audio and follows it with AFC.
 - **Band change:** the page jumps to the band's PSK31 calling frequency: 1.838, 3.580, 7.040, 10.142, 14.070, 18.100, 21.070, 24.920 or 28.120 MHz (dial, USB).
 - **Rate:** the speed button shows both rates and puts brackets round the one in use: `[31] 63` or `31 [63]`. A tap switches. The title reads **MODE: PSK31** or **MODE: PSK63**. The rate is kept across restarts. The button does nothing while you transmit, because the over in progress keeps its rate.
@@ -37,6 +41,10 @@ The messages are the four buttons **CQ**, **Answer**, **Exch** and **73**, and *
 
 Olivia is a text mode that decodes below the noise. The **speed button** shows the setting as *tones/bandwidth*, for example `8/250`. A tap opens a grid with all combinations from 125 to 1000 Hz of bandwidth. The default is **8/250**.
 
+![The Olivia page with a decoded 8/250 signal](../img/olivia-page.png)
+
+*The signals in this picture are generated examples.*
+
 - **Band change:** the page jumps to the Olivia calling frequency of the band: 1.8375 (R2: 1.8255), 3.5815, 7.071 (R2: 7.0385), 10.1415, 14.071, 18.0975, 21.071, 24.921 or 28.121 MHz (dial, USB, for 1500 Hz audio). The R2 values apply when the IARU region is 2.
 - **Sending** is as for PSK31: **CQ**, **Answer**, **Exch**, **73** and **Type...**, in USB mode.
 - The log card saves the contact with the ADIF submode of the setting in use, for example `OLIVIA 8/250`.
@@ -49,7 +57,11 @@ Olivia is a text mode that decodes below the noise. The **speed button** shows t
 
 NavTex is the maritime text broadcast in SITOR-B. It is **receive only**.
 
-- The page tunes **4209.5 kHz** (dial 4208.5 kHz, USB, tones centred at 1000 Hz audio). The 490 and 518 kHz channels are not offered because the author's QMX+ did not tune to them. If the radio does not accept the frequency, the page shows *The radio did not take it*.
+![The NavTex page with the six channel buttons and a message](../img/navtex-page.png)
+
+*The message in this picture is a generated example.*
+
+- Six buttons pick the channel: **4209.5**, **4210**, **6314**, **8416.5**, **12579** and **16806.5 kHz**. The web page has the same six. The page remembers the last one you picked. The dial is set 1 kHz below the channel, in USB (tones centred at 1000 Hz audio). The 490 and 518 kHz channels are not offered because the author's QMX+ did not tune to them. If the radio does not accept the frequency, the page shows *The radio did not take it*.
 - The page shows the **last message** and a **Messages** list. A message starts at `ZCZC` and ends at `NNNN`. A message that ended without `NNNN` is marked *(incomplete)*.
 - The page has no transmit controls, no band strip and no spot lane.
 
@@ -58,6 +70,10 @@ NavTex is the maritime text broadcast in SITOR-B. It is **receive only**.
 ## WeFax
 
 WeFax receives weather charts. The page shows the picture as it arrives, line by line.
+
+![The WeFax page with a chart coming in](../img/wefax-page.png)
+
+*The chart in this picture is a generated example.*
 
 - **Station list.** The page lists **DWD** (Pinneberg, Germany) on 3855, 7880 and 13882.5 kHz, and **GYA** (Northwood, United Kingdom) on 2618.5, 4610, 8040 and 11086.5 kHz. The columns are *Station*, *kHz*, *Transmitter* and *Country*. The default is DWD 7880. The dial is set 1900 Hz below the assigned frequency, in USB.
 - **Start.** A picture starts after a start tone or phasing. A page that is not started from phasing is not saved.
@@ -70,6 +86,10 @@ WeFax receives weather charts. The page shows the picture as it arrives, line by
 ## SSTV
 
 SSTV receives and sends pictures. The mode buttons on the page are **Robot 36**, **Martin M1** and **Scottie S1**.
+
+![The SSTV page with a received picture](../img/sstv-page.png)
+
+*The picture shown is a generated example.*
 
 ### Receive
 

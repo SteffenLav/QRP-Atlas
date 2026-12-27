@@ -28,6 +28,8 @@ disturb decoding, and it changes nothing on the Tab5's own speaker.
 5. Tick **Auto-notch** if a carrier is in the way. It is a separate switch and
    works with noise reduction on or off.
 
+![The noise reduction and auto-notch switches in the Radio menu](../img/web-noise-reduction.png)
+
 The settings are stored in the browser, so each browser and each computer keeps
 its own.
 

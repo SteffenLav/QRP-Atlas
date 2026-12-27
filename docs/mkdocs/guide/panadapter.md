@@ -317,6 +317,10 @@ The background behind the keypad is intentionally semi-transparent (40% dim) so 
 
 32 memory channels (4×8 grid), free to hold any frequency/mode — not tied to a band. Each stores frequency, mode, and name. Swipe up from the bottom edge, or tap the bottom grip, to open the memory picker.
 
+![The Memory Channels picker with example channels](../img/memory-channels.png)
+
+**The first time** you open the picker, it shows you how to move a channel: a channel lifts, moves to an empty slot and goes back, and a temporary channel named *Waste-land* goes into the wastebin. Your own channels stay where they are. The demo plays once.
+
 Each slot shows its **label in large text**, with the mode and frequency dimmed beneath. Mode is also colour-coded — CW (blue), DiGi (amber), USB (brick red), LSB (purple) and AM (teal) — so the grid is scannable at a glance without reading every label.
 
 !!! info "New in v1.20.3 — AM can be stored in a memory channel"

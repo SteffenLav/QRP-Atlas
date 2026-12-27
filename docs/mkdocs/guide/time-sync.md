@@ -397,6 +397,8 @@ This alignment is **automatic** — you don't configure slots. But **time accura
 **Tap the UTC clock** on the bottom bar, or open **Radio -> GPS Stats** in the drawer, and
 the Tab5 draws what the GPS receiver can see:
 
+![The sky view: satellites by bearing and elevation](../img/gps-sky-view.png)
+
 - A **sky view** - the satellites in use plotted by bearing and elevation, with elevation
   rings and the compass axes drawn behind them
 - The fix itself, the satellite count, and **which receiver answered**
