@@ -2616,7 +2616,7 @@ static void wspr_rx_task(void *arg)
          * decodes, the band selector not reaching the radio, and a burst at the
          * wrong power - without ever being told the receiver had died on page
          * entry. It is one fault with no surface. */
-        set_fault("out of memory - receiver did not start");
+        set_fault("out of memory - not receiving");
         /* This exit bypasses wspr_rx_stop() entirely, so the PA would stay
          * reduced for every later mode. See the note there. */
         wspr_pa_guard_release();
@@ -4003,11 +4003,11 @@ void wspr_rx_retry_if_faulted(void)
     if (s_retry_left <= 0) return;
     if (ui_mode_get() != UI_MODE_WSPR) return;
 
-    /* Both buffers, plus the stage-1 stream the decoder builds from them. No
-     * point taking the radio off the page to fail the same way. */
+    /* Exactly what the slot loop allocates. A guess here (1.5 MB for the
+     * decoder, which takes 3 MB) spent all three retries on a sure failure. */
     const size_t need = (size_t)CAP_SAMPLES * sizeof(float)
                       + (size_t)CAP_SAMPLES * sizeof(int16_t) * WSPR_PCM_SLOTS
-                      + 1536 * 1024;
+                      + wspr_decode_scratch_bytes(CAP_SAMPLES);
     const size_t have = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
     if (have < need) return;
 

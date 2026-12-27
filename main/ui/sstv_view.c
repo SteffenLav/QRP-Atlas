@@ -41,7 +41,7 @@ static uint16_t *s_fb;                  // RGB565, PIC_W x PIC_H
 static uint16_t *s_load;                // a saved picture being shown
 static lv_obj_t *s_list;                // the frequency list, over the picture
 static int s_drawn;
-static uint32_t s_gen, s_dial_before;
+static uint32_t s_gen;
 static EXT_RAM_BSS_ATTR char s_names[SAVED][40];
 
 static void tune(uint32_t hz)
@@ -54,7 +54,7 @@ static void tune(uint32_t hz)
 
 static void draw_row(int y, const uint16_t *g)
 {
-    if (y >= SSTV_H || !g) return;
+    if (y >= SSTV_H || !g || !s_fb) return;
     uint16_t *p = s_fb + (size_t)y * 2 * PIC_W;
     for (int x = 0; x < SSTV_W; x++) p[2 * x] = p[2 * x + 1] = g[x];
     memcpy(p + PIC_W, p, PIC_W * 2);
@@ -62,6 +62,7 @@ static void draw_row(int y, const uint16_t *g)
 
 static void redraw(void)
 {
+    if (!s_fb) return;
     memset(s_fb, 0, (size_t)PIC_W * PIC_H * 2);
     s_drawn = 0;
     lv_obj_invalidate(s_canvas);
@@ -403,11 +404,30 @@ static void list_build(int w, int h)
     }
 }
 
-static bool build(lv_obj_t *parent, int w, int h)
+// The picture buffers (1 MB) live only while the page is shown: kept, they
+// starved WSPR. See bufs_free() in wefax_view.c.
+static void bufs_free(void)
+{
+    heap_caps_free(s_fb);
+    heap_caps_free(s_load);
+    heap_caps_free(s_rgb);
+    s_fb = NULL;
+    s_load = NULL;
+    s_rgb = NULL;
+}
+
+static bool bufs_get(void)
 {
     s_fb = heap_caps_calloc((size_t)PIC_W * PIC_H, 2, MALLOC_CAP_SPIRAM);
     if (!s_fb) return false;
+    s_load = heap_caps_malloc(SSTV_W * SSTV_H * 2, MALLOC_CAP_SPIRAM);
+    s_rgb = heap_caps_malloc(SSTV_W * SSTV_H * 3, MALLOC_CAP_SPIRAM);
+    if (s_canvas) lv_canvas_set_buffer(s_canvas, s_fb, PIC_W, PIC_H, LV_COLOR_FORMAT_RGB565);
+    return true;
+}
 
+static void build(lv_obj_t *parent, int w, int h)
+{
     s_root = box(parent, 0, 0, w, h, 0x0a0e12);
     lv_obj_add_flag(s_root, LV_OBJ_FLAG_CLICKABLE);      // eats taps: no tune underneath
     lv_obj_clear_flag(s_root, LV_OBJ_FLAG_SCROLLABLE);
@@ -430,8 +450,6 @@ static bool build(lv_obj_t *parent, int w, int h)
     // Centred between the panel's buttons (they end at PANE_END) and MAN_X.
     lv_obj_set_pos(s_canvas, (PANE_END + MAN_X(w) - PIC_W) / 2, (h - PIC_H) / 2);
     list_build(w, h);
-    s_load = heap_caps_malloc(SSTV_W * SSTV_H * 2, MALLOC_CAP_SPIRAM);
-    s_rgb = heap_caps_malloc(SSTV_W * SSTV_H * 3, MALLOC_CAP_SPIRAM);
     s_w = w;
     s_h = h;
     // Manual start sits apart from the automatic side, under its own heading.
@@ -462,7 +480,6 @@ static bool build(lv_obj_t *parent, int w, int h)
     col(s_col_view, false);
     col(s_col_send, false);
     s_timer = lv_timer_create(timer_cb, 500, NULL);
-    return true;
 }
 
 void sstv_view_set(lv_obj_t *parent, int w, int h, bool on)
@@ -470,12 +487,12 @@ void sstv_view_set(lv_obj_t *parent, int w, int h, bool on)
     bool shown = s_root && !lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     if (on == shown) return;
     if (on) {
-        if (!s_root && !build(parent, w, h)) { ui_toast("No memory for SSTV"); return; }
+        if (!bufs_get()) { ui_toast("No memory for SSTV"); return; }
+        if (!s_root) build(parent, w, h);
         lv_obj_clear_flag(s_root, LV_OBJ_FLAG_HIDDEN);
         lv_timer_resume(s_timer);
         show(LIVE);
         s_gen = sstv_rx_gen() - 1;           // redraw what is there
-        s_dial_before = cat_get_frequency();
         tune(sstv_mode_dial_hz());
         labels();
     } else {
@@ -483,6 +500,6 @@ void sstv_view_set(lv_obj_t *parent, int w, int h, bool on)
         lv_obj_add_flag(s_list, LV_OBJ_FLAG_HIDDEN);
         pic_gallery_close(); pulse(false);
         lv_timer_pause(s_timer);
-        tune(s_dial_before);
+        bufs_free();
     }
 }

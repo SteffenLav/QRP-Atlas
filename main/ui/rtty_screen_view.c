@@ -966,10 +966,22 @@ static void wefax_panel(bool shown)
     /* The picture panel stops at the band plan; the pane's status line sits
      * below that and showed through with the previous page's text. */
     set_hidden(s_lbl_status, shown && (s_var == RTTY_VAR_SSTV || s_var == RTTY_VAR_WEFAX));
-    /* the one that closes first restores the dial before the other reads it */
+    /* The dial from before is kept HERE, once for both pages. Each page kept its
+     * own, but cat_get_frequency() is the radio's last ANSWER: going straight from
+     * one to the other, it still read the first page's frequency as "before". */
+    static bool s_pic;
+    static uint32_t s_dial_before;
+    const bool pic = shown && (s_var == RTTY_VAR_SSTV || s_var == RTTY_VAR_WEFAX);
+    if (pic && !s_pic) s_dial_before = cat_get_frequency();
     if (s_var != RTTY_VAR_WEFAX) wefax_view_set(s_container, MID_W, MID_H - BANDPLAN_H, false);
     sstv_view_set(s_container, MID_W, MID_H - BANDPLAN_H, shown && s_var == RTTY_VAR_SSTV);
     wefax_view_set(s_container, MID_W, MID_H - BANDPLAN_H, shown && s_var == RTTY_VAR_WEFAX);
+    if (!pic && s_pic && s_dial_before) {
+        ui_note_frequency_jump();
+        cat_set_frequency_forced(s_dial_before);
+        ui_update_frequency(s_dial_before);
+    }
+    s_pic = pic;
 }
 
 void rtty_screen_view_variant_changed(void)
