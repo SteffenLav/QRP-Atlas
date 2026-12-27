@@ -2,20 +2,27 @@
 
 Swipe in from the right edge to open the settings drawer. All settings are saved automatically.
 
-The top two buttons are not settings but the two ways into help: **User Manual**, which
+Two cards are not settings but the two ways into help: **User manual**, which
 opens this guide at the chapter for the screen you came from, and **Need guidance?**,
 which lists symptoms and questions in plain words. See [Getting Help](../getting-help.md).
 
+## Pages and favourites
+
+Buttons on the left side select a page: **Favourites**, **Audio**, **Display**, **Network**,
+**Radio**, **Station** (it shows your callsign), **System** and **Transmit**. On an FT8, CW
+or WSPR page there is also a page for that mode. The settings are on cards.
+
+Tap the star on a card to put it on **Favourites**. Hold a card there and drag it to change
+the order.
+
 ## Basic and Advanced
 
-The drawer is grouped under headings — **Station**, **Device**, **Radio**, **Network**,
-**Display**, **FT8**, **WSPR** and **Spectrum** — and the button beside the **Settings**
-title chooses how much of it you see. It reads **BASIC** or **ADVANCED**; tapping it
+The button at the top chooses how much of each page you see. It reads **BASIC** or **ADVANCED**; tapping it
 swaps between them. (It said EXPERT until v1.10.0, which described the reader rather
 than the contents.)
 
 Advanced holds everything. Basic holds the sections an operating session actually
-reaches — Activation, QMX volume (greyed with a QDX), RF gain, SWR protection, Antenna Tune, WiFi setup,
+reaches — Activation, Listen, Sound, output power, SWR protection, Antenna Tune, WiFi setup,
 Display brightness, and the FT8 group's distance and reporting options, plus the four
 WSPR sections when you are on the WSPR page. That is what Basic is *for*: it is the
 operating set, not a beginner mode. Nothing is lost in Basic; it is only hidden.
@@ -46,7 +53,7 @@ it is a preference about the menu, not a station or radio setting.
 ## Radio
 
 These reach the radio itself over the CAT link. On a **QDX** the entries it cannot use are
-greyed: QMX volume, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
+greyed: Radio AF gain, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
 Calibrate Power, SWR sweep, SWR protection, **Let me use the QMX menus** and
 **Radio menus**. See [Supported radios](radios.md).
 
@@ -55,7 +62,7 @@ Calibrate Power, SWR sweep, SWR protection, **Let me use the QMX menus** and
 and the Tab5 refuses to transmit on a band that the radio has no filter for. Receive is not
 limited. The default is QDX 80-20 m. In the browser it is under **Radio & display**.
 
-**QMX volume** — the radio's own AF gain, in decibels, the same number the QMX shows on
+**Radio AF gain** (Audio page → **Listen**) — the radio's own volume, in decibels, the same number the QMX shows on
 its LCD when you click its volume knob. Read back from the radio when you open the
 drawer, so it agrees with the rig even if you last changed it there.
 
@@ -65,7 +72,7 @@ independently of the volume above. Shown in Panadapter and CW modes only.
 The QMX leaves the factory with its sidetone set **Relative**, which means the main
 volume control moves the received audio *and* your keying monitor together. If you
 want the receive audio down and your own monitor up — for headphones on the radio and
-earbuds on the Tab5, say — tick **Independent of QMX volume** and then set the level.
+earbuds on the Tab5, say — tick **Independent of Radio AF gain** and then set the level.
 
 Both values live in the radio's own configuration memory, not on the Tab5, and the row
 reads them back from the radio. The level is sent once when you let go of the slider,
@@ -112,7 +119,7 @@ display** — the radio just shows the mode name. If you want to know the
 delay a Custom mode is actually using in milliseconds, read it from this row
 rather than the radio's own screen.
 
-**QMX RF gain** — the per-band RF gain from the radio's Band Configuration, 0–99 dB
+**QMX RF gain** (Audio page → **Listen**) — the per-band RF gain from the radio's Band Configuration, 0–99 dB
 (the QMX default is 54). ⚠ **Measured 2026-10-27: changing it does not move the
 spectrum or the audio** — 54 dB out shifted the noise floor 0.06 dB. The radio
 accepts the value and reads it back, but it does not reach the I/Q stream the Tab5
@@ -274,7 +281,7 @@ which also covers setting the seconds — the part that matters with no WiFi and
 
 **Flip 180°** — Invert the display for upside-down mounting or cable routing.
 
-**QMX volume** — The radio's own AF gain, **in decibels: the same number the QMX shows on its own LCD**, not a percentage. Available in both Panadapter and FT8 modes. It reads the radio back each time you open the drawer, so if you turn the volume with the rig's own knob the slider follows instead of disagreeing with it. This exists mainly for QMX+ builds with no control panel, where there is no volume knob at all (Randy N4OPI's request). Nothing is sent to the radio until you move the slider, so switching on can never change your volume unexpectedly.
+**Radio AF gain** (Audio page → **Listen**) — The radio's own volume, **in decibels: the same number the QMX shows on its own LCD**, not a percentage. Available in both Panadapter and FT8 modes. It reads the radio back each time you open the window, so if you turn the volume with the rig's own knob the slider follows instead of disagreeing with it. This exists mainly for QMX+ builds with no control panel, where there is no volume knob at all (Randy N4OPI's request). Nothing is sent to the radio until you move the slider, so switching on can never change your volume unexpectedly.
 
 The slider runs 0–50 dB rather than the QMX's full 0–199 dB protocol range, so the useful part of the travel is not crammed into a couple of centimetres. 50 dB is Randy N4OPI's figure from a real radio with the antenna connected — an earlier "not loud enough" reading turned out to have been taken with the antenna off, where the missing loudness was band noise, not gain. If you turn the radio past 50 dB with its own knob the slider knob sits at the end of its travel, but the number still shows the radio's true dB — it has to agree with the LCD.
 
@@ -587,7 +594,7 @@ and the control was not reachable from the WSPR page at all.
     operator switches the Tab5 had and the web page did not.
 
     ⚠ From the browser, **Audio source** is stored and takes effect at the next
-    restart; on the Tab5 the Audio Settings window restarts for you.
+    restart; on the Tab5 the Audio window restarts for you.
 
 **Band-plan region** — Sets which region's band plan drives the coloured CW/Digi/Phone strip along the bottom of the screen. **Auto** derives it from your grid square; you can also force Region 1/2/3.
 

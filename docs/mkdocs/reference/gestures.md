@@ -46,15 +46,15 @@ Each tile has a pictogram left of the mode name. The name has the colour of the 
 
 Tap any item on the top bar to open its selector:
 
-## Audio panel
+## Audio window
 
 | Gesture | From | Effect |
 |---|---|---|
-| Tap | **S-meter**, top bar | Open the audio panel |
+| Tap | **S-meter**, top bar | Open the Audio window |
 
-New in v1.20.5, and extended in v1.21.0. The panel holds **Mute**, the **Tab5
+New in v1.20.5, and extended in v1.21.0. The **Listen** tab holds **Mute**, the **Tab5
 speaker** volume, the **radio's AF gain**, the **radio's RF gain** and an **AGC
-Fast / Slow / Off** row, and closes on a tap anywhere outside it. It is on the
+Fast / Slow / Off** row. **Sound** and **Input** are the other two tabs. The window closes on a tap anywhere outside it. It is on the
 S-meter because that is the one thing in the top bar already about what you are
 hearing. Mute is instant and is not remembered across a reboot.
 
@@ -65,7 +65,7 @@ hearing. Mute is instant and is not remembered across a reboot.
 | **Bandwidth** | Filter width (SSB) or CW passband |
 | **Bandwidth**, long press | **CW-Tune** — put the dial on the nearest CW signal within ±400 Hz (see [Settings](../guide/settings.md)) |
 | **Band** | Band list (160 m – 10 m + custom) |
-| **S-meter** | [Audio panel](../guide/audio.md#the-audio-panel-one-tap-on-the-s-meter) |
+| **S-meter** | [Audio window](../guide/audio.md#the-audio-panel-one-tap-on-the-s-meter) |
 | **Zoom** | x1 / x2 / x4 / x8 / x16 / x24 presets; pinch for anything between |
 
 ## Spectrum / Waterfall

@@ -44,7 +44,7 @@ QDX support comes from the work of Mark Hammond N8MH, who also tested it on the 
 
 1. Use a **USB-A to USB-B** cable from the Tab5's USB-A port to the QDX. It must be a data cable.
 2. Connect the supply that your QDX was built for: 9 V or 12 V.
-3. Switch the Tab5 on and wait until the spectrum page has settled.
+3. Switch the Tab5 on and wait until the Modes page says **Turn on or reboot your transceiver now**.
 4. Switch the QDX on.
 5. Open the settings drawer and set **QDX model (transmit bands)**.
 

@@ -14,7 +14,7 @@ The radio sends I/Q audio over USB UAC and takes CAT control over USB CDC-ACM. T
 
 > **Release — v2.4.1.** v2.4.1 adds the WSPR waterfall in the browser, pen and Log buttons on the digital-text page and a Modes button on the Panadapter, and fixes PSK31 transmit at low power and the T/E lines on a quiet CW band. v2.4.0 adds a mode picker (12 tiles on one screen), the keyboard and picture modes PSK31, PSK63, Olivia, SSTV, WeFax and NavTex, tools for portable activation (Self-spot, On air now, Places nearby, spot alerts, NCDXF beacons), SSB voice messages, an RX recorder, WSJT-X UDP output and a rebuilt Web Radio - see [Keyboard modes](#keyboard-modes) and [Activations](#activations). v2.3.0 adds an FT8 Roster *(Dan AD8LV)*: the COUNTRY cell shows whether an entity is new, worked or confirmed, and a Roster window can hide all but the stations you need - wanted entities, States and provinces, LoTW users - with confirmations from your LoTW report or your own Wavelog server. The FT8 Options window is rebuilt - see [FT8 Receive](#ft8-receive). v2.2.1 fixes FT8 Fox/Hound and re-calls - pending re-calls show on the Tab5 and in the browser, and Cancel clears them - gives a slashed call such as VP2V/WE9G the right country, and reports every WSPR decode to wsprnet, as WSJT-X does. v2.2.0 puts the QMX, a USB mouse and a USB keyboard on one port through any USB hub, so Bluetooth can stay off - see [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard). FT8 and FT4 can hop between bands on a schedule, Radio menus never press Enter on a menu they cannot see, and a tap on the battery gives Power off and Restart. v2.1.2 makes WSPR receive again after v2.1.1 ran it out of memory, and "Who has heard me" keeps the whole day of PSK Reporter reports. v2.1.1 brings a busy-dropped FT8 pounce back - it resumes if the station answers within 5 minutes, and calls again when they finish - plus Tap to Auto-work, a draggable spectrum/waterfall boundary, stereo binaural CW in the browser, and a Bluetooth mouse wheel that no longer breaks up the audio. v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal set at the start of the project is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
 >
-> ⚠ **Switch your radio on only after the Tab5 has settled** — once the spectrum is running and WiFi shows a network. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
+> ⚠ **Switch your radio on only after the Tab5 has settled** — when the start page says **Turn on or reboot your transceiver now**. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
 >
 > **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The section below describes what the firmware does **today**, not what any one release added.
 
@@ -117,8 +117,8 @@ waveform; binaural CW hands the job to the part of your hearing that evolved for
 two stations calling together stop being a jumble. Best at **300 Hz bandwidth and up** —
 **below 200 Hz there is little separation to be had**, because the signals then share too
 much of the audio passband for any amount of panning to pull them apart. Audio competes
-for resources, so open **Audio Settings** from the settings drawer, where it is switched
-on and off. See [Audio](docs/mkdocs/guide/audio.md).
+for resources, so you switch it on and off in the **Audio** window:
+tap the S-meter, or open **Audio → Listen** in the settings drawer. See [Audio](docs/mkdocs/guide/audio.md).
 
 **CW peak filter** — A narrow audio peak on the CW pitch, 250, 150 or 100 Hz wide at −3 dB,
 in the Tab5's own audio after the mode filter and **before the AGC**, so the automatic gain
@@ -127,7 +127,7 @@ rides the wanted note instead of the hiss either side of it. Measured at a 700 H
 on does not also change the volume. It is not a second IF filter — the radio's own CW filter
 still decides what reaches the Tab5 *(Samuel W7STF)*.
 
-**Audio panel** — One tap on the S-meter opens mute, the Tab5's speaker volume, the radio's
+**Audio window** — One tap on the S-meter opens three tabs: **Listen**, **Sound** and **Input**. Listen has mute, the Tab5's speaker volume, the radio's
 AF gain, the radio's RF gain (0–99 dB, stored per band by the QMX — ⚠ measured 2026-10-27 to have
 no effect on the spectrum or the audio, see below) and an AGC Fast / Slow /
 Off row — Fast being a 1 ms attack and 30 ms release for CW, Slow 5 ms and 400 ms, and Off
@@ -564,11 +564,13 @@ You need **two** USB connections, and the cable to the radio is the one people g
 
 > **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the Tab5 powers the radio but sees no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
 
-**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading, then turn the **radio on**. The Tab5 shows **Now turn on or reboot QMX or QDX** when it is ready. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
+**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading. The **Modes page** opens, and its status line says **Starting... keep the transceiver off**. When it changes to **Turn on or reboot your transceiver now**, turn the **radio on**. The line then says **Transceiver connected**. Tap **Panadapter** to see the spectrum. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
 
 Once flashed you can power the Tab5 from any 5 V/2 A USB-C source or the internal battery — the laptop is only needed for flashing. For diagnostics the Tab5 also outputs a serial log over the USB-C data connection (useful if WiFi is not available), but for most users the built-in **diagnostic log** — always on, nothing to enable — is the easier path — see [Step 7](#step-7--something-not-working).
 
 ### Step 3 — Find your way around
+
+The Tab5 always starts on the **Modes page**: 12 tiles, one for each mode. Tap a tile to open it. The gold dot marks the mode that you used last. The browser shows the same page.
 
 The whole app is driven by **one-finger swipes from the screen edges** and **taps on the top bar**. The settings drawer is always one swipe away — no hunting for hidden menus.
 
@@ -1150,10 +1152,10 @@ On the FT8 screen, tap **Options** → **Sync Time** to open the time calibratio
 
 ## Settings
 
-The settings drawer, opened by swiping in from the right edge. It is grouped —
-**Station, Device, Radio, Network, Display, FT8, WSPR, Spectrum** — with a
-**BASIC / ADVANCED** button that keeps the list short until you need it to be
-long. Which sections sit in which view is yours to set, from the web UI's
+The settings drawer, opened by swiping in from the right edge. It has a page for each
+subject — **Favourites, Audio, Display, Network, Radio, Station, System, Transmit**, and one for
+the mode that you use. Star a card to put it on **Favourites**. A
+**BASIC / ADVANCED** button keeps the pages short until you need everything. Which sections sit in which view is yours to set, from the web UI's
 **Settings → Tab5 config**. Changes save themselves; there is no OK button to
 hunt for.
 
@@ -1277,7 +1279,7 @@ clock that is wrong, WiFi that will not hold, a card that stops being written.
 | Swipe ↑ from bottom edge | Bottom edge strip | Open memory channel picker |
 | Tap or swipe ↓ | Top-bar item (Band/Mode/BW/Freq/Zoom) | Open that item's selector |
 | Long press | Top-bar **BW** | **CW-Tune** — put the dial on the nearest CW signal within ±400 Hz |
-| Tap | Top-bar **S-meter** | Open the audio panel (mute, speaker volume, AF gain, RF gain, AGC Fast/Slow/Off) |
+| Tap | Top-bar **S-meter** | Open the Audio window (Listen, Sound, Input) |
 | Tap | FT8 decode list row | Open the confirmation window for that station |
 | Touch and hold ~250 ms | FT8 decode list row | Dim preview at ~80 ms; full selection at 250 ms (scroll locks, drag moves highlight, lift to confirm) |
 | Touch and hold ~700 ms | FT8 decode list, a CQ row | Pounce with no confirmation |

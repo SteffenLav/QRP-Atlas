@@ -197,7 +197,7 @@ and an evening of fighting it.
 | Source | the QMX's own demodulator | the raw I/Q stream over USB |
 | Carries your keying sidetone | **yes** | **no, and it never will** |
 | Stereo separation of two stations | no | **yes** — Binaural CW |
-| Set its level with | the radio's volume (or **QMX volume** in the drawer) | **RX Volume** in Resource Management |
+| Set its level with | the radio's volume (or **Radio AF gain** in the Audio window) | **Tab5 speaker** in the Audio window |
 
 **The two volumes are completely independent.** Measured on the bench
 2026-11-02: moving the QMX's AF gain across its whole useful range — 0 dB, then
@@ -226,7 +226,7 @@ So **your keying monitor always comes from the QMX.**
 
 ### Binaural CW needs both ears
 
-**Binaural CW (stereo separation)** in Resource Management splits the CW
+**Binaural CW** in the Audio window (**Sound** tab) splits the CW
 passband the radio has already chosen into its lower and upper halves and pans
 them left and right, with a little cross-feed so a dead-centre station still
 sits in the middle. Two stations either side of your pitch then separate
@@ -262,7 +262,7 @@ Without a switch you have to choose one:
 sidetone together by the same amount, so you cannot bring the receive level
 down without taking your own monitor with it. Entering the CW page now checks
 the radio's reported `Sidetone abs/rel` setting, and if it reads **Relative**,
-switches it to **Absolute** and starts mirroring the **QMX volume** slider into
+switches it to **Absolute** and starts mirroring the **Radio AF gain** slider into
 **Sidetone volume** itself (with a 15% floor, so it can never go fully silent).
 Leaving the page restores **Relative**, so a standalone QMX is never left
 needing to be repaired by hand. If the radio is already **Absolute** — Michael

@@ -240,7 +240,7 @@ Tap any item to open its selector:
 | **USB** | Mode. Tap to open the picker: USB, LSB, CW, DiGi — plus **AM** with a QMX on firmware 1.04 or newer, or with a QDX. |
 | **2.5 kHz** | Bandwidth (SSB only). Tap to choose 2.5, 2.7, 2.9, or 3.2 kHz. |
 | **2.5 kHz**, held | **CW-Tune** — a long press puts the dial on the nearest CW signal within ±400 Hz. See [Settings](settings.md#panadapter-zoom). |
-| **S7** | S-meter. Shows received signal strength. Tap it to open the [audio panel](audio.md#the-audio-panel-one-tap-on-the-s-meter). |
+| **S7** | S-meter. Shows received signal strength. Tap it to open the [Audio window](audio.md#the-audio-panel-one-tap-on-the-s-meter). |
 | **1.0x** | Zoom level. Tap to choose x1, x2, x4, x8, x16 or x24. Pinching sets any value in between. |
 
 ### 4. Spectrum & Waterfall
@@ -502,13 +502,13 @@ The scale is **S9 = −73 dBm**, 6 dB per S-unit below S9 and 1 dB per unit abov
 
 The reading is the peak level in a ±64-bin window centred on the **IF-shifted VFO bin** — corrected for the +12 kHz IF offset, so it measures the signal actually under your cursor rather than the DC/local-oscillator spike sitting at the centre of the spectrum. It stays live during FT8 capture.
 
-The bar itself is a readout and holds no peak. Tapping it opens the [audio panel](audio.md#the-audio-panel-one-tap-on-the-s-meter) — the peak-hold line is a **spectrum** control, in the drawer under Smoothing & peak hold.
+The bar itself is a readout and holds no peak. Tapping it opens the [Audio window](audio.md#the-audio-panel-one-tap-on-the-s-meter) — the peak-hold line is a **spectrum** control, in the drawer under Smoothing & peak hold.
 
 ### 13. Settings Drawer
 
 Swipe ← from the right edge to open the settings drawer, or tap the right grip handle.
 
-It is grouped — **Station, Device, Radio, Network, Display, FT8, WSPR, Spectrum** — with a **BASIC / ADVANCED** button at the top. Basic shows what an operating session needs; Advanced holds everything, including the tuning and calibration controls you set once. Which sections sit in which view is yours to change, from the web UI's **Settings -> Tab5 config**.
+Buttons on the left side select the page — **Favourites, Audio, Display, Network, Radio, Station, System, Transmit**, and one for the mode that you use. A **BASIC / ADVANCED** button is at the top. Basic shows what an operating session needs; Advanced holds everything, including the tuning and calibration controls you set once. Which sections sit in which view is yours to change, from the web UI's **Settings -> Tab5 config**.
 
 **Every control, group by group, is documented once in [Settings](settings.md)** — deliberately in one place rather than summarised here as well.
 

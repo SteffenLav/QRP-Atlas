@@ -490,7 +490,7 @@ things you *type* - which is exactly what the Tab5's touchscreen is worst at:
 
     ⚠ **Audio source behaves differently here than on the Tab5.** From the
     browser the change is **stored and takes effect at the next restart**;
-    the Tab5's own *Audio Settings* window restarts for you when you press
+    the Tab5's own *Audio* window restarts for you when you press
     Save.
 
     ⛔ Two switches are deliberately **not** on this page. The test-tone
