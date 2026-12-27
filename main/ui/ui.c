@@ -24185,6 +24185,21 @@ static lv_obj_t *s_mb_status, *s_mb_status_dot, *s_mb_status_lbl;
 
 static bool mode_board_is_open(void) { return s_mb_open; }
 
+static const char *const MB_STATUS_TXT[4] = {
+    "Starting... keep the transceiver off",
+    "Turn on or reboot your transceiver now",
+    "No WiFi - turn on or reboot your transceiver",
+    "Transceiver connected",
+};
+static volatile int s_mb_status_st;   /* index above; read by the web server */
+
+const char *ui_home_status(int *state)
+{
+    const int st = s_mb_status_st;
+    if (state) *state = st;
+    return MB_STATUS_TXT[st];
+}
+
 static void mb_status_paint(void)
 {
     static int s_shown = -1;
@@ -24197,16 +24212,11 @@ static void mb_status_paint(void)
     else st = (!panadapter_wifi_is_enabled() || wifi_is_connected()) ? 1 : 2;
     if (st == s_shown) return;
     s_shown = st;
-    static const char *const txt[4] = {
-        "Starting... keep the transceiver off",
-        "Turn on or reboot your transceiver now",
-        "No WiFi - turn on or reboot your transceiver",
-        "Transceiver connected",
-    };
+    s_mb_status_st = st;
     const uint32_t c = 0x8fa3b8;   /* grey in every state (operator, 2026-12-26) */
     lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
     lv_obj_set_style_text_opa(s_mb_status_lbl, LV_OPA_COVER, 0);
-    lv_label_set_text(s_mb_status_lbl, txt[st]);
+    lv_label_set_text(s_mb_status_lbl, MB_STATUS_TXT[st]);
     lv_obj_set_style_text_color(s_mb_status_lbl, lv_color_hex(c), 0);
     lv_obj_set_style_border_color(s_mb_status_dot, lv_color_hex(c), 0);
     lv_obj_set_style_bg_color(s_mb_status_dot, lv_color_hex(c), 0);
@@ -24421,6 +24431,9 @@ void ui_splash_fade(int brightness_pct)
     }
 }
 
+#define SPLASH_BYLINE "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV"
+const char *ui_splash_byline(void) { return SPLASH_BYLINE; }
+
 static void splash_show(bool boot)
 {
     lv_obj_t *s = lv_obj_create(lv_layer_top());
@@ -24439,7 +24452,7 @@ static void splash_show(bool boot)
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -40);
 
     lv_obj_t *by = lv_label_create(s);
-    lv_label_set_text(by, "v. " UI_SPLASH_VERSION " - Steffen Lav OZ1LAV");
+    lv_label_set_text(by, SPLASH_BYLINE);
     lv_obj_set_style_text_font(by, &lv_font_montserrat_32, 0);
     lv_obj_set_style_text_color(by, lv_color_hex(SPLASH_INK), 0);
     lv_obj_set_style_text_opa(by, LV_OPA_COVER, 0);

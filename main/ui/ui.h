@@ -538,6 +538,8 @@ void ui_request_base_mode_m(ui_mode_t m);
 // Any task: open or close the mode board, and read it. The browser follows it.
 void ui_request_mode_board(bool open);
 bool ui_mode_board_shown(void);
+const char *ui_home_status(int *state);   /* the mode board's status line; state 0..3, see mb_status_paint() */
+const char *ui_splash_byline(void);       /* second line of the splash */
 bool ui_home_is_ready(void);   // start-up finished: a mode can be chosen
 // Any task: show the keyboard-mode page as this variant (rtty_variant_t).
 void ui_request_rtty_variant(int variant);   // names any of the three pages

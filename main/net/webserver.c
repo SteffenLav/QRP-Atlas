@@ -1025,6 +1025,10 @@ static esp_err_t status_handler(httpd_req_t *req)
     /* The mode board lies OVER the page named above, so it is its own field. */
     cJSON_AddBoolToObject(root, "mode_board", ui_mode_board_shown());
     cJSON_AddBoolToObject(root, "home_ready", ui_home_is_ready());
+    int home_state = 0;
+    cJSON_AddStringToObject(root, "home_status", ui_home_status(&home_state));
+    cJSON_AddNumberToObject(root, "home_state", home_state);
+    cJSON_AddStringToObject(root, "splash_by", ui_splash_byline());
     /* F09-F11: which of the keyboard-mode page's variants is up, and which of
      * the picture pages the drawer offers. */
     {
