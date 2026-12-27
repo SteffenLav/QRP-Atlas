@@ -1,5 +1,9 @@
 # Radio Menus
 
+!!! note "QMX and QMX+ only"
+    A QDX has no menu system to show, so this entry is grey when a QDX is
+    connected.
+
 The QMX's own menu system, on the Tab5's screen — the same 80×24 terminal you
 would get from a laptop running PuTTY, without the laptop.
 

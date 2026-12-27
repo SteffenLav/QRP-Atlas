@@ -5,7 +5,7 @@ Access the panadapter remotely from any browser on your WiFi network.
 ## Quick Start
 
 1. Enable **WiFi** in the settings drawer
-2. Open your browser to **`http://qmx.local`**
+2. Open your browser to **`http://qmx.local`** (with a QDX: **`http://qdx.local`**)
 3. You'll see the same spectrum and waterfall as the Tab5
 
 No installation, no configuration, and **no IP address to write down**.
@@ -14,7 +14,8 @@ No installation, no configuration, and **no IP address to write down**.
 > up to six and moves to whichever is on the air - so its IP address changes
 > without anyone deciding it should, and the only place it is shown is the Tab5's
 > own bottom bar, which is no help when the Tab5 is in the shack and you are not.
-> `qmx.local` does not change.
+> The name does not change with the address. It follows the radio: `qmx.local` for a
+> QMX or QMX+, `qdx.local` for a QDX.
 >
 > If `qmx.local` does not resolve, the IP still works exactly as before - read it
 > off the Tab5's bottom bar. Windows and macOS resolve `.local` names out of the
@@ -52,7 +53,7 @@ The web UI provides full remote control:
   certainly on. One press, one move — it never runs by itself, and it cannot transmit.
   It says how far the dial went, or why it would not move
 - **Keyer** — your CW keyer speed, shown only when the radio is in CW. The speed is
-  sent to the radio and read back, so the figure is what the QMX accepted. **0** is a
+  sent to the radio and read back, so the figure is what the radio accepted. **0** is a
   real setting: it selects Straight Key mode, which is the quick way to key down for a
   tune-up. This is what *you* send — the decoded-CW line shows the speed of the station
   you are *hearing*, which is a different number
@@ -105,7 +106,7 @@ device - so the two screens can never disagree about who is on the air.
   a station you have already worked *on this band*.
 - Spots fade with age and are gone at 10 minutes, exactly as on the Tab5.
 - **Click a callsign to tune to it** - frequency *and* mode (CW, DiGi, or USB/LSB
-  by band). Bandwidth is deliberately left alone: the QMX keeps a filter per mode.
+  by band). Bandwidth is deliberately left alone: the radio keeps a filter per mode.
   The view centres on the station *(v2.1.1)*, the same as a spot tap on the Tab5.
 - Counts at the bottom corners - `< spots (3)` - say how many more are on this
   band just outside your window; click one to jump to the nearest.
@@ -208,7 +209,7 @@ Asked for by Dennis WN4FLA. A CQ run that has timed out, or that has reached its
 
 > **Not yet confirmed on the air.** The endpoint, the hand-off, the preset/tone/parity reuse and the error path are all verified on hardware; the final key-down is inferred from sharing the Tab5 button's code. Please report how it behaves.
 
-Apart from Call CQ, transmit is still initiated on the Tab5 — replies and pounces need the decode list in front of you, and only one interface should be keying the QMX.
+Apart from Call CQ, transmit is still initiated on the Tab5 — replies and pounces need the decode list in front of you, and only one interface should be keying the radio.
 
 ## Mid-QSO controls
 
@@ -391,7 +392,7 @@ panel instead of the FT8 one, at parity with the rest of this page:
   to key, and how many are queued.
 - **Stop** drops the text that the radio has not been given yet, and says how
   many characters it dropped. Text the radio already holds, 80 characters at
-  most, is sent to the end: the QMX has no command to stop it.
+  most, is sent to the end: a QMX has no command to stop it. A QDX stops at the element being sent.
 - **CW is not sent outside your band** *(v1.26.0)*. Each send passes the band
   guard at the moment it is keyed. If the frequency is outside your region's
   band plan, or no region is set, the text and the queue are dropped. ⚠ The
@@ -432,7 +433,7 @@ current VFO is two clicks.
 A frequency outside an amateur band is **refused**, exactly as the Tab5 refuses
 it: a channel you cannot legally tune is worse than no channel.
 
-## Antenna Tune from the browser (QMX 1.04+)
+## Antenna Tune from the browser
 
 With a QMX on firmware 1.04+, an **Antenna Tune** button
 appears in the bottom bar. It **keys the radio with a steady carrier** the
@@ -641,7 +642,7 @@ The bottom bar groups its actions into four popup menus, plus a battery indicato
 
 - **Diagnostic download ↓** — downloads **both** diagnostic logs: the live session log (always on, nothing to enable) and the flash-persisted copy from before the last reboot/power-off, in one `.zip` file. Chrome may say "Insecure download blocked" for this and other downloads from the Tab5 (a saved screenshot, for example), because the Tab5 page is plain http: choose **Keep**
 
-**Misc ▲** also carries **Prepare for flashing** — closes the USB host cleanly before you unplug the radio or reflash the Tab5, so the QMX is not left half-open.
+**Misc ▲** also carries **Prepare for flashing** — closes the USB host cleanly before you unplug the radio or reflash the Tab5, so the radio is not left half-open.
 
 **Radio ▲** — the things that reach the radio itself:
 
@@ -658,7 +659,7 @@ The bottom bar groups its actions into four popup menus, plus a battery indicato
 - **Memory channels** — your 32 channels: click one to tune to it, drag one onto another slot to move it, or onto the bin to clear it
 - **Let me use the QMX menus** — stops the Tab5 talking to the QMX so you can use the radio's own menus or its Band Configuration terminal. A bar appears until you hand it back. See [Settings](settings.md#radio)
 - With a QDX connected, the items that need a QMX are greyed: **TX power**, **SWR sweep**, **Let me use the QMX menus** and **Radio menus**
-- **Antenna Tune** — QMX 1.04+ or QDX; keys a steady carrier with live power and SWR, and stops itself after 60 seconds
+- **Antenna Tune** — on a QMX with firmware 1.04+, keys a steady carrier with live power and SWR, and stops itself after 60 seconds. On a QDX, sends a steady tone for 15 seconds with no reading
 - **Activation** — start or stop a POTA/SOTA session from the browser. While one is running a badge appears in the top bar with the reference and the contact count, so it cannot be forgotten on the drive home
 - **Log a contact** — log a CW or SSB contact you worked by hand. **Name**,
   **QTH** and **Remarks** are optional and are for what the other operator
@@ -715,7 +716,7 @@ is all the firmware does; everything below is the hardware that turns a pulse
 into a QMX that switches itself on.*
 
 **Why bother.** A Tab5 firmware upgrade is a warm reset, and a warm reset with
-the radio attached always leaves the QMX needing a manual power cycle. That one
+the radio attached always leaves the radio needing a manual power cycle. That one
 step is what otherwise keeps a remote station from being upgradeable from
 another room — or another country.
 
@@ -889,7 +890,7 @@ Each upload remembers where it left off — re-uploading skips QSOs that were al
 - **WiFi must be on** (settings drawer)
 - **IP address shown** in settings (or static IP if you prefer)
 - **Both Tab5 and browser on the same LAN** (no internet needed)
-- **`qmx.local`** resolves on most networks; guest/hotel WiFi often blocks the multicast it needs, in which case use the IP
+- **`qmx.local`** (or `qdx.local`) resolves on most networks; guest/hotel WiFi often blocks the multicast it needs, in which case use the IP
 - **5 GHz WiFi works** but 2.4 GHz is recommended (longer range)
 
 ## Limitations

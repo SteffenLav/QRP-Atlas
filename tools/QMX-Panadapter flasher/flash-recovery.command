@@ -4,7 +4,7 @@ set -e
 clear
 cat << 'EOF'
 ════════════════════════════════════════════════════════════════
-   QMX Panadapter RECOVERY FLASHER - Bootloader Repair (macOS)
+   QRP-Atlas RECOVERY FLASHER - Bootloader Repair (macOS)
 ════════════════════════════════════════════════════════════════
 
 This script RECOVERS a Tab5 with a corrupted bootloader

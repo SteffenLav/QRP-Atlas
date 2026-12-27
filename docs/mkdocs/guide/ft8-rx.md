@@ -18,7 +18,7 @@ You'll see:
 
 - **Decode list** (right pane) — every station heard, ordered so the ones that matter to you are at the top (see [Decode List](#2-decode-list) below)
 - **Waterfall, TX status line and counts** (left pane) — the waterfall shows the last two cycles (see [Waterfall](#5-waterfall-on-the-ft8-page)). Under it, `Last cycle: n   In list: n` gives the number of messages decoded in the last cycle and the number of stations in the decode list. The browser shows the same.
-- **Call CQ button** — start a CQ (requires QMX on the air)
+- **Call CQ button** — start a CQ (requires a connected radio)
 - **Options button** — include/exclude stations, prioritise by SNR/distance, show only CQ callers, and the **Roster** (DXCC, States, LoTW)
 
 ### 2. Decode List
@@ -33,7 +33,7 @@ seg: 0-12.64 steel a transmission - 12.64 s, 79 symbols
 seg: 12.64-15 dim dead air - 2.36 s
 mark: 0-0.014 red our TX starts at +14 ms
 tick: 0, 5, 10, 15
-note: steel | DTR is the RAW offset of a received signal from the slot boundary. It carries about 0.5 s of receive latency - the QMX SDR plus USB buffering - so it is not comparable with WSJT-X
+note: steel | DTR is the RAW offset of a received signal from the slot boundary. It carries about 0.5 s of receive latency - the radio's SDR plus USB buffering - so it is not comparable with WSJT-X
 note: trace | DT is that same offset corrected against the band consensus, so the shared latency cancels and an on-time station reads about 0.0. This is the WSJT-X-style number
 note: dim | the decode runs after the capture, in the dead air and into the next slot. That is why a reply must be decided before the next boundary, not after it. FT4 is the same shape at 7.5 s - a 5.04 s burst and 2.46 s of dead air
 ```
@@ -52,7 +52,7 @@ consensus, so the shared latency cancels and an on-time station reads about zero
 | **SNR** | Signal-to-noise estimate, colour-banded by strength |
 | **TONE** | The station's audio tone within the FT8 passband (v1.3.1). Called **HZ** in the browser |
 | **DT** | Slot-timing offset in seconds, corrected against the band consensus — an on-time station reads ~0.0. This is the WSJT-X-style number. It reads `--` until at least **two separate stations** have been heard, because with one station the correction is that station's own offset minus itself, which is zero by construction and not a measurement (v1.3.1, corrected in v1.17.0) |
-| **DTR** | *Browser only.* The **raw** slot-boundary-relative offset, uncorrected. It includes about 0.5 s of one-way receive audio latency (the QMX SDR plus USB buffering), so it is **not** comparable with WSJT-X's DT — but it is the number that moves when a transmitter's timing moves, which is what you want when you are checking your own TX. Both columns sort on the raw value (v1.17.0) |
+| **DTR** | *Browser only.* The **raw** slot-boundary-relative offset, uncorrected. It includes about 0.5 s of one-way receive audio latency (the radio's SDR plus USB buffering), so it is **not** comparable with WSJT-X's DT — but it is the number that moves when a transmitter's timing moves, which is what you want when you are checking your own TX. Both columns sort on the raw value (v1.17.0) |
 | **KM / MI** | Great-circle distance from your grid. A `~` means the station never sent a grid, so the distance is worked out from its country and is approximate (v1.14.4) |
 | **BRG** | *Browser only.* Bearing from your grid. Removed from the Tab5 list in v1.14.4 to make room for spelled-out country names |
 | **AGE** | Seconds since the station was last decoded |
@@ -398,13 +398,13 @@ The reply always follows FT8 protocol (correct parity, proper message sequence) 
 
 When robot mode is on, the Tab5 **automatically replies to CQ** without waiting for you to tap. It scans each FT8 slot for CQ callers matching your filters, picks the highest-priority station, and sends a full QSO exchange (TX1 -> wait for report -> TX2 -> wait for RR73 -> TX3). Everything is logged to ADIF.
 
-**Important:** Robot mode **keys the QMX for real** — your signal goes on the air. Never leave it unattended unless you're confident in your filters and your station is in a safe state.
+**Important:** Robot mode **keys the radio for real** — your signal goes on the air. Never leave it unattended unless you're confident in your filters and your station is in a safe state.
 
 ### 8. Search & Window
 
 The decoder uses an **FFT-based search window** to find candidate tone blocks, at whichever tone spacing the active mode uses — **6.25 Hz** for FT8's 8 tones, **20.83 Hz** for FT4's 4.
 
-**Frequency stability:** The QMX's USB audio clock isn't bit-exact 48 kHz, so decodes slide slowly over time. The panadapter **re-locks to UTC boundaries every 15 seconds** (the slot boundary), preventing long-term drift.
+**Frequency stability:** The radio's USB audio clock isn't bit-exact 48 kHz, so decodes slide slowly over time. The panadapter **re-locks to UTC boundaries every 15 seconds** (the slot boundary), preventing long-term drift.
 
 ### 9. Time Sync for FT8
 
@@ -412,7 +412,7 @@ FT8 requires **UTC time accurate to ±1 second** for slot synchronisation. The p
 
 1. **WiFi + SNTP** (if available) — most accurate, syncs every ~hour
 2. **Tab5 RTC** (if set) — accurate to ±1 min, no internet needed (POTA)
-3. **QMX GPS** (if QMX has GPS) — re-syncs the RTC every 5 minutes
+3. **The radio's GPS** (a QMX with a GPS; a QDX has none) — re-syncs the RTC every 5 minutes
 4. **Manual** — you can set time via the settings drawer
 
 See [Time Sync](time-sync.md) for details.

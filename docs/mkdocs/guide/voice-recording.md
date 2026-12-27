@@ -6,6 +6,8 @@ Both features need the **SD card**. Both are in the **Audio Settings** window (f
 
 ## Voice messages (SSB)
 
+Voice messages need a **QMX or QMX+**. A QDX cannot send them. The receive recorder works with every radio.
+
 The Tab5 stores **four voice messages** and sends them on the air in **USB or LSB**. The four slots are named **CQ**, **Report**, **QRZ** and **73**. Each message can be up to **30 seconds** long. The files are WAV files in `qmx-panadapter/voice` on the SD card.
 
 The Tab5 has no microphone input for this. You add the messages on the **web page**.

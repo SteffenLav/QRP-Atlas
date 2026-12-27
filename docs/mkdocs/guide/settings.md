@@ -15,7 +15,7 @@ swaps between them. (It said EXPERT until v1.10.0, which described the reader ra
 than the contents.)
 
 Advanced holds everything. Basic holds the sections an operating session actually
-reaches — Activation, QMX volume, RF gain, SWR protection, Antenna Tune, WiFi setup,
+reaches — Activation, QMX volume (greyed with a QDX), RF gain, SWR protection, Antenna Tune, WiFi setup,
 Display brightness, and the FT8 group's distance and reporting options, plus the four
 WSPR sections when you are on the WSPR page. That is what Basic is *for*: it is the
 operating set, not a beginner mode. Nothing is lost in Basic; it is only hidden.
@@ -45,7 +45,15 @@ it is a preference about the menu, not a station or radio setting.
 
 ## Radio
 
-These reach the QMX itself over the CAT link.
+These reach the radio itself over the CAT link. On a **QDX** the entries it cannot use are
+greyed: QMX volume, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
+Calibrate Power, SWR sweep, SWR protection, **Let me use the QMX menus** and
+**Radio menus**. See [Supported radios](radios.md).
+
+**QDX model (transmit bands)** — shown only with a QDX. Select the version you have: **QDX
+80-20 m**, **QDX 20-10 m** or a single-band **QDX-M**. The radio cannot report its version,
+and the Tab5 refuses to transmit on a band that the radio has no filter for. Receive is not
+limited. The default is QDX 80-20 m. In the browser it is under **Radio & display**.
 
 **QMX volume** — the radio's own AF gain, in decibels, the same number the QMX shows on
 its LCD when you click its volume knob. Read back from the radio when you open the
@@ -123,7 +131,7 @@ soon as the radio replies. It writes when you let go of the slider, not
 while you drag, because this is stored configuration rather than a session setting.
 Changing it moves the noise floor, so the flat-spectrum reference is re-learned.
 
-**Show decoded CW** — the line along the bottom of the panadapter carrying the Morse the radio is decoding, in CW/CW-R. On by default. The QMX does the decoding itself, so switching this off frees no processing — only the screen space; see the Decoded CW section of the [Panadapter](panadapter.md) guide for what the line shows and how the noise is filtered. The same setting is in the browser under **Radio & display**.
+**Show decoded CW** — the line along the bottom of the panadapter carrying the Morse the radio is decoding, in CW/CW-R. On by default. A QMX does the decoding itself, so switching this off frees no processing — only the screen space. With a QDX the Tab5 decodes; see the Decoded CW section of the [Panadapter](panadapter.md) guide for what the line shows and how the noise is filtered. The same setting is in the browser under **Radio & display**.
 
 **CW profiles** — a CW centre frequency together with the filter widths to offer
 with it, so a setup you use often is one tap rather than two menus on the radio
@@ -380,7 +388,7 @@ upper limit was 500 Hz low, which made the correct WSPR frequency look illegal.
     the web page is checked too: outside the band, or with no IARU region set,
     it is refused with a `CW not sent:` message and any queued text is dropped.
 
-    A **paddle or key connected to the QMX is not checked**. The radio keys
+    A **paddle or key connected to a QMX is not checked**. The radio keys
     itself there, and the Tab5 is not in that path.
 
 ## Battery Care
@@ -500,7 +508,7 @@ the AGC rides the wanted note instead of the hiss either side of it — which is
 most of what makes a peak filter feel like it works.
 
 ⚠ **It is not a second IF filter.** The radio's own CW filter still decides what
-reaches the Tab5, so a strong signal 300 Hz away still works the QMX's AGC even
+reaches the Tab5, so a strong signal 300 Hz away still works the radio's AGC even
 when you cannot hear it. What this does is pull the wanted note forward out of
 the band noise.
 
@@ -587,9 +595,9 @@ and the control was not reachable from the WSPR page at all.
 
 ## Bluetooth mouse and keyboard
 
-A Bluetooth mouse works **while the QMX is plugged in** and needs no cable. A USB
-mouse and a USB keyboard can do the same through a **USB hub**, with the QMX on the
-same hub: see [USB Mouse, Keyboard and QMX on One Port](usb-hub.md) for what to buy
+A Bluetooth mouse works **while the radio is plugged in** and needs no cable. A USB
+mouse and a USB keyboard can do the same through a **USB hub**, with the radio on the
+same hub: see [USB Mouse, Keyboard and Radio on One Port](usb-hub.md) for what to buy
 and how to connect it.
 
 For anyone operating with cold or unsteady hands, that is the point: every menu,
@@ -755,7 +763,7 @@ only place RBN skimmers more precisely.
 
 **Field Day Mode** — ARRL Field Day mode (on/off, class, section).
 
-**Simulation Mode** — Practice QSOs with six phantom stations — no QMX needed at all, radio never keyed (red breathing border on screen). The same setting appears in the WSPR drawer as **Test station (simulation)** and in the web UI as **Simulation mode (practice)**; all three are one flag and move together. See [FT8 Transmit](ft8-tx.md#4-ft8-simulation-mode-practice-qsos).
+**Simulation Mode** — Practice QSOs with six phantom stations — no radio needed at all, radio never keyed (red breathing border on screen). The same setting appears in the WSPR drawer as **Test station (simulation)** and in the web UI as **Simulation mode (practice)**; all three are one flag and move together. See [FT8 Transmit](ft8-tx.md#4-ft8-simulation-mode-practice-qsos).
 
 **Fast pounce (early decode)** — On by default. Decodes surface ~1.8 s *before* the slot boundary (WSJT-X style), so a fresh CQ can be answered in the very next slot and mid-QSO replies land on the beat. Trade-off: the capture window closes early, so a station transmitting late in the slot can occasionally be missed. ⚠️ *Not yet A/B-verified on a live band — if your decodes-per-slot drop with it on, turn it off and please report your numbers.*
 
@@ -1118,6 +1126,9 @@ single reference, so you get that park's log rather than your entire file.
 ---
 
 ## SWR protection
+
+SWR protection needs a **QMX or QMX+**. A QDX does not measure SWR, so nothing protects its
+finals from a bad antenna: check the antenna with a meter first.
 
 While transmitting, the QMX reports its SWR back over the control link. If the
 reading reaches the limit you set here the transmitter is **latched off** —

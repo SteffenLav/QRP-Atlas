@@ -420,7 +420,7 @@ def check_pdf_links():
                     text = fh.read()
             except OSError:
                 continue
-            for m in re.finditer(r"QMX-Panadapter-UserGuide-v[\d.]+\.pdf", text):
+            for m in re.finditer(r"QRP-Atlas-UserGuide-v[\d.]+\.pdf", text):
                 target = os.path.join(MKDOCS_DIR, m.group(0))
                 if not os.path.isfile(target):
                     rel = os.path.relpath(path, REPO).replace(os.sep, "/")

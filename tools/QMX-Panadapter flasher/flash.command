@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# QMX Panadapter - offline firmware flasher for macOS / Linux.
+# QRP-Atlas - offline firmware flasher for macOS / Linux.
 #   macOS: double-click this file (Finder opens it in Terminal).
 #   Linux: run  ./flash.command   (or  bash flash.command )
 # Needs esptool installed once:  pip3 install esptool   (or  brew install esptool )
@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")" || exit 1
 
 echo "============================================================"
-echo "   QMX Panadapter firmware flasher  (M5Stack Tab5)"
+echo "   QRP-Atlas firmware flasher  (M5Stack Tab5)"
 echo "============================================================"
 echo
 

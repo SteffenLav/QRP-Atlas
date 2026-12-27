@@ -4,7 +4,7 @@ These five modes share one page with RTTY. The Tab5 decodes them itself from the
 
 
 !!! note "What has been proven"
-    Each decoder is tested on the PC against generated signals. PSK31 and Olivia are also tested against fldigi. Olivia and PSK31 sending, and SSTV sending, were keyed on 20 m into a dummy load. **NavTex and WeFax were not received off air by the author.** Their frequencies are listed below so users can test them.
+    Each decoder is tested on the PC against generated signals. PSK31 and Olivia are also tested against fldigi. Olivia and PSK31 sending, and SSTV sending, were keyed on 20 m into a dummy load, with a QMX+. **A QDX sends PSK31 and PSK63; it can only receive Olivia and SSTV.** **NavTex and WeFax were not received off air by the author.** Their frequencies are listed below so users can test them.
 
 ---
 
@@ -25,6 +25,7 @@ PSK31 is a text mode of 31.25 baud. PSK63 sends the same text at 62.5 baud.
 
 The messages are the four buttons **CQ**, **Answer**, **Exch** and **73**, and **Type...** for free text. They work as on the RTTY page: set your callsign first, and pick the other station's callsign before **Answer**, **Exch** or **73**.
 
+- On a QDX the Tab5 sends the audio over USB, and the next two points do not apply.
 - The over runs in **USB mode**. DiGi mode sends a constant-level carrier, which would lose the amplitude shaping of PSK. The radio goes back to DiGi afterwards.
 - The over is aborted if the radio reports no RF. The usual cause is the radio's **SSB Input** menu not set to USB.
 - The band guard applies, as for every transmit path. **Use a dummy load for tests.**
@@ -48,7 +49,7 @@ Olivia is a text mode that decodes below the noise. The **speed button** shows t
 
 NavTex is the maritime text broadcast in SITOR-B. It is **receive only**.
 
-- The page tunes **4209.5 kHz** (dial 4208.5 kHz, USB, tones centred at 1000 Hz audio). The 490 and 518 kHz channels are not offered because the QMX+ here did not tune to them. If the radio does not accept the frequency, the page shows *The radio did not take it*.
+- The page tunes **4209.5 kHz** (dial 4208.5 kHz, USB, tones centred at 1000 Hz audio). The 490 and 518 kHz channels are not offered because the author's QMX+ did not tune to them. If the radio does not accept the frequency, the page shows *The radio did not take it*.
 - The page shows the **last message** and a **Messages** list. A message starts at `ZCZC` and ends at `NNNN`. A message that ended without `NNNN` is marked *(incomplete)*.
 - The page has no transmit controls, no band strip and no spot lane.
 

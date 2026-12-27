@@ -25,7 +25,7 @@ Send any of these to:
 
 ### What Makes a Good Bug Report
 
-1. Your hardware (Tab5 model, QMX/QMX+ firmware version)
+1. Your hardware (Tab5 model, radio (QMX, QMX+ or QDX) and its firmware version)
 2. Your app version — shown in the Tab5's bottom status bar, and in the diagnostic log's own header
 3. Steps to reproduce (exact sequence)
 4. What you expected vs. what happened

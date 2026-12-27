@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how the QMX panadapter is structured: what runs where, why each design choice was made, and what was tried that didn't work. It's deliberately more opinionated than the README — this is the captain's log of the conceptual ship.
+This document explains how QRP-Atlas is structured: what runs where, why each design choice was made, and what was tried that didn't work. It's deliberately more opinionated than the README — this is the captain's log of the conceptual ship.
 
 ## Design goals
 

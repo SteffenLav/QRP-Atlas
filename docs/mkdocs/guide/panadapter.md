@@ -1,6 +1,6 @@
 # Panadapter
 
-The panadapter is your primary view — a real-time spectrum analyser and waterfall for the QMX.
+The panadapter is your primary view — a real-time spectrum analyser and waterfall for the radio.
 
 ### 1. Layout
 
@@ -14,7 +14,7 @@ row: 370 Waterfall | newest row at the top, SDR gradient
 row: 22 Band-plan strip | CW / Digi / Phone segments, with the visible span marked
 row: 36 Status bar | battery (tap: Power off / Restart), UTC clock, WiFi
 note: amber | the VFO cursor sits at the dial frequency; in USB the passband tint runs upward from it, in LSB downward
-note: dim | in a digital mode the tint spans 150-3200 Hz, the QMX's one fixed digital filter (corrected in v1.8.3)
+note: dim | in a digital mode the tint spans 150-3200 Hz, the one fixed digital filter (corrected in v1.8.3)
 ```
 
 
@@ -29,7 +29,7 @@ WiFi indicator with the network name and IP address.
 | **SD** (green dot) | A card is mounted and **writes are reaching it** — something landed in the last 90 seconds (see [Settings](../guide/settings.md)) |
 | **SD** (yellow dot) | A card is mounted but **nothing has been written lately**. Either there is genuinely nothing to write, or writes are failing — see [Troubleshooting](../reference/troubleshooting.md) |
 | **SD** (grey dot, struck through) | No card in the slot. Not an error |
-| `UTC(GPS)` / `UTC(NTP)` / `UTC(FT8)` / `UTC(FT4)` | The time source **currently** in charge — GPS-disciplined QMX, WiFi/SNTP, or FT8/FT4 offline sync (RTC / manual show as `UTC(RTC)` / `UTC(MAN)`) |
+| `UTC(GPS)` / `UTC(NTP)` / `UTC(FT8)` / `UTC(FT4)` | The time source **currently** in charge — a QMX with GPS, WiFi/SNTP, or FT8/FT4 offline sync (RTC / manual show as `UTC(RTC)` / `UTC(MAN)`) |
 | Firmware version | Currently flashed firmware version |
 | WiFi fan icon | Link strength, at the right-hand end with the network name and IP address. The dot alone means a weak link (above 25 %), plus the first bow above 50 %, plus the second above 80 %; all three faint means connected but very weak, or `off`. From v1.3.4 this replaces the old `-NN dBm` figure — the width went to the network name, which is far more often too long to fit |
 
@@ -237,7 +237,7 @@ Tap any item to open its selector:
 | Item | Purpose |
 |---|---|
 | **14.074** | Frequency. Tap to open the frequency keypad. |
-| **USB** | Mode. Tap to open the picker: USB, LSB, CW, DiGi — plus **AM** once the connected QMX reports 1.04 or newer firmware. |
+| **USB** | Mode. Tap to open the picker: USB, LSB, CW, DiGi — plus **AM** with a QMX on firmware 1.04 or newer, or with a QDX. |
 | **2.5 kHz** | Bandwidth (SSB only). Tap to choose 2.5, 2.7, 2.9, or 3.2 kHz. |
 | **2.5 kHz**, held | **CW-Tune** — a long press puts the dial on the nearest CW signal within ±400 Hz. See [Settings](settings.md#panadapter-zoom). |
 | **S7** | S-meter. Shows received signal strength. Tap it to open the [audio panel](audio.md#the-audio-panel-one-tap-on-the-s-meter). |
@@ -311,11 +311,11 @@ Each slot shows its **label in large text**, with the mode and frequency dimmed 
 
 !!! info "New in v1.20.3 — AM can be stored in a memory channel"
 
-    The editor's mode row offered DiGi, USB, LSB and CW only. AM was missing for no reason: the slot could always hold it and recall already sent the right command, there was simply no button. It appears on a QMX running firmware **1.04 or later** — older radios reject the AM mode command, and a channel the radio refuses to recall is worse than no channel. Asked for by Gyula HA3HZ.
+    The editor's mode row offered DiGi, USB, LSB and CW only. AM was missing for no reason: the slot could always hold it and recall already sent the right command, there was simply no button. It appears with a QDX, and on a QMX running firmware **1.04 or later** — older radios reject the AM mode command, and a channel the radio refuses to recall is worse than no channel. Asked for by Gyula HA3HZ.
 
     ⚠ The colours above were wrong in earlier versions of this page: CW was listed as green and DiGi as teal.
 
-**To recall a channel:** Tap it. The QMX retunes immediately.
+**To recall a channel:** Tap it. The radio retunes immediately.
 
 **To create a new channel (empty slot):** Tap the empty slot — the frequency/mode picker opens directly, pre-filled with the current VFO so you can adjust both before naming it. No long-press needed.
 
@@ -323,7 +323,7 @@ Each slot shows its **label in large text**, with the mode and frequency dimmed 
 
 **To move a channel to a different slot:** Long-press and drag it to any empty slot. Release to drop. Only the data moves — the grid positions stay fixed.
 
-**To save the current QMX frequency/mode to a slot:**
+**To save the current frequency/mode to a slot:**
 1. Swipe ↑ to open the memory picker
 2. Long-press the slot you want to overwrite
 3. The current frequency/mode pre-fills the editor — adjust the label if you like, then tap **Save**
@@ -350,7 +350,7 @@ On radios with many configured bands (QMX+), the picker lays the bands out in **
 
 ### 8. Zoom & Pan
 
-The QMX sends a 48 kHz-wide slice of I/Q, so **×1 shows 48 kHz** centred on the dial. Zooming narrows that window with a true zoom-FFT — you get finer resolution, not a stretched picture.
+The radio sends a 48 kHz-wide slice of I/Q, so **×1 shows 48 kHz** centred on the dial. Zooming narrows that window with a true zoom-FFT — you get finer resolution, not a stretched picture.
 
 The zoom level is displayed on the top bar (e.g. **2.0x**). Tap it to choose a preset:
 
@@ -406,7 +406,7 @@ Switch it off under **Settings -> Radio & display -> Still spectrum**, and the d
 
 ### 10. The Hatched Region
 
-The QMX's local oscillator sits **12 kHz below the dial**. The 48 kHz it delivers therefore covers **dial−36 kHz to dial+12 kHz** — all of it real, but only 12 kHz of it above the frequency you are tuned to.
+The radio's local oscillator sits **12 kHz below the dial** (the Tab5 sets a QDX the same way). The 48 kHz it delivers therefore covers **dial−36 kHz to dial+12 kHz** — all of it real, but only 12 kHz of it above the frequency you are tuned to.
 
 Above dial+12 kHz there is no data, and there never was. That part of the display is drawn **hatched** and does not respond to tapping, on the Tab5 and in the browser alike, with a caption saying why it is empty.
 
@@ -419,7 +419,7 @@ If a signal you want falls into the hatching, tune down or zoom in. The radio ca
 In **CW or CW-R**, a single line along the bottom of the waterfall shows the
 Morse the radio is decoding — on the Tab5 and in the browser alike.
 
-The decoding is not done by the Tab5. **The QMX has its own CW decoder** and
+With a QDX, the Tab5 decodes. With a QMX, the decoding is not done by the Tab5. **The QMX has its own CW decoder** and
 hands the text over the CAT link, so this costs the panadapter nothing: no
 audio processing, no effect on the spectrum, no effect on FT8. It works on QMX
 firmware 1.03 and later — there is nothing to enable on the radio for most
@@ -500,7 +500,7 @@ The **Signal** field in the top bar is a tick-scale bar labelled S1, S3, S5, S7,
 
 The scale is **S9 = −73 dBm**, 6 dB per S-unit below S9 and 1 dB per unit above it.
 
-The reading is the peak level in a ±64-bin window centred on the **IF-shifted VFO bin** — corrected for the QMX's +12 kHz IF offset, so it measures the signal actually under your cursor rather than the DC/local-oscillator spike sitting at the centre of the spectrum. It stays live during FT8 capture.
+The reading is the peak level in a ±64-bin window centred on the **IF-shifted VFO bin** — corrected for the +12 kHz IF offset, so it measures the signal actually under your cursor rather than the DC/local-oscillator spike sitting at the centre of the spectrum. It stays live during FT8 capture.
 
 The bar itself is a readout and holds no peak. Tapping it opens the [audio panel](audio.md#the-audio-panel-one-tap-on-the-s-meter) — the peak-hold line is a **spectrum** control, in the drawer under Smoothing & peak hold.
 

@@ -60,10 +60,10 @@ $text = (Get-Content -Raw -Encoding UTF8 $readme) -replace "`r`n", "`n"
 $verMatch = [regex]::Match($text, '\*\*(?:Beta|Release)\s+\W+\s*(v[\d.]+)\.\*\*')
 if (-not $verMatch.Success) { Write-Error "Could not find the version in README's banner line (expects '**Beta — vX.Y.Z.**' or '**Release — vX.Y.Z.**')." }
 $fwVersion = $verMatch.Groups[1].Value
-$pdfName   = "QMX-Panadapter-UserGuide-$fwVersion.pdf"
+$pdfName   = "QRP-Atlas-UserGuide-$fwVersion.pdf"
 $pdfOut    = Join-Path $docsDir $pdfName
 
-Get-ChildItem -Path $docsDir -Filter "QMX-Panadapter-UserGuide-v*.pdf" -ErrorAction SilentlyContinue |
+Get-ChildItem -Path $docsDir -Filter "QRP-Atlas-UserGuide-v*.pdf" -ErrorAction SilentlyContinue |
     Remove-Item -ErrorAction SilentlyContinue
 
 # --- extract USERGUIDE markers from README ----
@@ -160,32 +160,33 @@ function Convert-Admonitions([string]$md) {
 # --- define chapters and their guide files ----
 $chapters = @(
     @{ Id = "quick-guide";   Title = "Quick Guide";   Num = 1; GuideFile = $null;                                    Desc = "get on air in 10 minutes" },
-    @{ Id = "panadapter";    Title = "Panadapter";     Num = 2; GuideFile = (Join-Path $guideDir "panadapter.md");    Desc = "spectrum, waterfall, zoom, touch-to-tune, S-meter, memory channels" },
-    @{ Id = "audio";         Title = "Audio";          Num = 3; GuideFile = (Join-Path $guideDir "audio.md");        Desc = "binaural CW and panoramic split - the part that is not a picture" },
-    @{ Id = "cw";            Title = "CW";             Num = 4; GuideFile = (Join-Path $guideDir "cw.md");          Desc = "the CW page - decode ticker, copilot hints, macro sets, and which audio path carries your sidetone" },
-    @{ Id = "rtty";          Title = "RTTY";           Num = 5; GuideFile = (Join-Path $guideDir "rtty.md");        Desc = "the RTTY page - decode, Auto speed and shift, CQ/Answer/Exch/73, typed sending" },
-    @{ Id = "webradio";      Title = "Web Radio";      Num = 6; GuideFile = (Join-Path $guideDir "webradio.md");    Desc = "an internet radio player on the Tab5, for when the bands are quiet" },
-    @{ Id = "spots";         Title = "Live spots";     Num = 7; GuideFile = (Join-Path $guideDir "spots.md");        Desc = "POTA, RBN and DX cluster callsigns drawn on the spectrum" },
-    @{ Id = "spot-map";      Title = "Spot map";       Num = 8; GuideFile = (Join-Path $guideDir "spot-map.md");     Desc = "who is hearing YOU - RBN, PSK Reporter and WSPR reports of your own signal, on a world map" },
-    @{ Id = "web-ui";        Title = "Web UI";         Num = 9; GuideFile = (Join-Path $guideDir "web-ui.md");      Desc = "browser panadapter, file browser, config backup, remote power-cycle" },
-    @{ Id = "web-dsp";       Title = "Web DSP";        Num = 10; GuideFile = (Join-Path $guideDir "web-dsp.md");     Desc = "noise reduction and auto-notch in the browser, at no cost to the Tab5" },
-    @{ Id = "remote-access"; Title = "Remote Access"; Num = 11; GuideFile = (Join-Path $guideDir "remote-access.md"); Desc = "reaching the Tab5 from outside your home - Tailscale, WireGuard, and the TX interlock" },
-    @{ Id = "web-api";       Title = "Web API";        Num = 12; GuideFile = (Join-Path $refDir "web-api.md");       Desc = "drive the radio from a script - every endpoint the browser page uses" },
-    @{ Id = "rigctld";       Title = "Hamlib rigctld"; Num = 13; GuideFile = (Join-Path $refDir "rigctld.md");       Desc = "Hamlib NET rigctl on 4532 - point a logger at the Tab5, no cable, no driver" },
-    @{ Id = "ft8-receive";   Title = "FT8 Receive";    Num = 14; GuideFile = (Join-Path $guideDir "ft8-rx.md");       Desc = "onboard decoder, decode list" },
-    @{ Id = "ft8-transmit";  Title = "FT8 Transmit";   Num = 15; GuideFile = (Join-Path $guideDir "ft8-tx.md");       Desc = "reply, CQ-run, auto-QSO, ADIF logging" },
-    @{ Id = "js8";           Title = "JS8";            Num = 16; GuideFile = (Join-Path $guideDir "js8.md");         Desc = "keyboard mode on the device - decode, free text, CQ" },
-    @{ Id = "keyboard-modes"; Title = "Keyboard modes"; Num = 17; GuideFile = (Join-Path $guideDir "keyboard-modes.md"); Desc = "PSK31, PSK63, Olivia, NavTex, WeFax and SSTV on one page" },
-    @{ Id = "activations"; Title = "Activations"; Num = 18; GuideFile = (Join-Path $guideDir "field-work.md"); Desc = "Self-spot, On air now, Places nearby and Spot alerts" },
-    @{ Id = "wsjtx-udp"; Title = "WSJT-X UDP"; Num = 19; GuideFile = (Join-Path $guideDir "wsjtx-udp.md"); Desc = "send decodes and logged contacts to GridTracker, JTAlert and others" },
-    @{ Id = "voice-recording"; Title = "Voice and recorder"; Num = 20; GuideFile = (Join-Path $guideDir "voice-recording.md"); Desc = "SSB voice messages and the receive recorder" },
-    @{ Id = "time-sync";     Title = "Time sync";      Num = 21; GuideFile = (Join-Path $guideDir "time-sync.md");    Desc = "WiFi/SNTP, Tab5 RTC, POTA/offline use" },
-    @{ Id = "settings";      Title = "Settings";       Num = 22; GuideFile = (Join-Path $guideDir "settings.md");     Desc = "every drawer control, group by group" },
-    @{ Id = "wspr";          Title = "WSPR";           Num = 23; GuideFile = (Join-Path $guideDir "wspr.md");         Desc = "two-minute propagation beacon - where your signal actually goes" },
-    @{ Id = "radio-menus";   Title = "Radio menus";    Num = 24; GuideFile = (Join-Path $guideDir "radio-menus.md");  Desc = "the QMX's own menu system on the Tab5 - the only way into a headless QMX+" },
-    @{ Id = "usb-hub";       Title = "USB Hub, Mouse & Keyboard"; Num = 25; GuideFile = (Join-Path $guideDir "usb-hub.md"); Desc = "the QMX, a USB mouse and a USB keyboard on one port, and the order to connect them" },
-    @{ Id = "troubleshooting"; Title = "Troubleshooting"; Num = 26; GuideFile = (Join-Path $refDir "troubleshooting.md"); Desc = "symptoms, causes and what to do" },
-    @{ Id = "reference";     Title = "Reference";      Num = 27; GuideFile = $null;                                   Desc = "gestures, web API, hardware" }
+    @{ Id = "supported-radios"; Title = "Supported radios"; Num = 2; GuideFile = (Join-Path $guideDir "radios.md"); Desc = "QMX, QMX+ and QDX - what each radio can do" },
+    @{ Id = "panadapter";    Title = "Panadapter";     Num = 3; GuideFile = (Join-Path $guideDir "panadapter.md");    Desc = "spectrum, waterfall, zoom, touch-to-tune, S-meter, memory channels" },
+    @{ Id = "audio";         Title = "Audio";          Num = 4; GuideFile = (Join-Path $guideDir "audio.md");        Desc = "binaural CW and panoramic split - the part that is not a picture" },
+    @{ Id = "cw";            Title = "CW";             Num = 5; GuideFile = (Join-Path $guideDir "cw.md");          Desc = "the CW page - decode ticker, copilot hints, macro sets, and which audio path carries your sidetone" },
+    @{ Id = "rtty";          Title = "RTTY";           Num = 6; GuideFile = (Join-Path $guideDir "rtty.md");        Desc = "the RTTY page - decode, Auto speed and shift, CQ/Answer/Exch/73, typed sending" },
+    @{ Id = "webradio";      Title = "Web Radio";      Num = 7; GuideFile = (Join-Path $guideDir "webradio.md");    Desc = "an internet radio player on the Tab5, for when the bands are quiet" },
+    @{ Id = "spots";         Title = "Live spots";     Num = 8; GuideFile = (Join-Path $guideDir "spots.md");        Desc = "POTA, RBN and DX cluster callsigns drawn on the spectrum" },
+    @{ Id = "spot-map";      Title = "Spot map";       Num = 9; GuideFile = (Join-Path $guideDir "spot-map.md");     Desc = "who is hearing YOU - RBN, PSK Reporter and WSPR reports of your own signal, on a world map" },
+    @{ Id = "web-ui";        Title = "Web UI";         Num = 10; GuideFile = (Join-Path $guideDir "web-ui.md");      Desc = "browser panadapter, file browser, config backup, remote power-cycle" },
+    @{ Id = "web-dsp";       Title = "Web DSP";        Num = 11; GuideFile = (Join-Path $guideDir "web-dsp.md");     Desc = "noise reduction and auto-notch in the browser, at no cost to the Tab5" },
+    @{ Id = "remote-access"; Title = "Remote Access"; Num = 12; GuideFile = (Join-Path $guideDir "remote-access.md"); Desc = "reaching the Tab5 from outside your home - Tailscale, WireGuard, and the TX interlock" },
+    @{ Id = "web-api";       Title = "Web API";        Num = 13; GuideFile = (Join-Path $refDir "web-api.md");       Desc = "drive the radio from a script - every endpoint the browser page uses" },
+    @{ Id = "rigctld";       Title = "Hamlib rigctld"; Num = 14; GuideFile = (Join-Path $refDir "rigctld.md");       Desc = "Hamlib NET rigctl on 4532 - point a logger at the Tab5, no cable, no driver" },
+    @{ Id = "ft8-receive";   Title = "FT8 Receive";    Num = 15; GuideFile = (Join-Path $guideDir "ft8-rx.md");       Desc = "onboard decoder, decode list" },
+    @{ Id = "ft8-transmit";  Title = "FT8 Transmit";   Num = 16; GuideFile = (Join-Path $guideDir "ft8-tx.md");       Desc = "reply, CQ-run, auto-QSO, ADIF logging" },
+    @{ Id = "js8";           Title = "JS8";            Num = 17; GuideFile = (Join-Path $guideDir "js8.md");         Desc = "keyboard mode on the device - decode, free text, CQ" },
+    @{ Id = "keyboard-modes"; Title = "Keyboard modes"; Num = 18; GuideFile = (Join-Path $guideDir "keyboard-modes.md"); Desc = "PSK31, PSK63, Olivia, NavTex, WeFax and SSTV on one page" },
+    @{ Id = "activations"; Title = "Activations"; Num = 19; GuideFile = (Join-Path $guideDir "field-work.md"); Desc = "Self-spot, On air now, Places nearby and Spot alerts" },
+    @{ Id = "wsjtx-udp"; Title = "WSJT-X UDP"; Num = 20; GuideFile = (Join-Path $guideDir "wsjtx-udp.md"); Desc = "send decodes and logged contacts to GridTracker, JTAlert and others" },
+    @{ Id = "voice-recording"; Title = "Voice and recorder"; Num = 21; GuideFile = (Join-Path $guideDir "voice-recording.md"); Desc = "SSB voice messages and the receive recorder" },
+    @{ Id = "time-sync";     Title = "Time sync";      Num = 22; GuideFile = (Join-Path $guideDir "time-sync.md");    Desc = "WiFi/SNTP, Tab5 RTC, POTA/offline use" },
+    @{ Id = "settings";      Title = "Settings";       Num = 23; GuideFile = (Join-Path $guideDir "settings.md");     Desc = "every drawer control, group by group" },
+    @{ Id = "wspr";          Title = "WSPR";           Num = 24; GuideFile = (Join-Path $guideDir "wspr.md");         Desc = "two-minute propagation beacon - where your signal actually goes" },
+    @{ Id = "radio-menus";   Title = "Radio menus";    Num = 25; GuideFile = (Join-Path $guideDir "radio-menus.md");  Desc = "the QMX's own menu system on the Tab5 - the only way into a headless QMX+" },
+    @{ Id = "usb-hub";       Title = "USB Hub, Mouse & Keyboard"; Num = 26; GuideFile = (Join-Path $guideDir "usb-hub.md"); Desc = "the radio, a USB mouse and a USB keyboard on one port, and the order to connect them" },
+    @{ Id = "troubleshooting"; Title = "Troubleshooting"; Num = 27; GuideFile = (Join-Path $refDir "troubleshooting.md"); Desc = "symptoms, causes and what to do" },
+    @{ Id = "reference";     Title = "Reference";      Num = 28; GuideFile = $null;                                   Desc = "gestures, web API, hardware" }
 )
 
 $appendices = @(
@@ -334,7 +335,7 @@ $userGuidePart = $userGuidePart.Substring(0, $contentsIdx) + "## Contents`n`n$to
 
 # --- title page + appendix divider ----
 $titleBlock = @"
-# QMX+ Panadapter $emdash User Guide ($fwVersion)
+# QRP-Atlas $emdash User Guide ($fwVersion)
 
 *By Steffen Lav (OZ1LAV). Generated from the project README $emdash for the live page, issues, and releases see https://github.com/SteffenLav/qmx-panadapter*
 
@@ -393,7 +394,7 @@ a { color: #0a5ba8; text-decoration: none; }
 
 function Build-Pdf([string]$markdownText, [string]$outputPdfPath) {
     [System.IO.File]::WriteAllText($mdSlice, $markdownText, $utf8NoBom)
-    & pandoc $mdSlice -f gfm -t html5 --standalone --metadata pagetitle="QMX+ Panadapter User Guide $fwVersion" --css "$([System.IO.Path]::GetFileName($cssFile))" -o $htmlOut
+    & pandoc $mdSlice -f gfm -t html5 --standalone --metadata pagetitle="QRP-Atlas User Guide $fwVersion" --css "$([System.IO.Path]::GetFileName($cssFile))" -o $htmlOut
     if ($LASTEXITCODE -ne 0) { Write-Error "pandoc conversion failed" }
 
     $htmlContent = Get-Content -Raw -Encoding UTF8 $htmlOut
@@ -542,7 +543,7 @@ Remove-Item $mdSlice, $htmlOut, $cssFile, $passPdf -ErrorAction SilentlyContinue
 # --- keep README link current ----
 $newReadmeText = [regex]::Replace(
     (Get-Content -Raw -Encoding UTF8 $readme),
-    'docs/QMX-Panadapter-UserGuide(-v[\d.]+)?\.pdf',
+    'docs/QRP-Atlas-UserGuide(-v[\d.]+)?\.pdf',
     "docs/$pdfName"
 )
 [System.IO.File]::WriteAllText($readme, $newReadmeText, $utf8NoBom)
@@ -552,13 +553,13 @@ $newReadmeText = [regex]::Replace(
 # old versioned PDF from docs/. The site's own copy under docs/mkdocs/ and the
 # links pointing at it were left to be updated by hand at release time. The copy
 # got done; the links did not. Found 2026-10-05: docs/mkdocs/releases.md still
-# linked QMX-Panadapter-UserGuide-v1.16.9.pdf, four releases after that file was
+# linked QRP-Atlas-UserGuide-v1.16.9.pdf, four releases after that file was
 # deleted - a 404 on the published "User Guide PDF" button. Every release that
 # leaves a versioned link behind creates another one, so fix the generator, not
 # the link.
 $mkdocsDir = Join-Path $docsDir "mkdocs"
 if (Test-Path $mkdocsDir) {
-    Get-ChildItem -Path $mkdocsDir -Filter "QMX-Panadapter-UserGuide-v*.pdf" -ErrorAction SilentlyContinue |
+    Get-ChildItem -Path $mkdocsDir -Filter "QRP-Atlas-UserGuide-v*.pdf" -ErrorAction SilentlyContinue |
         Remove-Item -ErrorAction SilentlyContinue
     Copy-Item $pdfOut (Join-Path $mkdocsDir $pdfName) -Force
 
@@ -566,7 +567,7 @@ if (Test-Path $mkdocsDir) {
     # "docs/" prefix - a different pattern from the README rewrite above.
     Get-ChildItem -Path $mkdocsDir -Filter *.md -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
         $orig = Get-Content -Raw -Encoding UTF8 $_.FullName
-        $updated = [regex]::Replace($orig, 'QMX-Panadapter-UserGuide-v[\d.]+\.pdf', $pdfName)
+        $updated = [regex]::Replace($orig, 'QRP-Atlas-UserGuide-v[\d.]+\.pdf', $pdfName)
         if ($updated -ne $orig) {
             [System.IO.File]::WriteAllText($_.FullName, $updated, $utf8NoBom)
             Write-Host "  relinked PDF in $($_.FullName.Substring($repoRoot.Length + 1))"

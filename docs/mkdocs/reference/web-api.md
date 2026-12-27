@@ -79,7 +79,7 @@ action names its own parameter key (there is no generic `value`).
 |---|---|---|
 | `set_freq` | `hz` | Set VFO frequency |
 | `set_band` | `hz` (band centre) | Switch band — recalls the frequency last used on it |
-| `set_mode` | `mode: "USB"/"LSB"/"CW"/"DIGI"/"AM"` | Change mode (AM needs QMX firmware 1.04+) |
+| `set_mode` | `mode: "USB"/"LSB"/"CW"/"DIGI"/"AM"` | Change mode (AM needs a QDX, or QMX firmware 1.04+) |
 | `set_bw` | `hz` | Filter width — SSB at 1000 Hz and above, CW passband below |
 | `set_zoom` | `zoom: 1.0/2.0/4.0/8.0` | Zoom level |
 | `set_rit` | `hz` | RIT offset. Retuning clears it |
@@ -105,7 +105,7 @@ action names its own parameter key (there is no generic `value`).
 | `reply` | `call` | Work a decoded station — the same intelligent Transmit a Tab5 row-tap runs. **Keys the radio.** Outcome in `/api/status` `ft8.web_r` |
 | `qso_override` | `what: "resend"/"rr73"/"73"/"cancel"/"pause"/"skip"` | Mid-QSO override, as the Tab5's own buttons do. `pause` skips one transmission; `skip` gives up on this caller and keeps answering others. **Keys the radio** except for `cancel`, `pause` and `skip` |
 | `clear_swr` | *(none)* | Clear a latched SWR-protection trip, same as tapping the Tab5's own fault prompt. TX stays refused until this is called |
-| `tune_start` / `tune_stop` | *(none)* | Antenna Tune (QMX 1.04+ only). **Keys the radio continuously**; 60 s safety stop on the device. While running, `/api/status` carries a `tune` object with `watts`, `swr` and `secs` (seconds left before the safety stop); the object is absent when no tune is running |
+| `tune_start` / `tune_stop` | *(none)* | Antenna Tune (QMX 1.04+ or QDX). **Keys the radio continuously**; 60 s safety stop on a QMX, 15 s on a QDX, which reports no `watts` or `swr`. While running, `/api/status` carries a `tune` object with `watts`, `swr` and `secs` (seconds left before the safety stop); the object is absent when no tune is running |
 | `pause` / `resume` | *(none)* | Release the radio so its own menus can be used, and take it back. While paused the CAT poll, the dead-stream watchdog and the stuck-decode watchdog all stand down |
 | `greylist_clear` | *(none)* | Un-skip every grey-listed station |
 | `ota_install` | `url` | Download and install firmware. Refused while transmitting or mid-QSO, with the reason in the reply body. Does **not** restart on its own |
@@ -116,7 +116,7 @@ action names its own parameter key (there is no generic `value`).
 | `reset_settings` | *(none)* | Clear stored settings back to defaults |
 | `reset_network` | *(none)* | Clear the stored WiFi/network state |
 
-**Radio menus** (the QMX's own terminal, on its second serial port):
+**Radio menus** (QMX and QMX+ only; the QMX's own terminal, on its second serial port):
 `term_view`, `qmx_ports` and `qmx_term_probe` are `/api/cmd` actions. `open`,
 `close`, `key` and `text` are actions of **`POST /api/term`**, not of
 `/api/cmd`. See [Radio menus](../guide/radio-menus.md) and `GET /api/term`.
@@ -130,7 +130,7 @@ action names its own parameter key (there is no generic `value`).
 | `resmon` | Toggle the resource-monitor overlay |
 | `time_redetect` | Re-arm the once-per-boot QMX GPS detection without rebooting |
 | `help` | Open the on-device manual at a topic |
-| `panic_test` | **Crash the device deliberately**, to prove the crash recorder works. ⚠ Radio **off** only — a panic reboot is a warm reset, which leaves the QMX needing a power cycle |
+| `panic_test` | **Crash the device deliberately**, to prove the crash recorder works. ⚠ Radio **off** only — a panic reboot is a warm reset, which leaves the radio needing a power cycle |
 
 **⚠ Check the response BODY as well as the status code.** The reply is
 `{"ok":true}` on success. An unrecognised action is refused with **HTTP 400**
@@ -246,7 +246,7 @@ which `/api/cmd` already does.
 ### GET /api/settings
 
 The settings a browser can usefully edit: callsign, grid, the CQ presets, the FT8
-filters, the everyday toggles, QMX volume, band-plan region and the WiFi SSID.
+filters, the everyday toggles, QMX volume, `qdx_model` (`low`, `high`, `m80`, `m60`, `m40`, `m30`, `m20`, `m17`, `m15`, `m12`, `m10`), band-plan region and the WiFi SSID.
 The spot sources (`spots_en` overall, then `rbn_en` and `cluster_en`),
 propagation feedback (`psk_rx_en`) and the Bluetooth mouse (`bt_mouse_en`) are
 here too — `bt_mouse_en` is stored immediately but only takes effect after a
@@ -280,7 +280,7 @@ above that includes `flat_mode`, `distance_in_miles`, `greylist_en`,
 **`sim_mode_en` is the one to know about if you are automating tests.** With it
 on, the firmware runs complete FT8 exchanges against phantom stations and
 `ft8_tx.c` hard-refuses to key the radio, so a QSO can be driven end to end with
-no antenna and no QMX attached. ⚠ Simulated contacts land in the **real** ADIF
+no antenna and no radio attached. ⚠ Simulated contacts land in the **real** ADIF
 log, so turn it off afterwards and delete them — they have `FREQ=0`, and the
 ADIF viewer's "Del N test" button finds exactly those.
 

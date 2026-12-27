@@ -4,7 +4,7 @@
 
 A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX, QMX+](https://www.qrp-labs.com/qmxp.html) and QDX HF transceivers, running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display).
 
-The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Tab5 connects to the QMX as a USB host, decodes the I/Q in real time on the ESP32-P4, and renders a touch-driven panadapter with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
+The radio sends I/Q audio over USB UAC and takes CAT control over USB CDC-ACM. The Tab5 connects to it as a USB host, decodes the I/Q in real time on the ESP32-P4, and renders a touch-driven panadapter with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
 
 **Documentation:** [tab5.lav.dk](https://tab5.lav.dk) — the user guide, quick-start, and reference as plain web pages. A more approachable read than this page if you just want to set the device up; the source code and release downloads stay here on GitHub.
 
@@ -14,11 +14,11 @@ The QMX exposes I/Q audio over USB UAC plus CAT control over USB CDC-ACM. The Ta
 
 > **Release — v2.4.1.** v2.4.1 adds the WSPR waterfall in the browser, pen and Log buttons on the digital-text page and a Modes button on the Panadapter, and fixes PSK31 transmit at low power and the T/E lines on a quiet CW band. v2.4.0 adds a mode picker (12 tiles on one screen), the keyboard and picture modes PSK31, PSK63, Olivia, SSTV, WeFax and NavTex, tools for portable activation (Self-spot, On air now, Places nearby, spot alerts, NCDXF beacons), SSB voice messages, an RX recorder, WSJT-X UDP output and a rebuilt Web Radio - see [Keyboard modes](#keyboard-modes) and [Activations](#activations). v2.3.0 adds an FT8 Roster *(Dan AD8LV)*: the COUNTRY cell shows whether an entity is new, worked or confirmed, and a Roster window can hide all but the stations you need - wanted entities, States and provinces, LoTW users - with confirmations from your LoTW report or your own Wavelog server. The FT8 Options window is rebuilt - see [FT8 Receive](#ft8-receive). v2.2.1 fixes FT8 Fox/Hound and re-calls - pending re-calls show on the Tab5 and in the browser, and Cancel clears them - gives a slashed call such as VP2V/WE9G the right country, and reports every WSPR decode to wsprnet, as WSJT-X does. v2.2.0 puts the QMX, a USB mouse and a USB keyboard on one port through any USB hub, so Bluetooth can stay off - see [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard). FT8 and FT4 can hop between bands on a schedule, Radio menus never press Enter on a menu they cannot see, and a tap on the battery gives Power off and Restart. v2.1.2 makes WSPR receive again after v2.1.1 ran it out of memory, and "Who has heard me" keeps the whole day of PSK Reporter reports. v2.1.1 brings a busy-dropped FT8 pounce back - it resumes if the station answers within 5 minutes, and calls again when they finish - plus Tap to Auto-work, a draggable spectrum/waterfall boundary, stereo binaural CW in the browser, and a Bluetooth mouse wheel that no longer breaks up the audio. v2.1.0 decodes about 20% more FT8 stations per cycle - a second decode pass works through the signals the first pass could not resolve, measured on the air over 1213 cycles. The spectrum no longer breaks up on a busy band, live spots work again, and a new chapter covers reaching the Tab5 from outside your home. v2.0.2 logs RTTY contacts on the Tab5 and in the browser, lets the log window move out of the way, and replaces the web radio's MP3 decoder for licence reasons. Every goal set at the start of the project is met. A complete, self-contained station for the QMX: spectrum and waterfall, the digital modes **FT8, FT4, JS8, RTTY and WSPR** and a CW page - each one a page of its own in the left drawer - with on-device decode and transmit, automatic QSOs, ADIF logging, and upload to **four logbooks — QRZ, eQSL, ARRL LoTW and your own Cloudlog or Wavelog** — with no PC in the loop. It runs offline for POTA/SOTA, streams to any browser on the LAN, and carries its own user manual inside the firmware. **v2.0.0 adds MODE: RTTY**: decoded and sent on the Tab5 and in the browser, with Auto speed, shift and polarity, CQ, Answer, Exch and 73 in one press, or typed live - see [RTTY](#rtty). **Receive audio no longer breaks up or drifts in pitch on a busy band.** **No page is a beta any more**: where a limit remains, the guide states it. v1.26.3 made the QSO log safe when it fills up, and v1.26.0 gave the browser noise reduction and an auto-notch - see [docs/mkdocs/releases.md](docs/mkdocs/releases.md) for every release.
 >
-> ⚠ **Switch your QMX on only after the Tab5 has settled** — once the spectrum is running and WiFi shows a network. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
+> ⚠ **Switch your radio on only after the Tab5 has settled** — once the spectrum is running and WiFi shows a network. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
 >
 > **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The section below describes what the firmware does **today**, not what any one release added.
 
-Prefer a single printable file? [Download the User Guide PDF](docs/QMX-Panadapter-UserGuide-v2.4.1.pdf).
+Prefer a single printable file? [Download the User Guide PDF](docs/QRP-Atlas-UserGuide-v2.4.1.pdf).
 
 <!-- USERGUIDE:START -->
 
@@ -34,7 +34,7 @@ items marked *(needs WiFi)* need a network.
 ### The short version
 
 - **A complete station with no PC.** A panadapter, the digital modes **FT8, FT4, JS8, RTTY,
-  PSK31, PSK63, Olivia and WSPR**, and a CW page, on a 5-inch tablet that connects to the QMX with one USB cable. Decoding, transmitting,
+  PSK31, PSK63, Olivia and WSPR**, and a CW page, on a 5-inch tablet that connects to the radio with one USB cable. Decoding, transmitting,
   logging and uploading all run on the device.
 - **A real panadapter.** 48 kHz of spectrum and waterfall at 30 frames a second, a true
   zoom-FFT to ×24, tap and drag to tune, and a spectrum that holds still while you tune
@@ -65,7 +65,7 @@ items marked *(needs WiFi)* need a network.
   RX audio recorder to the SD card. WSJT-X UDP output feeds GridTracker and JTAlert.
 - **WSPR with measured power.** The Tab5 measures real RF output per band, so the power
   you declare is the power that goes out.
-- **The QMX's own menus on the screen.** For a QMX+ with no control panel this is the only
+- **The QMX's own menus on the screen** (not on a QDX). For a QMX+ with no control panel this is the only
   way in.
 - **It works with your other software** *(needs WiFi)*. A Hamlib rigctld server on port
   4532 for loggers, and a plain HTTP API for scripts.
@@ -78,7 +78,7 @@ items marked *(needs WiFi)* need a network.
 ### See the band
 
 **Real-time panadapter** — Spectrum and waterfall across a 48 kHz window centred on the
-QMX VFO, at 30 Hz, with 12 kHz IF-offset compensation. Tap or drag to tune (mode-aware
+radio's VFO, at 30 Hz, with 12 kHz IF-offset compensation. Tap or drag to tune (mode-aware
 snapping), pinch to zoom ×1–×24 with a true zoom-FFT, one-finger drag to pan and retune.
 Adaptive per-bin noise floor, flat-spectrum mode, adjustable waterfall black level and
 contrast, selectable FFT window, and a graphical S-meter calibrated in dBm. A colour
@@ -150,7 +150,7 @@ See [Audio](docs/mkdocs/guide/audio.md).
 
 **Decoded CW** — In CW or CW-R, a line along the bottom of the
 panadapter shows the Morse the radio is decoding, with an estimate of the sending
-speed. The **QMX does the decoding itself** and hands the text over CAT, so it costs
+speed. The **QMX does the decoding itself** (with a QDX, the Tab5 decodes) and hands the text over CAT, so it costs
 the panadapter no processing at all and does not touch the spectrum or FT8. Works on
 QMX firmware 1.03 and later, on the Tab5 and in the browser, and switches off in the
 settings drawer under Radio *(suggested by Uwe DL8UG)*. With a card in the slot it is
@@ -189,7 +189,7 @@ any frequency and mode.
 **A band guard on every transmission** — Before the Tab5 keys the radio it checks the
 frequency that will actually go out against your IARU region's band plan, and refuses if
 it is outside. This covers FT8, FT4, JS8, RTTY, WSPR, Antenna Tune, power calibration and, from
-v1.26.0, CW sent from a macro or the keyboard. A paddle or key on the QMX is not checked,
+v1.26.0, CW sent from a macro or the keyboard. A paddle or key on a QMX is not checked,
 because the radio keys itself. The guard needs your region, which is set by hand or taken
 from your grid. One checkbox turns it off for a licence the built-in plan does not know.
 See [Settings](docs/mkdocs/guide/settings.md).
@@ -205,7 +205,7 @@ automatically *(Samuel W7STF)*.
 tap the caller, and a marker shows where you are listening while the gold line goes on
 meaning the dial. A long press parks the offset and restores it.
 
-**Radio menus** — The QMX's own 80×24 menu system, on the Tab5 and in the browser, over
+**Radio menus** *(not on a QDX)* — The QMX's own 80×24 menu system, on the Tab5 and in the browser, over
 the radio's *second* USB serial port so the panadapter keeps decoding while you are in
 there. For a QMX+ with no control panel it is the only way in. Leaving hands the radio
 back properly and restores your frequency and mode.
@@ -226,12 +226,12 @@ keys, with the on-screen keyboard stepping aside while one is connected. A keybo
 mouse can be connected at once, in either order. ⚠ Bluetooth keyboards are **US layout
 only** — a Bluetooth keyboard reports key *positions* rather than characters, so letters,
 digits, Enter and the arrows are right on any keyboard while punctuation on a non-US
-layout will not be. Plus a USB mouse (wheel included) and USB keyboard, **with the QMX still connected
+layout will not be. Plus a USB mouse (wheel included) and USB keyboard, **with the radio still connected
 through a USB hub** — powered or unpowered. *(Behind a hub each device must be full-speed;
 most wireless mouse and keyboard receivers are. A low-speed mouse, common among cheap wired ones, works only
 plugged straight into the Tab5 with the radio unplugged. How to connect it: [USB hub guide](https://tab5.lav.dk/guide/usb-hub/).)*
 
-**Bluetooth mouse** — A pointer that works *while the QMX stays plugged in*, with no hub
+**Bluetooth mouse** — A pointer that works *while the radio stays plugged in*, with no hub
 and no cable. Pair once; it reconnects by itself. Move, click, and a
 wheel that scrolls whatever is under the pointer — **and over the spectrum or waterfall,
 that wheel tunes**: 10 Hz a click in CW and the digital modes, so a signal can be
@@ -254,7 +254,7 @@ Six keyer memories in two named sets, **General** and **Contest**, with fields s
 through a QSO one tap at a time. A **Log** button opens the log window with the station
 already filled in. In the browser you can type the other station's callsign, type ahead
 while the radio keys, and log the operator's name, QTH and remarks. Tuning on this page
-is held inside the CW and Digi parts of the band. ⚠ The QMX has no command to stop a
+is held inside the CW and Digi parts of the band. ⚠ A QMX has no command to stop a
 message once the radio holds it; STOP drops only what the Tab5 still holds. See [CW](#cw).
 
 **The RTTY page** — RTTY decoded and sent by the Tab5 itself, on the radio's I/Q, with no
@@ -376,7 +376,7 @@ macros, macro editing, the General/Contest toggle, a Station row for the other c
 a Log button, and a type-ahead box where Space keys each word and Enter keys the rest.
 
 **Works with your logger** *(needs WiFi)* — A Hamlib **NET rigctl** server on TCP port
-4532. A logger, WSJT-X, fldigi or N1MM reads and sets the QMX's frequency and mode through
+4532. A logger, WSJT-X, fldigi or N1MM reads and sets the radio's frequency and mode through
 it, with nothing installed on the PC and no cable. See
 [Hamlib rigctld](#hamlib-rigctld).
 
@@ -452,7 +452,7 @@ firmware and how far into the session, so a diagnostic download is enough to ans
 
 **Practice mode** — A simulator with phantom stations that call CQ and reply through the
 real encode/decode pipeline, so you can rehearse a full QSO with **no radio connected**
-— and with a hard interlock that never keys a QMX even if one is attached.
+— and with a hard interlock that never keys a radio even if one is attached.
 
 **Settings you decide the shape of** — Every setting appears on the Tab5 and in the
 browser, and the drawer has a **Basic** and an **Advanced** view. Which sections appear in
@@ -475,6 +475,7 @@ restore as a text file; and a settings reset that does not need a reflash.
 ## Contents
 
 - [Quick Guide](#quick-guide) — get on air in 10 minutes
+- [Supported radios](#supported-radios) — QMX, QMX+ and QDX: what each radio can do, and QDX setup
 - [Getting help](#getting-help) — the manual on the device, and the guidance panel
 - [Panadapter](#panadapter) — spectrum, waterfall, zoom, touch-to-tune, S-meter, memory channels
 - [Audio](#audio) — binaural CW, panoramic split, AM, listening in the browser
@@ -497,8 +498,8 @@ restore as a text file; and a settings reset that does not need a reflash.
 - [Time sync](#time-sync) — Unit GPS on PORT.A, WiFi/SNTP, Tab5 RTC, POTA/offline use
 - [Settings](#settings) — every drawer control, group by group
 - [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
-- [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5
-- [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — QMX, USB mouse and USB keyboard on one port
+- [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5 (not on a QDX)
+- [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — radio, USB mouse and USB keyboard on one port
 - [Troubleshooting](#troubleshooting) — symptoms, causes and what to do
 - [Reference](#reference) — gestures, web API, hardware
 - [Build from source](#build-from-source)
@@ -510,9 +511,11 @@ restore as a text file; and a settings reset that does not need a reflash.
 
 ## Quick Guide
 
-### Step 0 — Check your QMX firmware first
+### Step 0 — Check your radio's firmware first
 
-Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter; on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
+**QDX:** the radio has no display. The Tab5 is tested with QDX firmware **1_10**. Go to Step 1.
+
+**QMX and QMX+:** Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter; on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
 
 **Do not use 1.04.011 (19-Sep-2026) yet.** One operator reports no transmit output when the radio is keyed over CAT from the Tab5, and others report the radio's own Tune SWR and Hardware Test screens freezing until power-cycled. All of it clears on 1.04.010. Reported to QRP Labs; this note will go when there is a fix.
 
@@ -552,16 +555,16 @@ Building from source? See [Build from source](#build-from-source).
 
 ### Step 2 — Connect the cables
 
-You need **two** USB connections, and the cable to the QMX is the one people get wrong:
+You need **two** USB connections, and the cable to the radio is the one people get wrong:
 
 | Connection | Port on Tab5 | Cable | Carries |
 |------------|--------------|-------|---------|
-| **Tab5 → QMX** | **USB-A** (host) | **USB-A → USB-C, full data cable** | I/Q audio (UAC) + CAT (CDC-ACM) |
+| **Tab5 → radio** | **USB-A** (host) | Full data cable: **USB-A → USB-C** for a QMX or QMX+, **USB-A → USB-B** for a QDX | I/Q audio (UAC) + CAT (CDC-ACM) |
 | **Tab5 → power** | **USB-C** | Any USB-C power cable (5 V / 2 A+) | Power |
 
-> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the QMX, the Tab5 powers the QMX but sees no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
+> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the Tab5 powers the radio but sees no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
 
-**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading, then turn the **QMX on**. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
+**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading, then turn the **radio on**. The Tab5 shows **Now turn on or reboot QMX or QDX** when it is ready. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
 
 Once flashed you can power the Tab5 from any 5 V/2 A USB-C source or the internal battery — the laptop is only needed for flashing. For diagnostics the Tab5 also outputs a serial log over the USB-C data connection (useful if WiFi is not available), but for most users the built-in **diagnostic log** — always on, nothing to enable — is the easier path — see [Step 7](#step-7--something-not-working).
 
@@ -578,7 +581,7 @@ The whole app is driven by **one-finger swipes from the screen edges** and **tap
 
 Slim "breathing" grip handles on each edge show where to swipe — faint enough not to clutter the display, visible if you look for them. A tap on the left grip opens the page picker, a tap on the right grip opens the settings drawer, and a tap on the bottom grip opens the memory channel picker.
 
-The top bar reads **Band · Mode · BW · Freq · Signal · Zoom** left to right. Tap any item to open a selector — **Freq** opens the frequency keypad; **Mode** switches USB/LSB/CW/DiGi, plus AM on QMX firmware 1.04 or later; **BW** selects SSB filter width (USB/LSB only); **Band** jumps to a configured band; **Zoom** selects a zoom preset.
+The top bar reads **Band · Mode · BW · Freq · Signal · Zoom** left to right. Tap any item to open a selector — **Freq** opens the frequency keypad; **Mode** switches USB/LSB/CW/DiGi, plus AM with a QDX or on QMX firmware 1.04 or later; **BW** selects SSB filter width (USB/LSB only); **Band** jumps to a configured band; **Zoom** selects a zoom preset.
 
 See the [full gesture table](#gestures) in the Reference section.
 
@@ -597,6 +600,8 @@ The decode list, TX controls, and slot timing (countdown bar, which-parity-next)
 
 ### Step 4 — Fill in your settings
 
+**With a QDX, also set the QDX model.** Open the settings drawer and select your version under **QDX model (transmit bands)**. The Tab5 transmits only on the bands of that model. See [Supported radios](#supported-radios).
+
 **On first boot the Tab5 opens a setup prompt automatically** — it will ask for your callsign, grid square, and WiFi credentials before you reach the main screen. You can skip any field and fill it in later via the settings drawer.
 
 To open the settings drawer at any time: swipe in from the right edge, or tap the right grip handle.
@@ -608,9 +613,9 @@ Everything else — dB range, smoothing, colour map, brightness, IQ balance — 
 
 ### Step 5 — Using the panadapter
 
-Switch the QMX to any band and watch it come alive. This is the foundation of the device regardless of which modes you operate.
+Switch the radio to any band and watch it come alive. This is the foundation of the device regardless of which modes you operate.
 
-**Tap or drag to tune.** Touch anywhere on the spectrum or waterfall to place the cyan cursor. Drag and it snaps to a mode-aware grid — 10 Hz steps in CW, the **Tune snap** setting (500 Hz unless you change it) in SSB and the digital modes, 1 kHz in AM — so you can land precisely on a signal before lifting your finger. Lift, and the QMX retunes.
+**Tap or drag to tune.** Touch anywhere on the spectrum or waterfall to place the cyan cursor. Drag and it snaps to a mode-aware grid — 10 Hz steps in CW, the **Tune snap** setting (500 Hz unless you change it) in SSB and the digital modes, 1 kHz in AM — so you can land precisely on a signal before lifting your finger. Lift, and the radio retunes.
 
 **Swipe to pan instead.** A drag of about 70 px or more, at any speed, pans. A finger held still for 250 ms and then dragged tunes. With **Still spectrum** on (the default, from ×2) a pan moves the view and the dial stays where it is; at ×1, or with Still spectrum off, the radio retunes when you let go. See [Touch-to-tune](#touch-to-tune) for exactly how the two gestures are told apart.
 
@@ -628,7 +633,7 @@ Switch the QMX to any band and watch it come alive. This is the foundation of th
 
 **Save your spots.** Swipe up from the bottom edge to open the memory channel picker — a 4×8 grid of 32 channels. It doesn't greet you with blank cells: a fresh device arrives with a handful of **example channels already filled in**, and each one is **colour-coded by mode** (CW blue, DiGi amber, USB brick-red, LSB purple, AM teal) so you can read the whole grid at a glance without opening a single label. The very first time you open it, a quick **guided animation** walks you through the gestures — watch a channel slide to a new slot, then drop into the wastebin and vanish — so you learn "drag to move, drag to delete" in about ten seconds, once, and never again.
 
-Then it's yours: **tap** a channel to recall it (the QMX retunes instantly), **tap an empty slot** to store the current frequency/mode, **long-press** to edit, **drag** a channel to reorganise the grid, and **drag onto the wastebin** (bottom-right cell) to delete it.
+Then it's yours: **tap** a channel to recall it (the radio retunes instantly), **tap an empty slot** to store the current frequency/mode, **long-press** to edit, **drag** a channel to reorganise the grid, and **drag onto the wastebin** (bottom-right cell) to delete it.
 
 **Monitor from another room — or operate remotely.** Once WiFi is configured, open `http://<tab5-ip>` in any browser for a full-featured live panadapter with mouse-driven tuning, band/mode controls, and ADIF log download. The IP is shown in the bottom status bar. See [Web UI](#web-ui).
 
@@ -647,19 +652,19 @@ Every completed QSO is written to an ADIF log downloadable from the web UI. See 
 ### Step 7 — Something not working?
 
 **Spectrum flat, top bar shows `---`:**
-- Check the cable between Tab5 and QMX — almost always a charge-only cable.
-- Make sure the QMX is powered on and not stuck in its own bootloader.
-- Power cycle in order: Tab5 first, then QMX.
+- Check the cable between Tab5 and radio — almost always a charge-only cable.
+- Make sure the radio is powered on and not stuck in its own bootloader.
+- Power cycle in order: Tab5 first, then radio.
 
 **For anything else:**
 
 1. The diagnostic log is **always on** — nothing to enable.
-2. Reproduce the problem (let it run a minute; power-cycle the QMX if the issue is about connection).
+2. Reproduce the problem (let it run a minute; power-cycle the radio if the issue is about connection).
 3. Grab the log:
    - **Over WiFi:** in the web UI take **Files ▲ → Diagnostic download ↓**. That one item fetches **both** logs — `qmx-log.txt`, the current session held in RAM, and `qmx-log-saved.txt`, the copy persisted to flash that survives a reboot or a flat battery. If the device restarted, the saved one is the interesting file. (Directly: `/api/log` and `/api/log/saved`.)
    - **microSD:** if a card is inserted, the log is mirrored to `/qmx-panadapter/qmx-log.txt` on the card — continuously with WiFi off, or up to the start-up backup with WiFi on (alongside the always-on flash-persisted copy, which is complete either way).
    - **Over USB (no WiFi needed):** capture the serial console with `tools/capture_serial_log.ps1`.
-4. Open an [issue](https://github.com/SteffenLav/qmx-panadapter/issues) and attach the log. It includes Tab5 and QMX firmware versions plus every CAT command exchanged — usually enough to pinpoint the problem immediately.
+4. Open an [issue](https://github.com/SteffenLav/qmx-panadapter/issues) and attach the log. It includes Tab5 and radio firmware versions plus every CAT command exchanged — usually enough to pinpoint the problem immediately.
 
 ---
 
@@ -671,11 +676,28 @@ Every completed QSO is written to an ADIF log downloadable from the web UI. See 
 
 **Need guidance? — describe the symptom, not the cause.** The second drawer button opens a short list headed *"What do you need help with?"*, written the way you would say it out loud — "My radio is not showing up", "Nothing appears in the decode list", "It never transmits", "How do I change what my CQ says?", "Where are my contacts logged?" Pick the one that fits and the manual opens at the section that answers it. The list holds questions as well as faults, and it scrolls — keep going past the first few rows.
 
-**Rows the Tab5 can see are happening now are highlighted and floated to the top**: no CAT link to the QMX, IQ mode never confirmed, an empty decode list while FT8 is running with the radio present, or WiFi switched on but not connected. WiFi switched **off** deliberately — POTA, battery — is not reported as a fault; that row stays as a normal question. **The device ranks, you choose:** a highlighted row is a suggestion, and it will never navigate for you on inference. The rows offered are scoped to the screen you opened the panel from, so FT8 never offers you spectrum symptoms.
+**Rows the Tab5 can see are happening now are highlighted and floated to the top**: no CAT link to the radio, IQ mode never confirmed, an empty decode list while FT8 is running with the radio present, or WiFi switched on but not connected. WiFi switched **off** deliberately — POTA, battery — is not reported as a fault; that row stays as a normal question. **The device ranks, you choose:** a highlighted row is a suggestion, and it will never navigate for you on inference. The rows offered are scoped to the screen you opened the panel from, so FT8 never offers you spectrum symptoms.
 
-**Warnings you can tap.** A warning you cannot act on is half a warning. The red **"QMX IQ mode not confirmed"** banner across the top of the screen is a button — tap it for the section on that exact fault. The **"Waiting for QMX"** message carries a small **Need help?** button; it says *help* rather than *what is wrong* on purpose, since a radio that is off is often off deliberately.
+**Warnings you can tap.** A warning you cannot act on is half a warning. The red **"IQ mode not confirmed"** banner across the top of the screen is a button — tap it for the section on that exact fault. The **"Now turn on or reboot QMX or QDX"** message carries a small **Need help?** button; it says *help* rather than *what is wrong* on purpose, since a radio that is off is often off deliberately.
 
 If a chapter does not answer your question, that is a documentation bug worth reporting — the wording of these rows is written from what operators actually say.
+
+---
+
+## Supported radios
+
+QRP-Atlas works with the QRP Labs **QMX**, **QMX+** and **QDX**. The Tab5 recognises the radio when you connect it. Connect one radio at a time.
+
+| | QMX / QMX+ | QDX |
+|---|---|---|
+| FT8, FT4, JS8, WSPR, RTTY, PSK31, PSK63, CW | Receive and transmit | Receive and transmit |
+| Olivia, SSTV | Receive and transmit | Receive only |
+| NavTex, WeFax | Receive only | Receive only |
+| SSB voice messages, power and SWR readings, SWR protection, SWR sweep, Radio menus, RIT | Yes | No |
+
+With a QDX, set **QDX model (transmit bands)** in the settings drawer, because the radio cannot report which bands it is built for. Settings that a QDX cannot use are grey. QDX support comes from the work of Mark Hammond N8MH.
+
+📖 The full chapter: [tab5.lav.dk/guide/radios](https://tab5.lav.dk/guide/radios/)
 
 ---
 
@@ -695,11 +717,11 @@ Tap anywhere on the spectrum or waterfall to place the cyan tune cursor. Drag an
 
 The grid is anchored to absolute frequency (e.g. …200 / 300 / 400 Hz), not to your touch start point, so the cursor always lands on the same set of grid points regardless of where your finger first touches.
 
-A floating frequency tooltip above the cursor shows the target frequency in real time while dragging. Lift → CAT `FA` command is sent and the QMX retunes. What the display does next depends on **Still spectrum**, below.
+A floating frequency tooltip above the cursor shows the target frequency in real time while dragging. Lift → CAT `FA` command is sent and the radio retunes. What the display does next depends on **Still spectrum**, below.
 
 Taps always tune to exactly where you touched (snapped to the mode-aware grid above). The old **Snap to signal** option — which hunted for the strongest bin near your tap — was removed in v0.19.4; predictable tuning won.
 
-**Passband indicator.** Two grey vertical lines mark your current filter edges. A faint coloured tint fills the passband. The amber VFO marker shows where the QMX is tuned; in CW mode it sits at dial + CW pitch offset so it marks the actual received tone frequency, not the suppressed carrier. The offset comes from the radio and is re-read every few seconds while you are in CW, so changing it on the radio is followed rather than leaving the display compensating by a stale figure.
+**Passband indicator.** Two grey vertical lines mark your current filter edges. A faint coloured tint fills the passband. The amber VFO marker shows where the radio is tuned; in CW mode it sits at dial + CW pitch offset so it marks the actual received tone frequency, not the suppressed carrier. The offset comes from the radio and is re-read every few seconds while you are in CW, so changing it on the radio is followed rather than leaving the display compensating by a stale figure.
 
 **Still spectrum.** By default, from ×2 zoom up, the spectrum and waterfall **hold still and the VFO marker moves across them**, so a signal stays where you last saw it while you tune towards it and the waterfall's history stays lined up under the frequency it belongs to.
 
@@ -717,7 +739,7 @@ Half a filter width is the whole allowance, and it is a deliberate compromise: l
 
 Switch it off under **Settings → Radio & display → Still spectrum**. At ×1 the view is already the whole 48 kHz the radio sends, so it stays centred on the dial.
 
-**The hatched region.** The QMX's local oscillator sits 12 kHz below the dial, so the 48 kHz it delivers covers dial−36 kHz to dial+12 kHz — there is no data above dial+12, and that part of the display is hatched and inert. Before v1.10.5 it was filled by wrapping the bottom of the band into it and labelling it as dial+12 to +24, so tapping a signal there tuned you about 48 kHz away.
+**The hatched region.** The radio's local oscillator sits 12 kHz below the dial, so the 48 kHz it delivers covers dial−36 kHz to dial+12 kHz — there is no data above dial+12, and that part of the display is hatched and inert. Before v1.10.5 it was filled by wrapping the bottom of the band into it and labelling it as dial+12 to +24, so tapping a signal there tuned you about 48 kHz away.
 
 📖 Full chapter: [tab5.lav.dk/guide/panadapter](https://tab5.lav.dk/guide/panadapter/)
 
@@ -805,7 +827,7 @@ Full chapter: [tab5.lav.dk/guide/cw](https://tab5.lav.dk/guide/cw/)
 ## RTTY
 
 A MODE: RTTY page (page picker, or **Switch to RTTY** in the browser). The Tab5
-decodes RTTY from the radio's I/Q and sends it by keying the QMX's tone command:
+decodes RTTY from the radio's I/Q and sends it with the QMX's tone command, or as USB audio on a QDX:
 no PC and no sound card.
 
 - **Tune:** tap the signal on the waterfall. The dial moves so it sits at 1500 Hz
@@ -909,7 +931,7 @@ which beats a finger for precise tuning.
 
 It also carries the things that want a keyboard or a real screen - settings,
 the microSD file browser, config backup and restore, ADIF upload, and a remote
-power-cycle relay for the QMX.
+power-cycle relay for the radio.
 
 Full chapter: [tab5.lav.dk/guide/web-ui](https://tab5.lav.dk/guide/web-ui/)
 
@@ -966,7 +988,7 @@ Full chapter: [tab5.lav.dk/reference/web-api](https://tab5.lav.dk/reference/web-
 ## Hamlib rigctld
 
 The Tab5 is also a Hamlib **NET rigctl** server on TCP port **4532**, so a
-logger or digital-mode program on the LAN can read and set the QMX's frequency
+logger or digital-mode program on the LAN can read and set the radio's frequency
 and mode with nothing installed on the PC and no serial cable. It starts on its
 own once the Tab5 joins WiFi - there is nothing to turn on.
 
@@ -975,7 +997,7 @@ model **NET rigctl**. Tested with QLog, WSJT-X and fldigi.
 
 It is receive-side control: there is no `set_ptt`, so it cannot key the radio
 and will never report that you are transmitting. Set PTT to none or VOX, or key
-the QMX the way you normally do.
+the radio the way you normally do.
 
 Full chapter: [tab5.lav.dk/reference/rigctld](https://tab5.lav.dk/reference/rigctld/)
 
@@ -1025,7 +1047,8 @@ Full chapter: [tab5.lav.dk/guide/ft8-rx](https://tab5.lav.dk/guide/ft8-rx/)
 
 ## FT8 Transmit
 
-Transmit goes out through the QMX's own `TA<freq>;` CAT command - no PC audio
+With a QDX the Tab5 makes the transmit audio and sends it over USB. With a QMX,
+transmit goes out through the QMX's own `TA<freq>;` CAT command - no PC audio
 path and no WSJT-X. The QMX does the synthesis and the envelope shaping; the
 Tab5 sends the 79 tone commands.
 
@@ -1104,7 +1127,7 @@ The Tab5 needs accurate UTC for FT8 slot timing. Sources in priority order (high
 | **Unit GPS (PORT.A)** | M5Stack Unit GPS v1.1, selected under **Settings ▸ Device ▸ Port mode** — satellite UTC **including the full date**, offline, ranked above every other source while it has a fresh lock |
 | **GPS-equipped QMX+** | Auto-detected, no setting. Phase-locked to the radio's GPS second (~10 ms, drift-free) and, on radio firmware 1.04_004 and later, carrying **the date** as well — so an offline QMX+ with a sky view answers the date question by itself. As good as SNTP; re-locks every 5 minutes |
 | **SNTP (WiFi)** | Always authoritative whenever WiFi is connected and has synced at least once — sets system clock, Tab5 RTC, and NVS |
-| **Tab5 RTC** | RX8130CE supercap-backed (~30–40 h retention) — applied at boot before QMX or WiFi are available, and only when this firmware's own record agrees with it (see below) |
+| **Tab5 RTC** | RX8130CE supercap-backed (~30–40 h retention) — applied at boot before the radio or WiFi are available, and only when this firmware's own record agrees with it (see below) |
 | **QMX `TM;`** (no GPS) | Offline fallback only — applied when WiFi is down or has never synced (field/POTA with no WiFi) |
 | **FT8 signal timing** | Sub-second correction from the decoded signal population's average timing, auto-applied continuously every slot while FT8 is decoding (damped, so a noisy single slot can't yank the clock) — deliberately tracks who you're actually trying to work, not absolute GPS/NTP truth. A manual one-shot version is also available via the **Sync Time** modal (see below) |
 | **Manual** | Full HH:MM override in the **Sync Time** modal — for rare POTA sessions with neither WiFi nor QMX clock |
@@ -1113,13 +1136,13 @@ Each accepted sync writes through to the RX8130CE so the clock persists across p
 
 **The date is checked separately from the time, and the supercap clock is not taken on trust.** Every source above except the two GPS ones gives a time of day only, so a perfectly set clock can still log under the wrong day. The Tab5 asks **"Is today's date right?"** about a minute after it starts when it cannot establish the date itself. The RX8130CE still running is *not* proof: it says the battery held, not who last wrote it, and another firmware flashed onto the same Tab5 can leave a date decades out with the battery perfectly healthy. The clock is believed only when this firmware's own record backs it up, has not gone backwards, and is recent enough that somebody has plausibly been watching.
 
-**For POTA / no-WiFi use:** uncheck **WiFi initiated** in the settings drawer. Time comes from the QMX on USB connect (or the supercap RTC if the Tab5 was recently synced). FT8 slot timing will be accurate from either source.
+**For POTA / no-WiFi use:** uncheck **WiFi initiated** in the settings drawer. Time comes from the Tab5's own supercap RTC, or from a QMX if the RTC was never set. A QDX has no clock. FT8 slot timing will be accurate from either source.
 
 ### FT8 time calibration modal
 
 On the FT8 screen, tap **Options** → **Sync Time** to open the time calibration modal. It shows three large boxes: **\[HH\] : \[MM\] : \[SS\]**.
 
-- **HH / MM** — pre-filled from the current UTC clock. Tap either box to edit it with a numpad. Use this for rare POTA situations where neither WiFi nor the QMX clock is available.
+- **HH / MM** — pre-filled from the current UTC clock. Tap either box to edit it with a numpad. Use this for rare POTA situations where neither WiFi nor a QMX clock is available.
 - **SS** — auto-syncs continuously from decoded FT8 signals. Each slot, every successfully decoded station contributes a timing sample; a robust outlier-rejecting average (median ± a tolerance window) across all of them sets the correction, so one bad decode can't throw off the reading. The box border flashes bright blue for ~30 ms each time a fresh measurement lands — a visual heartbeat that sync is active — and the hint below reads **"Flash: FT8 synced..."**. A blue frame means it is actively tracking; tap SS to lock it.
 - **Apply** — if only SS was synced (HH and MM untouched), `time_sync_apply_correction_ms()` nudges the system clock by the measured sub-second offset and writes through to the RTC. If HH or MM was edited, `time_sync_set_manual()` sets the full time. The bottom bar shows **UTC(FT8)** after an FT8-derived correction, or **UTC(manual)** after a full manual set.
 
@@ -1145,6 +1168,8 @@ A propagation beacon rather than a contact mode: a very slow, very weak signal
 carrying only your callsign, grid and declared power, reported by stations
 worldwide. Swipe → from the left edge opens the **page picker**; tap the **WSPR** tile to go straight there.
 Receiving is the default and worth doing on its own; transmitting is opt-in.
+
+On a QDX, select the power that your radio makes: it does not measure it. The rest is for the QMX and QMX+.
 
 **Calibrate Power measures what your QMX actually does, on your antenna
 system, at every setting — instead of guessing from a rule of thumb.** You reach it
@@ -1193,7 +1218,7 @@ power always owns the radio there.
 
 ## Radio menus
 
-The QMX's own menu system, on the Tab5's screen, over the radio's **second** USB
+*(QMX and QMX+ only. A QDX has no menus.)* The QMX's own menu system, on the Tab5's screen, over the radio's **second** USB
 serial port — so CAT keeps running and the panadapter does not stop. Switch that
 port on once, on the radio: **System config → GPS & Ser. ports → USB serial
 ports → 2**. For a QMX+ with no control panel this is the only way into its
@@ -1206,14 +1231,14 @@ menus.
 
 ## USB Hub, Mouse & Keyboard
 
-*(v2.2.0)* With a USB hub on the Tab5's **USB-A** port, the QMX, a USB mouse and a
+*(v2.2.0)* With a USB hub on the Tab5's **USB-A** port, the radio, a USB mouse and a
 USB keyboard all work at the same time. A USB receiver never sleeps, needs no
 pairing, and lets Bluetooth stay off. Any hub works, powered or not. Use
 **wireless** mice and keyboards with a USB receiver: behind a hub, a low-speed
 device (many cheap wired mice) is not detected.
 
-Connect in this order: QMX off, hub into USB-A, receivers and the QMX cable into
-the hub, QMX on. After the hub is unplugged and plugged in again, switch the QMX
+Connect in this order: radio off, hub into USB-A, receivers and the radio cable into
+the hub, radio on. After the hub is unplugged and plugged in again, switch the radio
 off and on, exactly as after a Tab5 restart.
 
 📖 The full chapter:
@@ -1223,7 +1248,7 @@ off and on, exactly as after a Tab5 restart.
 
 ## Troubleshooting
 
-Symptoms, their causes and what to do about them — the QMX not appearing, no decodes, a
+Symptoms, their causes and what to do about them — the radio not appearing, no decodes, a
 clock that is wrong, WiFi that will not hold, a card that stops being written.
 
 > **On the Tab5 itself:** swipe in from the right edge and tap **Need guidance?**. It
@@ -1263,18 +1288,18 @@ clock that is wrong, WiFi that will not hold, a card that stops being written.
 
 ### Per-unit IF calibration
 
-The QMX's +12 kHz IF injection varies slightly between units. If signals appear consistently shifted left or right of where the QMX is actually tuned, open the settings drawer → **IF calibration** slider (±100 Hz, persisted to NVS). Default 0. Reported by Ken KF0AYY, whose unit needed about −55 Hz to centre correctly.
+The radio's +12 kHz IF injection varies slightly between units. If signals appear consistently shifted left or right of where the radio is actually tuned, open the settings drawer → **IF calibration** slider (±100 Hz, persisted to NVS). Default 0. Reported by Ken KF0AYY, whose unit needed about −55 Hz to centre correctly.
 
 ### Hardware
 
 - **M5Stack Tab5** — ESP32-P4 v1.3 (ECO2), ST7121 or ST7123 5" 720×1280 MIPI-DSI touch display, 32 MB PSRAM, ESP32-C6 co-processor for WiFi
-- **QRP Labs QMX or QMX+** — firmware 1.03.002 up to 1.04.010 (1.04 unlocks AM mode + Antenna Tune; 1.04.011 is not recommended yet)
-- **USB-A → USB-C data cable** between Tab5 USB-A host port and QMX (full data, not charge-only)
+- **QRP Labs QMX or QMX+** — firmware 1.03.002 up to 1.04.010 (1.04 unlocks AM mode + Antenna Tune; 1.04.011 is not recommended yet), **or QRP Labs QDX / QDX-M** — tested on firmware 1_10
+- **USB data cable** between the Tab5 USB-A host port and the radio: USB-A → USB-C for a QMX or QMX+, USB-A → USB-B for a QDX (full data, not charge-only)
 - **USB-C power supply** for the Tab5 (5 V / 2 A or better, or internal battery)
 
 ```
 ┌──────────────┐   USB-A → USB-C (data cable)   ┌─────────────┐
-│  M5Stack     │ ──────────────────────────────► │   QMX+      │
+│  M5Stack     │ ──────────────────────────────► │ QMX/QMX+/QDX│
 │  Tab5        │   UAC: I/Q audio (48 kHz stereo)│             │
 │              │   CDC-ACM: CAT control          └─────────────┘
 │              │
@@ -1283,20 +1308,20 @@ The QMX's +12 kHz IF injection varies slightly between units. If signals appear 
 └──────────────┘                                 └─────────────┘
 ```
 
-### What works without the QMX connected
+### What works without a radio connected
 
-| Works without QMX | Needs QMX connected |
+| Works without a radio | Needs a radio |
 |-------------------|---------------------|
 | UI, settings drawer, gestures | Spectrum + waterfall (no I/Q = flat line) |
 | WiFi, web UI, screenshots | Top bar Band / Mode / BW |
 | Callsign / grid / WiFi credentials | Tap-to-tune, mode popup (CAT writes) |
-| Brightness, colour map, dB range | S-meter, FT8 decode/TX, QMX firmware readout |
+| Brightness, colour map, dB range | S-meter, FT8 decode/TX, radio firmware readout |
 
-If the spectrum is flat and the top bar shows `---`, that is almost always the radio not being seen over USB — which loops back to the cable (or the QMX being off / in flash mode).
+If the spectrum is flat and the top bar shows `---`, that is almost always the radio not being seen over USB — which loops back to the cable (or the radio being off / in flash mode).
 
 ### Spectrum signal shifted / mirrored, tunable across the whole 48 kHz window
 
-This means the QMX never confirmed IQ mode for the session — without it the radio streams plain (non-IQ) audio instead of a centred baseband, so the signal appears at the wrong place and slides across the full 48 kHz window as you tune. As of v0.19.3 the Tab5 retries the IQ-mode handshake automatically at connect (up to 4 attempts) and this resolves itself almost every time; if it still fails after all retries, a red banner appears across the top of the screen telling you so immediately, instead of leaving you to figure it out from a shifted waterfall. If you see the banner, power-cycle the QMX (forces a fresh handshake on reconnect) or check the QMX's own **System Config → IQ Mode** setting.
+This means the radio never confirmed IQ mode for the session — without it the radio streams plain (non-IQ) audio instead of a centred baseband, so the signal appears at the wrong place and slides across the full 48 kHz window as you tune. As of v0.19.3 the Tab5 retries the IQ-mode handshake automatically at connect (up to 4 attempts) and this resolves itself almost every time; if it still fails after all retries, a red banner appears across the top of the screen telling you so immediately, instead of leaving you to figure it out from a shifted waterfall. If you see the banner, power-cycle the radio (forces a fresh handshake on reconnect) or check the radio's own **System Config → IQ Mode** setting.
 
 ### Reporting hardware issues
 
@@ -1355,7 +1380,7 @@ Exit monitor: `Ctrl+T` then `Ctrl+X`.
 
 ### I/Q balance correction
 
-The QMX presents I/Q audio with a small but measurable amplitude imbalance and quadrature error between channels. Without correction, every signal produces a mirror image across the centre frequency (~30 dB weaker), cluttering the waterfall on a busy band.
+The radio presents I/Q audio with a small but measurable amplitude imbalance and quadrature error between channels. Without correction, every signal produces a mirror image across the centre frequency (~30 dB weaker), cluttering the waterfall on a busy band.
 
 A blind adaptive Gram-Schmidt orthogonaliser runs sample-by-sample in the audio pipeline before the FFT. It maintains running estimates of:
 - **DC offset** on each channel (τ = 1 s)
@@ -1381,7 +1406,7 @@ No calibration step needed; the estimator converges on ambient band noise within
 
 **IDLE watchdog disabled.** The LVGL rotation pipeline keeps CPU0 busy past the default watchdog window. `CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0/CPU1` are off; the app-task watchdog (30 s) is still active.
 
-**Cross-thread CAT writes must go through the poll task.** Writing CAT commands directly from the LVGL thread races the FA/MD/FW poll on the same CDC pipe — commands interleave and the QMX returns `?;`. Pattern: stash the request in a `volatile` and let `poll_task` drain it on its next cycle. See `s_pending_ssb_bw` / `cat_request_ssb_bandwidth()` in `cat.c`.
+**Cross-thread CAT writes must go through the poll task.** Writing CAT commands directly from the LVGL thread races the FA/MD/FW poll on the same CDC pipe — commands interleave and the radio returns `?;`. Pattern: stash the request in a `volatile` and let `poll_task` drain it on its next cycle. See `s_pending_ssb_bw` / `cat_request_ssb_bandwidth()` in `cat.c`.
 
 **SSB filter bandwidth needs three coordinated writes.** `MMSSB|Filter RX=<hz>;` commits the value (persists, shows in QMX menu); `MMSSB|Bandwidth=<hz>;` applies it live; `FW;` polling must be suspended while the width is pinned because reading the filter makes the QMX revert it. Dead ends: `FW<nnnn>;` CAT set returns `?;`; re-asserting the same mode digit does not reload the filter; `Bandwidth` write alone reverts on the next poll.
 
@@ -1457,7 +1482,7 @@ The full per-version changelog — every release from v0.1.0 onward — lives in
 | Term | Meaning |
 |------|---------|
 | **ADIF** | Amateur Data Interchange Format — the standard log-file format for QSO records (exported by the panadapter, uploaded to QRZ/eQSL) |
-| **AM** | Amplitude Modulation — a voice mode. Receive only on the QMX+, and only on firmware 1_04 and later |
+| **AM** | Amplitude Modulation — a voice mode. Receive only. A QMX needs firmware 1_04 or later; with a QDX the Tab5 demodulates it |
 | **ARRL** | American Radio Relay League — the US national amateur radio society, which runs Logbook of The World |
 | **Auto-notch** | A filter that finds a steady carrier in the audio by itself and removes it. In the browser from v1.26.0 |
 | **Band guard** | The check the Tab5 makes before it keys the radio: the frequency that will go out must be inside your IARU region's band plan |
@@ -1483,7 +1508,7 @@ The full per-version changelog — every release from v0.1.0 onward — lives in
 | **Heartbeat** | The periodic `HB <call> <grid>` a JS8 station sends to say it is listening |
 | **I2C / SPI** | Serial communication protocols for connecting peripherals (sensors, displays, etc.) |
 | **IARU region** | One of three world regions (1: Europe, Africa; 2: the Americas; 3: Asia-Pacific) with different band limits. The band plan and the band guard use it |
-| **IF** | Intermediate Frequency — the QMX presents the VFO signal at a +12 kHz offset in baseband |
+| **IF** | Intermediate Frequency — the radio presents the VFO signal at a +12 kHz offset in baseband |
 | **IQ** | In-phase / Quadrature — stereo representation of RF signals (real + imaginary parts) |
 | **JS8** | A keyboard mode built on FT8's modulation that carries free text, so stations hold short conversations. Decoded and transmitted on the device, as a sub-mode of the FT8/FT4 page |
 | **LDPC** | Low-Density Parity-Check — the error-correcting code that recovers a damaged FT8, FT4 or JS8 message |
@@ -1502,12 +1527,13 @@ The full per-version changelog — every release from v0.1.0 onward — lives in
 | **PSK Reporter** | A worldwide database of who heard whom. The panadapter can send it your decodes, and reads it back to show who has heard **you** |
 | **PSRAM** | Pseudo-SRAM — extra RAM on the Tab5 (used for large buffers like waterfall history) |
 | **QMX / QMX+** | QRP Labs HF transceiver — the radio this panadapter controls and receives audio from |
-| **QRP** | Low-power operating, conventionally 5 W or less. QRP Labs, who make the QMX, are named for it |
+| **QDX** | QRP Labs digital HF transceiver, controlled and received in the same way. It has no display and no headphone output. See [Supported radios](#supported-radios) |
+| **QRP** | Low-power operating, conventionally 5 W or less. QRP Labs, who make the QMX and QDX, are named for it |
 | **QRZ** | QRZ.com Logbook — online logbook and callsign service for uploading QSOs |
 | **QSO** | Radio contact / conversation between two stations |
 | **QTH** | The location of a station |
 | **RBN** | Reverse Beacon Network — automated receivers ("skimmers") that continuously report the CW and digital signals they hear. One of SelfSpotter's three sources |
-| **RIT** | Receiver Incremental Tuning — shifts what you *hear* without moving what you would *transmit* on. The QMX has RIT but no XIT |
+| **RIT** | Receiver Incremental Tuning — shifts what you *hear* without moving what you would *transmit* on. The QMX has RIT but no XIT; the QDX has neither |
 | **RNNoise** | A small neural network that separates speech from noise, by Xiph.Org. The browser's Speech model noise reduction |
 | **RTC** | Real-Time Clock — battery-backed timer on the Tab5 (keeps time during power-off) |
 | **RTTY** | Radioteletype — a keyboard mode that sends Baudot (ITA2) text as two tones, mark and space. Decoded and sent on the device at 45.45, 50, 75 or 100 baud; see [RTTY](#rtty) |

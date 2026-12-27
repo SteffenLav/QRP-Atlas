@@ -1,10 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title QMX Panadapter - Tab5 Flasher
+title QRP-Atlas - Tab5 Flasher
 
 echo(
 echo ============================================================
-echo    QMX Panadapter firmware flasher  ^(M5Stack Tab5^)
+echo    QRP-Atlas firmware flasher  ^(M5Stack Tab5^)
 echo ============================================================
 echo(
 

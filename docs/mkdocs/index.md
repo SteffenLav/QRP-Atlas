@@ -2,7 +2,7 @@
 
 A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX, QMX+](https://www.qrp-labs.com/qmxp.html) and QDX HF transceivers.
 
-Running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display), the panadapter connects to the QMX as a USB host, decodes the I/Q in real time, and renders a touch-driven interface with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
+Running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 with a 5" 720×1280 touch display), the Tab5 connects to the radio as a USB host, decodes the I/Q in real time, and renders a touch-driven interface with tap-to-tune, pinch-zoom, a 12-tile mode picker, onboard FT8, FT4, JS8, RTTY, PSK31, PSK63, Olivia and WSPR decoding and transmit, SSTV, WeFax and NavTex, a CW page, portable-activation tools, ADIF logging, and a matching browser web UI.
 
 **By Steffen Lav (OZ1LAV)**
 
@@ -14,7 +14,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
 ### The short version
 
 - **A complete station with no PC.** A panadapter, the digital modes **FT8, FT4, JS8, RTTY,
-  PSK31, PSK63, Olivia and WSPR**, and a CW page, on a 5-inch tablet that connects to the QMX with one USB cable. Decoding, transmitting,
+  PSK31, PSK63, Olivia and WSPR**, and a CW page, on a 5-inch tablet that connects to the radio with one USB cable. Decoding, transmitting,
   logging and uploading all run on the device.
 - **A real panadapter.** 48 kHz of spectrum and waterfall at 30 frames a second, a true
   zoom-FFT to ×24, tap and drag to tune, and a spectrum that holds still while you tune
@@ -49,7 +49,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   RX audio recorder to the SD card. WSJT-X UDP output feeds GridTracker and JTAlert.
 - **WSPR with measured power.** The Tab5 measures real RF output per band, so the power
   you declare is the power that goes out. See [WSPR](guide/wspr.md).
-- **The QMX's own menus on the screen.** For a QMX+ with no control panel this is the only
+- **The QMX's own menus on the screen** (not on a QDX). For a QMX+ with no control panel this is the only
   way in. See [Radio Menus](guide/radio-menus.md).
 - **It works with your other software** *(needs WiFi)*. A Hamlib rigctld server on port
   4532 for loggers, and a plain HTTP API for scripts. See
@@ -109,7 +109,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
 - **Web Radio** — an internet radio player on the Tab5: search and genre filter over the
   radio-browser.info directory, six memory slots, playback that keeps running after you
   close the player. See [Web Radio](guide/webradio.md).
-- **QMX control** — frequency, mode (USB/LSB/CW/DiGi, plus AM on QMX firmware 1.04+),
+- **Radio control** — frequency, mode (USB/LSB/CW/DiGi, plus AM on QMX firmware 1.04+),
   SSB filter width, CW passband, TX power and SWR, and QMX volume in decibels matching
   the radio's own display. **Each band remembers its own frequency and mode**, across a
   restart from v1.26.0. 32 memory channels, and **RIT** you set by tapping the caller you
@@ -189,7 +189,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   correct entries in, config download and upload, a microSD file browser, screenshots,
   and the diagnostic log.
 - **Works with your logger** *(needs WiFi)* — a Hamlib **NET rigctl** server on TCP port
-  4532, so a logger, WSJT-X, fldigi or N1MM reads and sets the QMX's frequency and mode
+  4532, so a logger, WSJT-X, fldigi or N1MM reads and sets the radio's frequency and mode
   with nothing installed on the PC. See [Hamlib rigctld](reference/rigctld.md).
 - **Web API** *(needs WiFi)* — every control the browser page uses is a plain HTTP
   endpoint, so a script or home automation can drive the radio. See
@@ -206,7 +206,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   warning banners are tappable, and a **Need guidance?** panel takes your symptom in plain
   words. See [Getting Help](getting-help.md).
 - **Time, on or offline** — SNTP *(needs WiFi)*, the Tab5's own supercap-backed RTC across
-  power-off, the QMX's clock as an offline fallback, automatic GPS phase-lock if your QMX
+  power-off, a QMX's clock as an offline fallback, automatic GPS phase-lock if your QMX
   has one, a manual set-and-sync panel, and FT8 timing that self-corrects from the decoded
   band consensus.
 - **A GPS of your own, and a sky view** — two receivers work and both are confirmed on
@@ -231,12 +231,12 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   an unexpected restart. Downloadable from the browser or over USB serial.
 - **Practice mode** — phantom stations that call and reply through the real decode
   pipeline, so you can rehearse a whole QSO with **no radio connected** — with a hard
-  interlock that never keys an attached QMX.
+  interlock that never keys an attached radio.
 - **Keyboard & mouse** — the M5Stack Tab5 snap-on keyboard, attachable at any time, which
   drives the radio's menus and carries Ctrl shortcuts you can reassign. A **Bluetooth
   keyboard** types into every field (US layout only). A **Bluetooth mouse** works *while
-  the QMX stays plugged in*, and its wheel tunes over the spectrum. A USB mouse and
-  keyboard work alongside the QMX through a
+  the radio stays plugged in*, and its wheel tunes over the spectrum. A USB mouse and
+  keyboard work alongside the radio through a
   [USB hub](guide/usb-hub.md).
 - **Settings you decide the shape of** — every setting on the Tab5 and in the browser,
   with a **Basic** and an **Advanced** view whose contents you choose from the web UI.
@@ -466,7 +466,7 @@ every mode. On by default above ×1; at ×1 the display stays centred on the dia
 the view is already the whole 48 kHz the radio sends.
 
 **The right-hand quarter of the ×1 view was showing real signals at the wrong frequency.**
-The QMX's local oscillator sits 12 kHz below the dial, so there is no data above dial+12
+The radio's local oscillator sits 12 kHz below the dial, so there is no data above dial+12
 kHz — and the display was filling that quarter by wrapping the bottom of the band into it,
 with the frequency scale labelling it as dial+12 to +24. Tapping a signal there tuned you
 about 48 kHz away from it. That region is now hatched and inert on both screens.
@@ -489,27 +489,29 @@ given a static IP address.
 
 **Stuck, or not sure what something is called?** The Tab5 can help you itself — see [Getting Help](getting-help.md).
 
-**Want the whole guide at once?** Download the [User Guide PDF](QMX-Panadapter-UserGuide-v2.4.1.pdf) — the whole user guide as one printable document.
+**Want the whole guide at once?** Download the [User Guide PDF](QRP-Atlas-UserGuide-v2.4.1.pdf) — the whole user guide as one printable document.
 
 **Builder?** Head to [Build from Source](build/build.md) for ESP-IDF setup and the complete module map.
 
-## The QMX Connection
+## The radio connection
 
-The QMX exposes two USB interfaces:
+The QMX, QMX+ and QDX each have two USB interfaces that the Tab5 uses. See [Supported radios](guide/radios.md) for the differences.
+
 
 | Interface | Data |
 |-----------|------|
 | **UAC** (USB Audio Class) | I/Q stereo audio, 48 kHz, 24-bit |
 | **CDC-ACM** (serial) | Kenwood-style CAT commands (FA, MD, FW, TX, RX, etc.) |
 
-The Tab5 connects as a **USB host**, receiving both streams over a single USB-A to USB-C cable. No drivers needed on the Tab5 — they're built into ESP-IDF.
+The Tab5 connects as a **USB host**, receiving both streams over a single USB cable: USB-A to USB-C for a QMX or QMX+, USB-A to USB-B for a QDX. No drivers needed on the Tab5 — they're built into ESP-IDF.
 
 ## Quick Links
 
 - **[GitHub Repository](https://github.com/SteffenLav/qmx-panadapter)** — source code, releases, issue tracking
 - **[QRP Labs QMX Manual](https://www.qrp-labs.com/qmx.html)** — radio specs and CAT reference
+- **[QRP Labs QDX page](https://qrp-labs.com/qdx.html)** — radio specs and manuals
 - **[M5Stack Tab5 Docs](https://docs.m5stack.com/en/core/tab5)** — hardware documentation
 
 ---
 
-*QMX and QMX+ are products of [QRP Labs](https://www.qrp-labs.com). Tab5 is a product of [M5Stack](https://m5stack.com).*
+*QMX, QMX+ and QDX are products of [QRP Labs](https://www.qrp-labs.com). Tab5 is a product of [M5Stack](https://m5stack.com).*

@@ -10,7 +10,7 @@ actually catch people out. Work down the list; each step says where the control 
 ```qmxdiagram
 type: flow
 title: From the radio to your ears, and where each control acts
-node: QMX / QMX+ - receiving, set to DiGi / IQ mode
+node: The radio - receiving, in I/Q mode
 branch: QMX RF gain - per band, 0-99 dB. Measured: does NOT reach the I/Q, so it moves neither the spectrum nor the audio
 branch: QMX volume - the radio's own AF gain. Measured: does NOT reach the I/Q either, so it moves neither the Tab5's audio nor the browser stream
 node: USB - 48 000 I/Q pairs per second, one cable
@@ -66,7 +66,7 @@ New in v1.20.5, after Samuel W7STF counted four gestures to change the volume.
 - **Mute** - instant, both ways. Not remembered across a reboot, deliberately:
   a mute that survived one would be indistinguishable from a dead speaker.
 - **Tab5 speaker** - the same volume the drawer's RX Volume sets.
-- **Radio AF gain** - the QMX's own, in the decibels its LCD shows. It is read
+- **Radio AF gain** *(QMX and QMX+)* - the radio's own, in the decibels its LCD shows. It is read
   back from the radio when the panel opens, so it shows what the radio is
   actually set to, including a change you made on its own knob. A `--` means
   the radio has not answered yet.
@@ -102,11 +102,11 @@ There are three, and they act in different places — see
 
 | Control | Where | What it changes |
 |---|---|---|
-| **QMX volume** | Drawer → Radio | The **radio's own AF gain**, over CAT — the same number the QMX shows when you click its volume knob. It sets the level in the **radio's own headphones** and nothing else. ⚠ **Corrected 2026-11-02:** this row used to say it affected everything downstream including the browser stream, and that was wrong. Measured on the bench — 0 dB then 40 dB, a factor of 100 in amplitude, each confirmed by the radio's own read-back — the level arriving over USB did not move at all. I/Q mode carries the samples from *before* the QMX's audio chain, which is the same reason RF gain does not reach it. (If you feed the radio's headphone output into the Tab5's 3.5 mm jack and select **Line in** as the source, then of course it does — that path *is* the radio's own audio.) |
+| **QMX volume** *(not on a QDX)* | Drawer → Radio | The **radio's own AF gain**, over CAT — the same number the QMX shows when you click its volume knob. It sets the level in the **radio's own headphones** and nothing else. ⚠ **Corrected 2026-11-02:** this row used to say it affected everything downstream including the browser stream, and that was wrong. Measured on the bench — 0 dB then 40 dB, a factor of 100 in amplitude, each confirmed by the radio's own read-back — the level arriving over USB did not move at all. I/Q mode carries the samples from *before* the QMX's audio chain, which is the same reason RF gain does not reach it. (If you feed the radio's headphone output into the Tab5's 3.5 mm jack and select **Line in** as the source, then of course it does — that path *is* the radio's own audio.) |
 | **RX Volume** | Drawer → Audio Settings | The **Tab5's** speaker and headphone level only. Does not affect the browser stream |
 | Your browser's own volume | The browser or the operating system | The browser stream only |
 
-**QMX RF gain** (Drawer → Radio, or the audio panel) is per band, 0–99 dB, QMX
+**QMX RF gain** *(not on a QDX)* (Drawer → Radio, or the audio panel) is per band, 0–99 dB, QMX
 default 54. It looks like a fourth control in this chain. It is not:
 
 !!! warning "RF gain does not change what the Tab5 shows or plays"
@@ -174,7 +174,7 @@ Three live controls tune the effect mid-QSO without leaving the exchange, groupe
     takes that pool, so it is started at boot or not at all. If you boot with
     **RX Audio** off and tick it later, the setting is saved but you will hear
     nothing until the Tab5 is restarted — it tells you so on screen when you
-    tick it. Your QMX will need a power cycle after that restart, as it does
+    tick it. Your radio will need a power cycle after that restart, as it does
     after any Tab5 restart.
 
 !!! note "Which modes produce audio"
@@ -379,7 +379,7 @@ clip indicator beside it.
 
 | Source | State |
 |---|---|
-| **QMX USB** | The default, and what every earlier release did. |
+| **QMX USB** | The radio's I/Q over USB, QMX or QDX. The default, and what every earlier release did. |
 | **Line in (3.5 mm jack)** | Implemented. Nothing decoded through it yet - see below. |
 | Generic I/Q | Declared, not implemented. Selecting it is refused. |
 | Internal mics | Declared, not implemented. Selecting it is refused. |

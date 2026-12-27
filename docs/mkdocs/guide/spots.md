@@ -86,7 +86,7 @@ Either way the radio tunes to the station *and* switches mode:
 | SSB | USB above 10 MHz, LSB below |
 | Unknown | Frequency only — the mode is left alone |
 
-Bandwidth is deliberately **not** forced. The QMX keeps a filter per mode and
+Bandwidth is deliberately **not** forced. The radio keeps a filter per mode and
 loads it when the mode changes, so the right width follows by itself.
 
 !!! note "The CW page shows CW spots only (v1.25.0)"

@@ -103,6 +103,8 @@ Six slots, each with macros expanded when you send:
 
 *(v1.26.0)* A message tapped while another is keying is **queued** behind it, up to 256 characters. The Tab5 hands the radio the next part, 80 characters at most, only when the radio's own buffer is empty.
 
+The next two paragraphs apply to a QMX. On a **QDX** the Tab5 is the keyer: it stops at the element that is being sent.
+
 While text is queued, the status line becomes a red button: **STOP - drop N queued**. It drops the text the radio has not been given yet. The part the radio already holds still runs to the end, because the QMX has no command to stop it.
 
 Each send is also checked against the band plan at the moment it is keyed. Outside the band, or with no IARU region set, the send is refused with a `CW not sent:` message and the queue is dropped. See [Transmitting outside the band plan](settings.md#transmitting-outside-the-band-plan).
@@ -130,7 +132,7 @@ redirect where Save writes to.
 
 ## Reading the band
 
-**The decode ticker** shows what the QMX's own CW decoder hears, letter by letter as it arrives.
+**The decode ticker** shows what the CW decoder hears - the radio's own decoder with a QMX, the Tab5's decoder with a QDX - letter by letter as it arrives.
 
 With no signal, a CW decoder produces a steady dribble of single characters — `T T T T T`. The ticker **squelches** these: when the same lone letter repeats, it is shown twice and then suppressed until something else arrives. A lone `R`, `K` or `N`, and `EE`, are never filtered, because those are real. The filter only affects what is displayed — callsign capture and the hints always see the raw stream, so nothing can be lost to it.
 
@@ -180,6 +182,11 @@ measured against a hand key *(Bryan N0LUF)*.
 ---
 
 ## Listening: the two audio paths, and what each one can do
+
+!!! note "This section is about the QMX and QMX+"
+    A QDX has no headphone output, no sidetone, no volume control and no menus.
+    With a QDX the Tab5 output is the only receive audio, and there is no
+    keying monitor.
 
 The Tab5 and the QMX produce **separate** audio from the same receiver, and
 knowing which is which is the difference between a setup that works first time

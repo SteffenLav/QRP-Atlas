@@ -61,7 +61,7 @@ hearing. Mute is instant and is not remembered across a reboot.
 | Item | Selector |
 |---|---|
 | **Frequency** | Numeric keypad (MHz format) |
-| **Mode** | USB / LSB / CW / DiGi buttons, plus AM on QMX firmware 1.04 or later |
+| **Mode** | USB / LSB / CW / DiGi buttons, plus AM with a QDX or on QMX firmware 1.04 or later |
 | **Bandwidth** | Filter width (SSB) or CW passband |
 | **Bandwidth**, long press | **CW-Tune** — put the dial on the nearest CW signal within ±400 Hz (see [Settings](../guide/settings.md)) |
 | **Band** | Band list (160 m – 10 m + custom) |

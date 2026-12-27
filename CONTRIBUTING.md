@@ -26,7 +26,7 @@ Please send these to either:
 - **GitHub Issues:** https://github.com/SteffenLav/qmx-panadapter/issues
 - **QRPLabs Groups.io thread:** https://groups.io/g/QRPLabs/topic/119565643
 
-A good bug report includes your Tab5 model, QMX/QMX+ firmware version, app
+A good bug report includes your Tab5 model, radio (QMX, QMX+ or QDX) and its firmware version, app
 version, steps to reproduce, and a diagnostic log
 (Settings → Diagnostic log → on, reproduce, then download).
 

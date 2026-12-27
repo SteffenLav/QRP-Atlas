@@ -2,6 +2,11 @@
 
 FT8 requires accurate UTC time — within ±1 second of the real thing. The panadapter syncs time from multiple sources in priority order.
 
+!!! note "With a QDX"
+    A QDX has no clock and no GPS, so every source below that names the QMX does
+    not apply. Use WiFi, a GPS unit on the Tab5, the Tab5's own clock or FT8
+    sync. The Tab5's own clock (RTC) keeps time without a network.
+
 ### 1. Time Sources (Priority Order)
 
 ```qmxdiagram

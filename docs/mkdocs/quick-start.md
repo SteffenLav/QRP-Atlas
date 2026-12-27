@@ -7,12 +7,14 @@ Get your QRP-Atlas on air in 10 minutes.
 - **M5Stack Tab5** (ESP32-P4, 5" display)
 - **QRP Labs QMX, QMX+ or QDX** transceiver
 - **USB-C power cable** (5 V / 2 A minimum)
-- **USB-A to USB-C data cable** (connects Tab5 to QMX)
+- **USB data cable** from the Tab5 to the radio: USB-A to USB-C for a QMX or QMX+, USB-A to USB-B for a QDX
 - **WiFi network** (optional, for remote control and logging)
 
-## Step 1: Verify QMX Firmware
+## Step 1: Verify the radio's firmware
 
-Power the QMX on standalone and check the firmware version displayed on its screen. You need **v1.03.002 or newer**. If yours is older, update the QMX first — everything that follows depends on recent firmware. Everything from **v1.03.002** up to and including **v1.04.010** works with the panadapter; on v1.04 you additionally get **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout). Both stay hidden on v1.03.002, so either firmware is fine.
+**QDX:** the radio has no display. The Tab5 is tested with QDX firmware **1_10**. Go to Step 2.
+
+**QMX and QMX+:** Power the QMX on standalone and check the firmware version displayed on its screen. You need **v1.03.002 or newer**. If yours is older, update the QMX first — everything that follows depends on recent firmware. Everything from **v1.03.002** up to and including **v1.04.010** works with the panadapter; on v1.04 you additionally get **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout). Both stay hidden on v1.03.002, so either firmware is fine.
 
 !!! warning "Stay on v1.04.010 for now"
 
@@ -64,7 +66,7 @@ You need **two USB connections**:
 
 | Connection | Tab5 Port | Cable | Carries |
 |---|---|---|---|
-| Tab5 <- QMX | USB-A (host) | USB-A to USB-C, **data cable** | I/Q audio + CAT control |
+| Tab5 <- radio | USB-A (host) | **Data cable**: USB-A to USB-C (QMX, QMX+) or USB-A to USB-B (QDX) | I/Q audio + CAT control |
 | Tab5 <- Power | USB-C | Any USB-C power cable | 5V power |
 
 ⚠️ **Cable gotcha:** Many USB-C cables are charge-only. If the spectrum stays flat and the top bar shows `Band: ---`, you have a charge-only cable. Swap it for one you know does data (USB stick, phone sync, etc.).
@@ -73,10 +75,10 @@ You need **two USB connections**:
 
 1. **Tab5 first** — turn it on. The screen fades up gently from black as it loads.
 2. **Wait for the Tab5 to settle before switching the radio on.** Give it until the spectrum is running and the WiFi indicator in the bottom bar shows a network — usually a few seconds after the screen appears.
-3. **QMX last** — now turn on the QMX. Until the radio is connected, the Tab5 shows a full-screen **"turn on / reboot your QMX"** prompt — that's normal, not a fault, and it clears automatically once the QMX is talking.
+3. **Radio last** — now turn on the radio. Until it is connected, the Tab5 shows **"Now turn on or reboot QMX or QDX"**. That is normal, not a fault, and it clears by itself when the radio answers.
 4. Within a few seconds the top bar should show Band / Mode / BW, and the spectrum should come alive
 
-!!! warning "Don't switch the QMX on while the Tab5 is still starting up"
+!!! warning "Don't switch the radio on while the Tab5 is still starting up"
 
     It is tempting to power everything from one switch, or to turn the radio on straight
     after the Tab5 so it is ready sooner. Avoid it for now.
@@ -96,6 +98,8 @@ On first boot you'll be prompted for:
 - **Callsign** — your amateur radio callsign
 - **Grid** — your Maidenhead grid square (e.g., JO45)
 - **WiFi** — SSID and password (optional, skip if you're portable)
+
+**With a QDX, also set the QDX model.** Open the settings drawer and select your version under **QDX model (transmit bands)**. The Tab5 transmits only on the bands of that model. See [Supported radios](guide/radios.md).
 
 You can change these anytime by swiping left from the right edge, or tapping the right grip, to open the settings drawer.
 
@@ -151,7 +155,7 @@ You're now receiving. The **spectrum** shows signal strength across the band, an
 - **Tap the Freq label** on the top bar to open the frequency keypad — drag the "Enter freq" title bar to reposition it, pinch or swipe up/down to resize it
 - **Swipe ↑ from the bottom edge** to open memory channels — tap an empty slot to create one, long-press a filled slot to edit it, long-press and drag to move a channel (or drag it onto the **wastebin** cell to delete it). A new device comes with a few example channels and plays a one-time tour of these gestures the first time you open the picker
 - **Tap Band** to switch between your configured bands
-- **Tap Mode** to switch USB/LSB/CW/DiGi (plus AM on QMX firmware 1.04 or later)
+- **Tap Mode** to switch USB/LSB/CW/DiGi (plus AM with a QDX or on QMX firmware 1.04 or later)
 
 ## Step 8: FT8, FT4 and JS8 (Optional)
 
@@ -159,7 +163,7 @@ Swipe → from the left edge and tap the **FT8** tile in the page picker to open
 
 - **Live decode list** — every station heard on frequency
 - **Waterfall** — same real-time spectrum waterfall
-- **Call CQ** button — transmit a CQ (requires QMX to be on the air)
+- **Call CQ** button — transmit a CQ (requires a connected radio)
 - **Reply** rows — tap a station to reply to their CQ
 
 **Three modes share this page.** Tap the **Preset** button at the top of the left
@@ -176,7 +180,7 @@ frequency before anything is transmitted. See [JS8](guide/js8.md).
 
 If you set up WiFi:
 
-1. Open your browser to **`http://qmx.local`** (or the IP shown in the Tab5's bottom bar, if your network blocks `.local` names)
+1. Open your browser to **`http://qmx.local`**, or **`http://qdx.local`** with a QDX (or the IP shown in the Tab5's bottom bar, if your network blocks `.local` names)
 2. You'll see a remote spectrum, waterfall, and control panel — plus QSO log downloads and uploads to QRZ, eQSL, and LoTW
 3. No installation or configuration needed — just open and go
 
@@ -252,18 +256,18 @@ Your settings, QSO log, LoTW certificate and memories are untouched by an
 update. The previous firmware is also kept, so a failed update falls back to it
 by itself.
 
-⚠ Restarting the Tab5 with the QMX connected usually means switching the radio
+⚠ Restarting the Tab5 with the radio connected usually means switching the radio
 off and on again afterwards — the screen will tell you if so.
 
 ## Troubleshooting
 
 **Spectrum is flat?**
-- Check the USB cable between Tab5 and QMX — charge-only cables won't work
-- Verify QMX is powered on and not in standby
-- Restart both devices (Tab5 first, then QMX)
+- Check the USB cable between Tab5 and radio — charge-only cables won't work
+- Verify the radio is powered on
+- Restart both devices (Tab5 first, then radio)
 
-**QMX doesn't appear?**
-- Check QMX firmware version (Step 1 above) — v1.03.002 up to v1.04.010 (not v1.04.011 yet — see Step 1)
+**The radio doesn't appear?**
+- With a QMX, check its firmware version (Step 1 above) — v1.03.002 up to v1.04.010 (not v1.04.011 yet — see Step 1)
 - Try a different USB cable
 
 **Flashing keeps failing, but the COM port is there?**
@@ -282,4 +286,4 @@ off and on again afterwards — the screen will tell you if so.
 
 ---
 
-**Next steps:** Read the full [User Guide](guide/panadapter.md), or dive into [FT8 Transmit](guide/ft8-tx.md) or [JS8](guide/js8.md).
+**Next steps:** See [Supported radios](guide/radios.md), read the full [User Guide](guide/panadapter.md), or dive into [FT8 Transmit](guide/ft8-tx.md) or [JS8](guide/js8.md).
