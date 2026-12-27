@@ -107,6 +107,7 @@ idf_component_register(
         "ui/reader_diagram.c"
         "ui/watermark_img.c"
         "ui/splash_img.c"
+        "ui/mode_art_img.c"
         "util/status.c"
         "util/maidenhead.c"
     "util/db_gridlines.c"

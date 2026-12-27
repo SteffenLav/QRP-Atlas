@@ -24039,6 +24039,15 @@ static lv_obj_t *mb_label(lv_obj_t *p, int x, int y, const lv_font_t *f, uint32_
 #define MB_ART_Y   64
 #define MB_ART_H   44
 #define MB_ART_W  148
+extern const lv_image_dsc_t g_mode_art_ft8, g_mode_art_wefax;
+
+static void mb_photo(lv_obj_t *tile, int x, int y, const lv_image_dsc_t *src)
+{
+    lv_obj_t *im = lv_image_create(tile);
+    lv_image_set_src(im, src);
+    lv_obj_set_pos(im, x, y);
+}
+
 static void mb_art(lv_obj_t *tile, int m)
 {
     const uint32_t c  = MB_GROUPS[LD_MODES[m].group].colour;
@@ -24064,15 +24073,9 @@ static void mb_art(lv_obj_t *tile, int m)
         for (int i = 0; i < 4; i++) { mb_box(tile, x, y0 + 18, W2[i], 8, c, LV_OPA_COVER, 3); x += W2[i] + 5; }
         break;
     }
-    case LD_M_FT8: case LD_M_FT4:   /* FT4 draws the same picture (operator) */
-        for (int s = 0; s < 3; s++) {
-            const int sx = x0 + s * 52;
-            for (int k = 0; k < 8; k++) {                       /* 8 tones, one step each */
-                static const uint8_t T[3][8] = { {3,1,5,0,6,2,7,4}, {6,2,0,5,3,7,1,4}, {1,5,3,7,0,4,6,2} };
-                mb_box(tile, sx + k * 5, y0 + 4 + T[s][k] * 5, 5, 4, c, LV_OPA_COVER, 1);
-            }
-            mb_box(tile, sx, y0 + MB_ART_H - 4, 40, 3, c, LV_OPA_40, 1);   /* the slot */
-        }
+    /* Real pictures (operator, 2026-12-27), see tools/gen_mode_art.py. */
+    case LD_M_FT8: case LD_M_FT4:   /* FT4 shows the same picture (operator) */
+        mb_photo(tile, x0, y0, &g_mode_art_ft8);
         break;
     case LD_M_WSPR: {
         static const uint8_t X[3] = { 30, 82, 124 };
@@ -24082,31 +24085,9 @@ static void mb_art(lv_obj_t *tile, int m)
                 mb_box(tile, x0 + X[t] + J[(r + t * 3) % 8], y0 + r * 6 + 1, 3, 6, c, t == 2 ? LV_OPA_50 : LV_OPA_COVER, 1);
         break;
     }
-    case LD_M_WEFAX: {   /* the northern hemisphere seen from above the pole */
-        const int cx = x0 + MB_ART_W / 2, cy = y0 + MB_ART_H / 2;
-        static const uint8_t D[3] = { 44, 28, 12 };            /* equator edge, 45 N, 75 N */
-        for (int i = 0; i < 3; i++) {
-            lv_obj_t *o = mb_box(tile, cx - D[i] / 2, cy - D[i] / 2, D[i], D[i], c, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
-            lv_obj_set_style_border_color(o, lv_color_hex(c), 0);
-            lv_obj_set_style_border_width(o, i ? 1 : 2, 0);
-            lv_obj_set_style_border_opa(o, i ? LV_OPA_60 : LV_OPA_COVER, 0);
-        }
-        static lv_point_precise_t mer[4][2] = { { {22, 0}, {22, 44} }, { {0, 22}, {44, 22} },
-                                                { {6, 6}, {38, 38} }, { {38, 6}, {6, 38} } };
-        for (int i = 0; i < 4; i++) {
-            lv_obj_t *ln = lv_line_create(tile);
-            lv_line_set_points(ln, mer[i], 2);
-            lv_obj_set_pos(ln, cx - 22, cy - 22);
-            lv_obj_set_style_line_width(ln, 1, 0);
-            lv_obj_set_style_line_color(ln, lv_color_hex(c), 0);
-            lv_obj_set_style_line_opa(ln, LV_OPA_40, 0);
-        }
-        mb_box(tile, cx - 19, cy - 11, 13, 16, c, LV_OPA_80, 6);   /* North America */
-        mb_box(tile, cx - 4,  cy - 19, 7,  8,  c, LV_OPA_80, 3);   /* Greenland */
-        mb_box(tile, cx + 4,  cy - 15, 18, 13, c, LV_OPA_80, 6);   /* Eurasia */
-        mb_box(tile, cx + 8,  cy + 2,  10, 8,  c, LV_OPA_80, 4);   /* Asia, south */
+    case LD_M_WEFAX:
+        mb_photo(tile, x0, y0, &g_mode_art_wefax);
         break;
-    }
     case LD_M_SSTV: {
         lv_obj_t *f = mb_box(tile, x0, y0, MB_ART_W, MB_ART_H, c, LV_OPA_10, 6);
         lv_obj_set_style_border_color(f, lv_color_hex(c), 0);
