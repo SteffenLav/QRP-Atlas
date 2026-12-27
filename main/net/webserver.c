@@ -11117,7 +11117,7 @@ static esp_err_t term_post_handler(httpd_req_t *req)
             ? "The radio is set to 2 USB serial ports, but it offers the second "
               "port only after a restart. Power-cycle the QMX once."
             : "The radio did not offer a second serial port. Set "
-              "System config > GPS & Ser. ports > USB serial ports to 2, "
+              "Configuration > System config > GPS & Ser. ports > USB serial ports to 2, "
               "then power-cycle the QMX.";
     } else if (!strcmp(action, "close")) {
         qmx_term_close();

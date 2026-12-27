@@ -503,8 +503,16 @@ bool cat_radio_has_band(const char *name)
     if (n <= 0 || !b) return true;        /* not known yet - allow all */
     /* .name is a fixed char array in cat_band_entry_t, never a pointer, so
      * there is nothing to null-check here - GCC 12+ rejects the attempt. */
-    for (int i = 0; i < n; i++)
-        if (strcmp(b[i].name, name) == 0) return true;
+    /* The radio's list says "20", never "20m". The beacon tab asked for "20m"
+     * and so dimmed and refused all its rows on every radio (v2.4.0, v2.4.1).
+     * A trailing m on either side is ignored, so no caller can repeat that. */
+    size_t want = strlen(name);
+    if (want > 1 && (name[want - 1] == 'm' || name[want - 1] == 'M')) want--;
+    for (int i = 0; i < n; i++) {
+        size_t have = strlen(b[i].name);
+        if (have > 1 && (b[i].name[have - 1] == 'm' || b[i].name[have - 1] == 'M')) have--;
+        if (have == want && strncmp(b[i].name, name, want) == 0) return true;
+    }
     return false;
 }
 static uint64_t s_last_tx_us = 0;   // for rate-limiting cat_set_frequency

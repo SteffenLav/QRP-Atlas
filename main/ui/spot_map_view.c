@@ -2120,7 +2120,9 @@ static void update_conditions_tables(const band_conditions_t *c)
     }
     if (s_solar_table) {
         char val[16];
-        snprintf(val, sizeof(val), "%d", c->solar_flux);
+        /* The flux is never 0: a 0 is hamqsl having no value (seen 2026-12-27). */
+        if (c->solar_flux > 0) snprintf(val, sizeof(val), "%d", c->solar_flux);
+        else                   snprintf(val, sizeof(val), "-");
         lv_table_set_cell_value(s_solar_table, 0, 1, val);
         snprintf(val, sizeof(val), "%d", c->a_index);
         lv_table_set_cell_value(s_solar_table, 1, 1, val);

@@ -4895,6 +4895,7 @@ static void drawer_check_pskrx_cb(lv_event_t *e)
     settings_set_psk_rx_en(lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED));
 }
 static lv_obj_t *s_check_wspr_net;
+static lv_obj_t *s_wsjtx_udp_val;   /* WSJT-X UDP button text, FT8 page */
 static void drawer_refresh_checkboxes(void);
 static void drawer_slider_cw_mon_cb(lv_event_t *e);
 static void drawer_check_cw_mon_abs_cb(lv_event_t *e);
@@ -5607,7 +5608,14 @@ static void pause_banner_keepalive_cb(lv_timer_t *t)
             lv_obj_add_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN);
         return;
     }
-    if (!cat_user_pause_active()) return;
+    if (!cat_user_pause_active()) {
+        /* A menu session (Tab5 or browser) ends its own pause in qmx_term.c,
+         * which does not go through ui_set_cat_paused(). Without this the
+         * banner stayed up over a radio that was running again. */
+        if (!lv_obj_has_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN))
+            lv_obj_add_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
     if (reader_view_is_active()) return;   // don't draw over the docs Reader
     // Back from the terminal with CAT still paused - put it back.
     if (lv_obj_has_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN))
@@ -10103,9 +10111,8 @@ void ui_init(lv_display_t *disp)
     lv_obj_add_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN);
     {
         lv_obj_t *lbl = lv_label_create(s_pause_banner);
-        lv_label_set_text(lbl, LV_SYMBOL_SETTINGS " The QMX menus are yours - the Tab5 is "
-                               "not touching the radio. Nothing is being decoded.  "
-                               "[tap here when you are done]");
+        lv_label_set_text(lbl, LV_SYMBOL_SETTINGS " The QMX menus are yours. The Tab5 has "
+                               "paused.   [tap here when you are done]");
         lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
         lv_obj_set_style_text_font(lbl, &lv_font_montserrat_22, 0);
         lv_obj_center(lbl);
@@ -17869,6 +17876,8 @@ static void sync_cb(lv_obj_t *cb, bool on)
 
 static void drawer_refresh_checkboxes(void)
 {
+    /* The address can be set from the browser while this label exists. */
+    if (s_wsjtx_udp_val) wsjtx_udp_modal_label(s_wsjtx_udp_val);
     SETTINGS_ON_HEAP(c);
     settings_load_all(c);
     sync_cb(s_check_distance_miles, c->distance_in_miles);
@@ -20652,11 +20661,11 @@ static void drawer_build(void)
         lv_obj_set_size(udp_btn, DRAWER_W - 32, 50);
         lv_obj_align(udp_btn, LV_ALIGN_TOP_LEFT, 0, 222);
         lv_obj_set_style_radius(udp_btn, 8, 0);
-        lv_obj_t *udp_val = lv_label_create(udp_btn);
-        lv_obj_set_style_text_font(udp_val, &lv_font_montserrat_28, 0);
-        lv_obj_center(udp_val);
-        wsjtx_udp_modal_label(udp_val);
-        lv_obj_add_event_cb(udp_btn, drawer_wsjtx_udp_cb, LV_EVENT_CLICKED, udp_val);
+        s_wsjtx_udp_val = lv_label_create(udp_btn);
+        lv_obj_set_style_text_font(s_wsjtx_udp_val, &lv_font_montserrat_28, 0);
+        lv_obj_center(s_wsjtx_udp_val);
+        wsjtx_udp_modal_label(s_wsjtx_udp_val);
+        lv_obj_add_event_cb(udp_btn, drawer_wsjtx_udp_cb, LV_EVENT_CLICKED, s_wsjtx_udp_val);
         y += 284;
     }
     /* JS8 submode. Sits directly above Simulation mode, in the FT8 group,
