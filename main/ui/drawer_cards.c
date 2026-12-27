@@ -7,7 +7,16 @@
 #define GOLD    0xf0b429
 #define GOLD_FG 0x2a1c00
 #define PILL_BG 0x1b2838
-#define SW_W    96
+#define SW_W    76
+#define SW_H    42
+#define SW_DROP 44         /* a toggle beside the heading clears the star */
+#define ICON_W  40
+/* Gold is for the heading only; every other text on a card is this grey
+ * (operator, 2026-12-27). ⛔ No text below montserrat_24: the cards had 20 and
+ * 22 and he cannot read those. */
+#define TEXT_FG 0xc9d8e6
+#define FONT_BODY  (&lv_font_montserrat_24)
+#define FONT_TITLE (&lv_font_montserrat_28)
 /* marks our own objects so sync can find them */
 #define FLAG_PILLS LV_OBJ_FLAG_USER_3
 #define FLAG_STAR  LV_OBJ_FLAG_USER_4
@@ -42,26 +51,29 @@ static void pills_build(lv_obj_t *box, lv_obj_t *dd)
 {
     lv_obj_clean(box);
     const char *opts = lv_dropdown_get_options(dd);
-    int longest = 0, n = 0;
-    for (const char *p = opts; ; p++) {
-        if (*p == '\n' || !*p) { if (n > longest) longest = n; n = 0; if (!*p) break; }
-        else n++;
-    }
-    const int w = longest <= 7 ? (INNER - 16) / 3 : longest <= 13 ? (INNER - 8) / 2 : INNER;
+    /* Columns from the widest option in pixels, not in characters. */
+    lv_point_t sz;
+    lv_text_get_size(&sz, opts, FONT_BODY, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int third = (INNER - 16) / 3, half = (INNER - 8) / 2;
+    const int w = sz.x + 16 <= third ? third : sz.x + 16 <= half ? half : INNER;
     for (const char *p = opts; *p; ) {
         const char *e = strchr(p, '\n');
         const int len = e ? (int)(e - p) : (int)strlen(p);
         char text[64];
         lv_snprintf(text, sizeof(text), "%.*s", len, p);
         lv_obj_t *b = lv_button_create(box);
-        lv_obj_set_size(b, w, 52);
+        lv_obj_set_size(b, w, LV_SIZE_CONTENT);
+        lv_obj_set_style_min_height(b, 52, 0);
         lv_obj_set_style_radius(b, 26, 0);
         lv_obj_set_style_shadow_width(b, 0, 0);
         lv_obj_set_style_pad_all(b, 2, 0);
         lv_obj_add_event_cb(b, pill_cb, LV_EVENT_CLICKED, NULL);
         lv_obj_t *l = lv_label_create(b);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         lv_label_set_text(l, text);
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+        lv_obj_set_width(l, w - 12);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_text_font(l, FONT_BODY, 0);
         lv_obj_center(l);
         p += len + (e ? 1 : 0);
     }
@@ -110,6 +122,9 @@ void drawer_card_show_star(lv_obj_t *sec, bool show)
     const uint32_t n = lv_obj_get_child_count(sec);
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *b = lv_obj_get_child(sec, i);
+        /* the toggle beside the heading sits below the star only if there is one */
+        if (i <= 1 && lv_obj_check_type(b, &lv_switch_class))
+            lv_obj_set_style_margin_top(b, show ? SW_DROP : 0, 0);
         if (!lv_obj_has_flag(b, FLAG_STAR)) continue;
         if (show) lv_obj_clear_flag(b, LV_OBJ_FLAG_HIDDEN);
         else      lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
@@ -117,7 +132,7 @@ void drawer_card_show_star(lv_obj_t *sec, bool show)
 }
 
 /* The card's one control, if it has exactly one and that is a button, switch or
- * checkbox. Labels, hidden objects and the star do not count. */
+ * checkbox. Labels, the icon, hidden objects and the star do not count. */
 static lv_obj_t *card_only_control(lv_obj_t *sec)
 {
     lv_obj_t *found = NULL;
@@ -125,7 +140,8 @@ static lv_obj_t *card_only_control(lv_obj_t *sec)
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *c = lv_obj_get_child(sec, i);
         if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || lv_obj_has_flag(c, FLAG_STAR) ||
-            lv_obj_has_flag(c, FLAG_VEIL) || lv_obj_check_type(c, &lv_label_class)) continue;
+            lv_obj_has_flag(c, FLAG_VEIL) || lv_obj_check_type(c, &lv_label_class) ||
+            lv_obj_check_type(c, &lv_image_class)) continue;
         if (found || !(lv_obj_check_type(c, &lv_button_class) ||
                        lv_obj_check_type(c, &lv_switch_class) ||
                        lv_obj_check_type(c, &lv_checkbox_class))) return NULL;
@@ -188,13 +204,14 @@ void drawer_card_set_off(lv_obj_t *sec, bool off)
     if (star) lv_obj_move_foreground(star);      /* a favourite stays editable */
 }
 
-static void style_title(lv_obj_t *l)
+/* `w`: the row's width left for the heading. `star`: that row runs under it. */
+static void style_title(lv_obj_t *l, int w, bool star)
 {
-    lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_font(l, FONT_TITLE, 0);
     lv_obj_set_style_text_color(l, lv_color_hex(GOLD), 0);
     /* full width, or the centred row would move it; padded off the star */
-    lv_obj_set_width(l, INNER);
-    lv_obj_set_style_pad_right(l, 44, 0);
+    lv_obj_set_width(l, w);
+    lv_obj_set_style_pad_right(l, star ? 44 : 0, 0);
 }
 
 static void style_button(lv_obj_t *b, int w)
@@ -207,7 +224,7 @@ static void style_button(lv_obj_t *b, int w)
     lv_obj_set_style_pad_all(b, 8, 0);
     lv_obj_t *l = lv_obj_get_child(b, 0);
     if (l && lv_obj_check_type(l, &lv_label_class)) {
-        lv_obj_set_style_text_font(l, &lv_font_montserrat_22, 0);
+        lv_obj_set_style_text_font(l, FONT_BODY, 0);
         lv_obj_set_width(l, w - 20);
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -216,7 +233,7 @@ static void style_button(lv_obj_t *b, int w)
 }
 
 void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
-                       lv_event_cb_t star_cb, int id)
+                       const lv_image_dsc_t *icon, lv_event_cb_t star_cb, int id)
 {
     lv_obj_t *kid[MAX_KIDS];
     int n = (int)lv_obj_get_child_count(sec);
@@ -227,6 +244,19 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
         if (lv_obj_check_type(kid[i], &lv_button_class)) buttons++; else others++;
     }
     open = open && buttons == 1 && others == 0;
+
+    /* Text first, then its toggle. A toggle built before its text (Show decoded
+     * CW) changes places with it. */
+    for (int i = 0; i + 1 < n; i++) {
+        if (!lv_obj_check_type(kid[i], &lv_switch_class) ||
+            !lv_obj_check_type(kid[i + 1], &lv_label_class) ||
+            (i > 0 && lv_obj_check_type(kid[i - 1], &lv_label_class))) continue;
+        lv_obj_t *sw = kid[i];
+        kid[i] = kid[i + 1];
+        kid[i + 1] = sw;
+        lv_obj_move_to_index(kid[i], lv_obj_get_index(sw));
+    }
+    const int title_w = icon ? INNER - ICON_W - 8 : INNER;
 
     lv_obj_set_size(sec, DRAWER_CARD_W, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(sec, lv_color_hex(0x16314d), 0);
@@ -248,23 +278,26 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
         lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
         lv_label_set_text(t, title);
         lv_obj_move_to_index(t, 0);
-        style_title(t);
+        style_title(t, title_w, true);
         titled = true;
     }
 
     for (int i = 0; i < n; i++) {
         lv_obj_t *c = kid[i];
         const bool sw_next = i + 1 < n && lv_obj_check_type(kid[i + 1], &lv_switch_class);
-        const bool sw_prev = i > 0 && lv_obj_check_type(kid[i - 1], &lv_switch_class);
         if (lv_obj_check_type(c, &lv_label_class)) {
             lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
-            if (!titled && i == 0) { style_title(c); titled = true; continue; }
-            if (lv_obj_get_style_text_font(c, 0) == &lv_font_montserrat_28)
-                lv_obj_set_style_text_font(c, &lv_font_montserrat_24, 0);
-            lv_obj_set_width(c, sw_next || sw_prev ? INNER - SW_W - 8 : INNER);
-            /* muted grey is too faint on the card */
-            if (lv_color_eq(lv_obj_get_style_text_color(c, 0), lv_color_hex(0x808890)))
-                lv_obj_set_style_text_color(c, lv_color_hex(0xc9d8e6), 0);
+            if (!titled && i == 0) {
+                style_title(c, sw_next ? title_w - SW_W - 8 : title_w, !sw_next);
+                titled = true;
+                continue;
+            }
+            lv_obj_set_style_text_font(c, FONT_BODY, 0);
+            lv_obj_set_width(c, sw_next ? INNER - SW_W - 8 : INNER);
+            lv_obj_set_style_text_color(c, lv_color_hex(TEXT_FG), 0);
+        } else if (lv_obj_check_type(c, &lv_switch_class)) {
+            /* INNER wide until 2026-12-27: "they look like sliders" */
+            lv_obj_set_size(c, SW_W, SW_H);
         } else if (lv_obj_check_type(c, &lv_slider_class)) {
             lv_obj_set_width(c, INNER - 40);
             lv_obj_set_style_margin_hor(c, 20, 0);
@@ -309,12 +342,20 @@ void drawer_card_apply(lv_obj_t *sec, const char *title, bool open,
                 lv_obj_set_style_border_width(c, 0, 0);
             } else {
                 /* clear of the star in the corner, on both sides to stay centred */
-                style_button(c, buttons < 2 ? INNER - 104
+                style_button(c, buttons < 2 ? (titled ? INNER - 40 : INNER - 104)
                                 : titled ? (INNER - 8) / 2 : (INNER - 112) / 2);
             }
         } else {
             lv_obj_set_width(c, INNER);
         }
+    }
+
+    if (icon) {
+        lv_obj_t *im = lv_image_create(sec);
+        lv_image_set_src(im, icon);
+        lv_obj_set_style_image_recolor(im, lv_color_hex(GOLD), 0);
+        lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
+        lv_obj_move_to_index(im, 0);
     }
 
     lv_obj_t *star = lv_button_create(sec);

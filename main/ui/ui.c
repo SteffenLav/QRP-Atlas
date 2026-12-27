@@ -4160,7 +4160,7 @@ static const drawer_item_t GRP_NETWORK[] = {
     { DRAWER_SEC_USEDHCP, "Use DHCP (clear the static IP)", true },
     { DRAWER_SEC_SPOTNET, "SelfSpotter spot map", true },
     { DRAWER_SEC_PSKRX, "PSK Reporter: who hears me", true },
-    { DRAWER_SEC_BT, "Bluetooth mouse", false },
+    { DRAWER_SEC_BT, "Bluetooth mouse + keyboard", false },
     { DRAWER_SEC_OTADL, "Download updates in the background", false },
     { DRAWER_SEC_SERVER, "Server mode (screen off, web only)", true },
 };
@@ -18371,23 +18371,26 @@ static int s_drawer_radio_key = -1;
 
 static void drawer_cardify_all(void)
 {
-    static const struct { uint8_t id; const char *title; bool open; } k_head[] = {
-        { DRAWER_SEC_TUNE2,      "Antenna Tune",    true },
-        { DRAWER_SEC_WIFI,       "WiFi setup",      true },
-        { DRAWER_SEC_TERM,       "Radio menus",     true },
-        { DRAWER_SEC_GPSSTATS,   "GPS Stats",       true },
-        { DRAWER_SEC_ACTIVATION, "Activation",      false },  /* its text changes */
-        { DRAWER_SEC_MANLOG,     "Log a contact",   true },
-        { DRAWER_SEC_IDENTITY,   "Callsign & Grid", true },
-        { DRAWER_SEC_WEBRADIO,   "Web radio",       true },
-        { DRAWER_SEC_DISTANCE,   "Options",         false },
-        { DRAWER_SEC_SPOTS,      "Live spots",      false },
-        { DRAWER_SEC_MANUAL,     "User manual",     true },
-        { DRAWER_SEC_GUIDE,      "Need guidance?",  true },
-        { DRAWER_SEC_SPOTTER,    "SelfSpotter",     true },
-        { DRAWER_SEC_AUDIO,      "Listen",          true },
-        { DRAWER_SEC_SOUND,      "Sound",           true },
-        { DRAWER_SEC_INPUT,      "Input",           true },
+    static const struct { uint8_t id; const char *title; bool open;
+                          const lv_image_dsc_t *icon; } k_head[] = {
+        { DRAWER_SEC_TUNE2,      "Antenna Tune",    true, NULL },
+        { DRAWER_SEC_WIFI,       "WiFi setup",      true, &drawer_icon_network },
+        { DRAWER_SEC_TERM,       "Radio menus",     true, &drawer_icon_list },
+        { DRAWER_SEC_GPSSTATS,   "GPS Stats",       true, &drawer_icon_gnss },
+        { DRAWER_SEC_ACTIVATION, "Activation",      false, &drawer_icon_pen },  /* its text changes */
+        { DRAWER_SEC_MANLOG,     "Log a contact",   true, &drawer_icon_pen },
+        { DRAWER_SEC_IDENTITY,   "Callsign & Grid", true, NULL },
+        { DRAWER_SEC_WEBRADIO,   "Web radio",       true, &drawer_icon_note },
+        { DRAWER_SEC_DISTANCE,   "Options",         false, NULL },
+        { DRAWER_SEC_SPOTS,      "Live spots",      false, NULL },
+        { DRAWER_SEC_MANUAL,     "User manual",     true, NULL },
+        { DRAWER_SEC_GUIDE,      "Need guidance?",  true, NULL },
+        { DRAWER_SEC_SPOTTER,    "SelfSpotter",     true, &drawer_icon_map },
+        { DRAWER_SEC_AUDIO,      "Listen",          true, &drawer_icon_ear },
+        { DRAWER_SEC_SOUND,      "Sound",           true, &drawer_icon_eq },
+        { DRAWER_SEC_INPUT,      "Input",           true, &drawer_icon_input },
+        { DRAWER_SEC_POWEROFF,   "Power off",       false, &drawer_icon_power },
+        { DRAWER_SEC_BT, "Bluetooth mouse + keyboard", false, &drawer_icon_bt },
     };
     drawer_fav_load();
     for (int id = 0; id < (int)(sizeof(s_drawer_sections) / sizeof(s_drawer_sections[0])); id++) {
@@ -18395,9 +18398,12 @@ static void drawer_cardify_all(void)
         if (!sec) continue;
         const char *title = NULL;
         bool open = false;
+        const lv_image_dsc_t *icon = NULL;
         for (size_t i = 0; i < sizeof(k_head) / sizeof(k_head[0]); i++)
-            if (k_head[i].id == id) { title = k_head[i].title; open = k_head[i].open; }
-        drawer_card_apply(sec, title, open, drawer_star_cb, id);
+            if (k_head[i].id == id) {
+                title = k_head[i].title; open = k_head[i].open; icon = k_head[i].icon;
+            }
+        drawer_card_apply(sec, title, open, icon, drawer_star_cb, id);
         drawer_card_set_star(sec, (s_drawer_fav_mask >> id) & 1);
         drawer_card_add_veil(sec, drawer_off_tap_cb, id);
         drawer_drag_arm(sec, id);
@@ -19639,14 +19645,8 @@ static void drawer_build(void)
     // then on, including across a reboot: the bond lives in NVS.
     {
         lv_obj_t *sec = drawer_section(DRAWER_SEC_BT, y, DRAWER_BT_H_PLAIN);
-        lv_obj_t *hdr = lv_label_create(sec);
-        lv_label_set_text(hdr, "Bluetooth mouse");
-        lv_obj_set_style_text_color(hdr, lv_color_hex(0xA0E0A0), 0);
-        lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
-        lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
-
         lv_obj_t *bt_lbl = lv_label_create(sec);
-        lv_label_set_text(bt_lbl, "Enable (then pair the mouse)");
+        lv_label_set_text(bt_lbl, "Enable, then pair");
         lv_obj_set_style_text_color(bt_lbl, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_text_font(bt_lbl, &lv_font_montserrat_28, 0);
         lv_obj_align(bt_lbl, LV_ALIGN_TOP_LEFT, 0, 50);
@@ -19811,17 +19811,11 @@ static void drawer_build(void)
         settings_load_all(scfg_spots);
         lv_obj_t *sec = drawer_section(DRAWER_SEC_SPOTS, y, 278);   /* four source rows + the mode-filter row */
         // Reordered and renamed (operator, 2026-09-16): "POTA spots / SOTA
-        // spots / CW spots / Phone spots", each row's text coloured to match
-        // what that source actually draws on the spectrum
-        // (SPOTS_COL_POTA/SPOTS_COL_RBN, spots_lane.h) - the checkbox text
-        // was plain white before, so there was nothing here to connect a row
-        // to the colour it turns on. POTA/SOTA/Phone all read the same
-        // amber: that is not a labelling shortcut, it is what spots_lane.c
-        // actually paints for all three today (see that file's own colour
-        // table comment) - only CW (RBN) has a distinct hue.
+        // spots / CW spots / Phone spots". The rows had the colour of their
+        // source on the spectrum until 2026-12-27: gold is now for card
+        // headings only, all other card text is grey (drawer_cards.c).
         lv_obj_t *hdr = lv_label_create(sec);
         lv_label_set_text(hdr, "POTA spots");
-        lv_obj_set_style_text_color(hdr, lv_color_hex(SPOTS_COL_POTA), 0);
         lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
         lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 10);
         s_check_spots = make_drawer_checkbox(sec, scfg_spots->spots_en, drawer_spots_cb, NULL);
@@ -19833,7 +19827,6 @@ static void drawer_build(void)
         // rather than to this board (see settings.h).
         lv_obj_t *sota_lbl = lv_label_create(sec);
         lv_label_set_text(sota_lbl, "SOTA spots");
-        lv_obj_set_style_text_color(sota_lbl, lv_color_hex(SPOTS_COL_POTA), 0);
         lv_obj_set_style_text_font(sota_lbl, &lv_font_montserrat_28, 0);
         lv_obj_align(sota_lbl, LV_ALIGN_TOP_LEFT, 0, 62);
         s_check_sota = make_drawer_checkbox(sec, scfg_spots->sota_en, drawer_sota_cb, NULL);
@@ -19846,7 +19839,6 @@ static void drawer_build(void)
         // connection any more - see net/spots.h for why.
         lv_obj_t *rbn_lbl = lv_label_create(sec);
         lv_label_set_text(rbn_lbl, "CW spots");
-        lv_obj_set_style_text_color(rbn_lbl, lv_color_hex(SPOTS_COL_RBN), 0);
         lv_obj_set_style_text_font(rbn_lbl, &lv_font_montserrat_28, 0);
         lv_obj_align(rbn_lbl, LV_ALIGN_TOP_LEFT, 0, 114);
         s_check_rbn = make_drawer_checkbox(sec, scfg_spots->rbn_en, drawer_rbn_cb, NULL);
@@ -19858,7 +19850,6 @@ static void drawer_build(void)
         // 2026-11-06, same as RBN above - no second telnet connection any more.
         lv_obj_t *dxc_lbl = lv_label_create(sec);
         lv_label_set_text(dxc_lbl, "Phone spots");
-        lv_obj_set_style_text_color(dxc_lbl, lv_color_hex(SPOTS_COL_POTA), 0);
         lv_obj_set_style_text_font(dxc_lbl, &lv_font_montserrat_28, 0);
         lv_obj_align(dxc_lbl, LV_ALIGN_TOP_LEFT, 0, 166);
         s_check_cluster = make_drawer_checkbox(sec, scfg_spots->cluster_en, drawer_cluster_cb, NULL);
