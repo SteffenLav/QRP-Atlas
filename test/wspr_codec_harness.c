@@ -375,6 +375,46 @@ static void test_input_validation(void)
     }
 }
 
+/* Types 2 and 3 cannot be packed here, so the bits come from WSJT-X's own
+ * encoder (wsprsim_utils.c), and so do the hashes (nhash.c). */
+static void test_types_2_and_3(void)
+{
+    printf("-- 6. compound calls, 6-character grids, hashes --\n");
+    static const struct { uint8_t b[7]; int type; const char *call, *grid; int dbm; uint16_t hash; } v[] = {
+        { {0xF7,0x0C,0x23,0x8B,0x0D,0x19,0x40}, 1, "K1ABC",     "FN42",   37, 0 },
+        { {0xF7,0x0C,0x23,0x81,0x0E,0x99,0xC0}, 2, "PJ4/K1ABC", "",       37, 0 },
+        { {0xA8,0xC7,0x7E,0x58,0x4F,0x56,0x40}, 2, "DL/OZ1LAV", "",       23, 0 },
+        { {0xF7,0x0C,0x23,0x8D,0x4F,0x38,0x00}, 2, "K1ABC/P",   "",       30, 0 },
+        { {0xF7,0x0C,0x23,0x8D,0x4C,0xF5,0x80}, 2, "K1ABC/7",   "",       20, 0 },
+        { {0xA8,0xC7,0x7E,0x5D,0x52,0x33,0x00}, 2, "OZ1LAV/23", "",       10, 0 },
+        { {0xF7,0x6B,0xB1,0x48,0xB9,0x11,0x40}, 2, "G/M0XYZ",   "",        3, 0 },
+        { {0x88,0x24,0x7C,0x69,0xA2,0xE6,0x80}, 3, "<...>",     "FK52UD", 37, 19735 },
+        { {0xA3,0x67,0xD4,0x29,0x06,0xEA,0x00}, 3, "<...>",     "JO65DR", 23, 18487 },
+        { {0x43,0x93,0x83,0x03,0x2F,0x2F,0xC0}, 3, "<...>",     "AA00AA",  0, 6521 },
+    };
+    for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+        wspr_msg_bytes_t b;
+        wspr_message_t m;
+        memset(&b, 0, sizeof(b));
+        memcpy(b.dat, v[i].b, 7);
+        int pass = wspr_unpack_any(&b, &m) && m.type == v[i].type &&
+                   !strcmp(m.callsign, v[i].call) && !strcmp(m.grid, v[i].grid) &&
+                   m.power_dbm == v[i].dbm && (m.type != 3 || m.hash == v[i].hash);
+        printf("  %s  type %d '%s' '%s' %d dBm\n", pass ? "PASS" : "FAIL",
+               m.type, m.callsign, m.grid, m.power_dbm);
+        if (!pass) g_fail++;
+    }
+    static const struct { const char *call; uint16_t hash; } h[] = {
+        { "K1ABC", 6521 }, { "OZ1LAV", 18487 }, { "PJ4/K1ABC", 19735 },
+        { "OZ1LAV/23", 20640 }, { "G/M0XYZ", 15871 },
+    };
+    for (size_t i = 0; i < sizeof(h) / sizeof(h[0]); i++) {
+        int pass = wspr_call_hash(h[i].call) == h[i].hash;
+        printf("  %s  hash of %s\n", pass ? "PASS" : "FAIL", h[i].call);
+        if (!pass) g_fail++;
+    }
+}
+
 int main(void)
 {
     test_pack_unpack_roundtrip();
@@ -383,6 +423,7 @@ int main(void)
     test_full_pipeline();
     test_single_bit_error_correction();
     test_input_validation();
+    test_types_2_and_3();
 
     printf("\n%s (%d failure%s)\n", g_fail == 0 ? "ALL PASS" : "FAILED",
            g_fail, g_fail == 1 ? "" : "s");

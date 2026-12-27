@@ -442,6 +442,10 @@ specifically.
 
 ## Update — per-symbol reliability weighting: built, validated, shipped as a fallback
 
+> Removed from the decoder 2026-12-27: the soft and block paths find everything
+> it found. See `wspr-phase3-sensitivity.md`. The shared functions stay, because
+> the tests use them.
+
 Followed up directly on the fading finding above with a targeted (not
 generic) mechanism: **per-symbol** confidence weighting, distinct from
 both earlier soft-metric attempts which used one scale for the whole

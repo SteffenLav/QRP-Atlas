@@ -1,5 +1,6 @@
 /* Regression test for per-symbol reliability-weighted decoding
- * (wspr_fano_decode_weighted() + main/wspr_decode.c's try_weighted_decision()
+ * (wspr_fano_decode_weighted() + the try_weighted_decision() that was in
+ * main/wspr_decode.c until 2026-12-27, when the soft and block paths replaced it
  * logic, replicated here against the real decoder functions) - the
  * mechanism built to recover signals with real intra-transmission HF
  * fading (QSB), motivated by test/wspr_diag_candidate0.c's finding that

@@ -634,6 +634,33 @@ this change by it would have measured something the change does not touch: it
 barely moved (5959 -> 6274) while the filter work fell 4.6x. `wspr_filter_macs`
 counts the other half.
 
+## 2026-12-27: slow decodes, block detection, all message types
+
+17 recordings, 69 stations confirmed by `wsprd`, host build, 20 candidates,
+two passes: **33 found before, 46 after** (48 with 40 candidates). One decode
+is outside the reference, `5B4AHZ KM65`, and the old decoder had it too.
+
+What cost the stations, and what changed:
+
+- **Every message above 2000 Fano cycles was rejected.** Nine of those were
+  correct. Now a slow message must reach agree_soft 0.64; a quick one 0.58 as
+  before.
+- **Symbols were detected one at a time.** A second attempt now detects three
+  symbols coherently as one block.
+- **The time search started at 0 s.** It now starts at -1.5 s.
+- **Message types 2 and 3 were unknown** (`PJ4/K1ABC`, and a hashed call with a
+  6-character grid). A hash is shown as `<...>` until the full call was heard;
+  such a spot is never sent to WSPRnet or PSK Reporter.
+- The weighted path is gone: soft plus block find everything it found.
+
+False decodes: 25 files at 200 frequencies each, all agreement gates off, gave
+494 wrong messages. The highest agree_soft was 0.628. The lowest correct one
+that needs the strict limit had 0.653.
+
+The Fano search now stops at 1000 cycles per bit, was 20000.
+
+**Not measured on the Tab5 yet:** decode time per cycle and stations per hour.
+
 ## Reproducing
 
 Reference decoder, for the ground-truth list:

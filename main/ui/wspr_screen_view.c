@@ -1688,7 +1688,8 @@ static void arm_dial_push(const char *why)
  *   = 53 + 9 single spaces = 62. Full. Nothing more fits.
  *
  * Consequences worth knowing before editing this:
- *  - GRID is 4 because WSPR_SPOT_GRID_MAX is 5. A 6-char grid cannot arrive.
+ *  - GRID is 4. A type 3 message brings 6; the row shows the first 4 and the
+ *    distance uses all 6.
  *  - KM is 5 because the antipode is ~20000 km.
  *  - DRIFT is headed DRF: the word is 5 characters and the data is 3, and
  *    since ONE format string serves header and rows the column would have to
@@ -1849,7 +1850,9 @@ static void fmt_row(char *out, size_t n, const wspr_spot_t *sp, const char *utc)
     char sch[2] = { wspr_rx_mark_for_freq(sp->freq_hz, sp->cycle_utc), 0 };
     if (!sch[0]) sch[0] = ' ';
 
-    snprintf(out, n, ROW_FMT, sch, utc, sp->call, sp->grid, country_field(sp),
+    char grid4[W_GRID + 1];
+    snprintf(grid4, sizeof(grid4), "%.*s", W_GRID, sp->grid);
+    snprintf(out, n, ROW_FMT, sch, utc, sp->call, grid4, country_field(sp),
              bnd ? bnd : "", pwr, snr, hz, drift, dt, km);
 }
 

@@ -973,6 +973,10 @@ static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
      * The call is checked too: a window captured in simulation can be decoded
      * after it was switched off. */
     if (qs->sim_mode_en || wspr_sim_is_phantom(sp.call)) sp.sent = 1;
+    /* A type 3 message whose hash we cannot name is shown, never reported:
+     * there is no call to report. */
+    const bool unnamed = strcmp(sp.call, WSPR_CALL_UNKNOWN) == 0;
+    if (unnamed) sp.sent = 1;
     wspr_spots_add(&sp);
 
     /* PSK Reporter, as WSJT-X does for WSPR. Until 2026-12-13 only FT8/FT4
@@ -982,7 +986,7 @@ static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
      * transmitter's (the dial the spot was HEARD on + audio centre), not
      * whatever the hopper has tuned since. pskreporter_spot() applies the
      * on/off setting, the test-mode block and the callsign check. */
-    if (sp.dial_hz != 0 && snr_db != WSPR_SNR_UNKNOWN &&
+    if (!unnamed && sp.dial_hz != 0 && snr_db != WSPR_SNR_UNKNOWN &&
         strcasecmp(sp.call, qs->my_callsign) != 0) {
         const uint32_t tx_hz = sp.dial_hz +
             (uint32_t)lround((double)sp.freq_hz + 1.5 * 12000.0 / 8192.0);
@@ -1615,7 +1619,7 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
     int    tried_this_pass = 0;
     /* Callsigns already reported this cycle. A station re-decoded after its own
      * subtraction is the same reception report, not a second one. */
-    char seen[WSPR_MAX_CANDS][7];
+    char seen[WSPR_MAX_CANDS][WSPR_CALL_LEN];
     int nseen = 0;
     /* #360: one mark per candidate the search found, whether it decoded or not.
      * Seeded from the FIRST pass only - a later pass re-runs the finder over
@@ -1776,11 +1780,14 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
             continue;
         }
 
+        /* Two stations we cannot name are still two stations: those are told
+         * apart by their 6-character grid. */
+        const char *who = strcmp(r.callsign, WSPR_CALL_UNKNOWN) ? r.callsign : r.grid;
         int dup = 0;
         for (int k = 0; k < nseen; k++)
-            if (!strcmp(seen[k], r.callsign)) { dup = 1; break; }
+            if (!strcmp(seen[k], who)) { dup = 1; break; }
         if (dup) continue;
-        if (nseen < WSPR_MAX_CANDS) snprintf(seen[nseen++], 7, "%s", r.callsign);
+        if (nseen < WSPR_MAX_CANDS) snprintf(seen[nseen++], sizeof(seen[0]), "%s", who);
 
         /* Take it out of the audio so the next pass can see underneath it.
          * Done for EVERY accepted decode including the last pass's - the cost
@@ -1788,8 +1795,8 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
          * which signals are still present. */
         if (pass + 1 < WSPR_PASSES) {
             uint8_t tones[WSPR_NSYM];
-            if (wspr_tones_from_message(r.callsign, r.grid, r.power_dbm, tones) &&
-                wspr_subtract(pcm, CAP_SAMPLES, r.freq_hz,
+            wspr_tones_from_bits(&r.msg, tones);
+            if (wspr_subtract(pcm, CAP_SAMPLES, r.freq_hz,
                               r.best_dt_samples, tones) > 0) {
                 subtracted++;
                 if (nsubbed < WSPR_MAX_CANDS) subbed_hz[nsubbed++] = r.freq_hz;
