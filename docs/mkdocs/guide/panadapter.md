@@ -113,6 +113,8 @@ The gold line goes on marking the **dial** — which is where you transmit — s
 lines at once tells you transmit has not followed your receiver. Tuning anywhere by any
 means clears RIT, on the assumption that you have moved on.
 
+The PSK31/63, RTTY and Olivia pages have no RIT button. AFC follows the other station there.
+
 While RIT is armed, taps use a 10 Hz grid whatever the mode. The normal grid above exists
 to land the dial on a tidy frequency; RIT is a fine adjustment onto one caller's tone, and
 SSB's 500 Hz step would leave only a handful of usable offsets. The range is ±500 Hz —
@@ -249,9 +251,9 @@ Tap any item to open its selector:
 
 ### 4. Spectrum & Waterfall
 
-![Panadapter at 14.074 MHz](../img/panadapter-20m-ft8.png)
+![Panadapter at 7.074 MHz](../img/panadapter-40m-ft8.png)
 
-*The FT8 part of 20 m at zoom x1. The shaded area is the receive passband.*
+*The FT8 part of 40 m at zoom x2. The shaded area is the receive passband.*
 
 The **spectrum** shows signal power in dBm (default range −130 to −30 dBm) as a green curve with a dim fill. Each frame is smoothed per-bin with a running average — the **Smoothing** control in the drawer, 60% by default, where 0 is off and higher is smoother — which balances a stable picture against a snappy response to CW keying and SSB attack transients.
 

@@ -29,7 +29,7 @@ line dropping from it down to the frequency axis, so the line points at the
 frequency the station is on. The line is only 2 px wide, so the trace stays
 readable underneath.
 
-![A POTA spot, DJ2GMS, over the 40 m spectrum](../img/panadapter-40m.png)
+![Spots over the CW part of 40 m](../img/panadapter-40m.png)
 
 **Colour tells you what a spot means:**
 
