@@ -225,9 +225,9 @@ Tune are both refused rather than keying a radio you are holding.
 
 **Radio menus** — the QMX's own menu system on the Tab5's screen, so you do not have to
 reach the radio at all. Unlike the button above it, this does **not** stop the panadapter:
-it uses the radio's *second* USB serial port, so CAT keeps running while you are in the
-menus. You have to switch that port on once, on the radio — System config -> GPS & Ser.
-ports -> USB serial ports -> 2. For a QMX+ with no control panel this is the only way into
+it uses the radio's *second* USB serial port, so the spectrum keeps running while you are in
+the menus. The Tab5 pauses its CAT polling until you close them. You have to switch that port
+on once, on the radio — Configuration -> System config -> GPS & Ser. ports -> USB serial ports -> 2. For a QMX+ with no control panel this is the only way into
 its menus. See [Radio Menus](radio-menus.md).
 
 ## Operator Info

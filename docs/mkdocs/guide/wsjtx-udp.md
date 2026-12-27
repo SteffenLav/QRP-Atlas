@@ -10,6 +10,8 @@ It is **off until you give it an address.**
 - **In the browser:** menu, **WSJT-X UDP**.
 - **By API:** `{"action":"wsjtx_udp","host":"192.168.1.20","port":2237}`. An empty `host` turns it off. Without a host the call returns the stored address.
 
+![The WSJT-X UDP window with a PC address and port](../img/wsjtx-udp.png)
+
 Set the receiving program to listen for WSJT-X on the same port. The Tab5 and the PC must be on the same network.
 
 ## What is sent

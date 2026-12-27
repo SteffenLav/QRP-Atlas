@@ -49,15 +49,7 @@ more.
 
 ## How to connect it
 
-```text
-Tab5 USB-A port
-  └── USB hub
-        ├── Radio            (your usual data cable)
-        ├── mouse receiver
-        └── keyboard receiver  (or one combined receiver)
-
-Tab5 USB-C port ── power supply, 5 V 2 A (as before)
-```
+![Radio, mouse receiver and keyboard receiver in a USB hub on the USB-A port of the Tab5](../img/usb-hub.png)
 
 Connect it in this order:
 

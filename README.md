@@ -1243,8 +1243,8 @@ power always owns the radio there.
 ## Radio menus
 
 *(QMX and QMX+ only. A QDX has no menus.)* The QMX's own menu system, on the Tab5's screen, over the radio's **second** USB
-serial port — so CAT keeps running and the panadapter does not stop. Switch that
-port on once, on the radio: **System config → GPS & Ser. ports → USB serial
+serial port, so the panadapter does not stop. The Tab5 pauses its CAT polling until you close
+the menus. Switch that port on once, on the radio: **Configuration → System config → GPS & Ser. ports → USB serial
 ports → 2**. For a QMX+ with no control panel this is the only way into its
 menus.
 

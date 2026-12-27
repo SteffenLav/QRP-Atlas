@@ -161,13 +161,13 @@ def qdx():
                    (x+100, y+164, -20), (x+288, y+137), "USB-A to USB-B cable", "9 V or 12 V, as built")
 
 
-def main():
+def render(jobs):
     exe = next((p for p in (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                             r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") if os.path.exists(p)), None)
     if not exe:
         sys.exit("no Chrome or Edge")
     OUT.mkdir(exist_ok=True)
-    for name, fn in (("connect-qmx", qmx), ("connect-qmx-plus", qmxp), ("connect-qdx", qdx)):
+    for name, fn in jobs:
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "a.html"
             f.write_text("<style>body{margin:0}</style>" + svg(fn()), encoding="utf-8")
@@ -179,4 +179,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    render((("connect-qmx", qmx), ("connect-qmx-plus", qmxp), ("connect-qdx", qdx)))
