@@ -1175,6 +1175,10 @@ mode you had before.
 **To stop it**, press **Stop**. Closing the window on the Tab5 also stops the sweep. In the
 browser, closing the panel stops a sweep that you started there.
 
+![SWR sweep window with a finished sweep of the 20 m band](../img/swr-sweep.png)
+
+*The measurements in this picture are example data.*
+
 **How to read the graph:**
 
 - The line above the graph gives the **best SWR** and its frequency. On the Tab5 it also gives the
