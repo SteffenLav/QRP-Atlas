@@ -37,9 +37,9 @@ That slow rhythm is why the page looks calm compared with the FT8 screen. There 
 
 ### 2. Reading the page
 
-![WSPR page on 20 m](../img/wspr-page.png)
+![WSPR page on 40 m](../img/wspr-page.png)
 
-*The WSPR page on 20 m, before the first decode.*
+*The WSPR page on 40 m with five stations heard.*
 
 The browser's WSPR list carries the same columns, and from **v1.20.2** that
 includes **BAND** - it was on the Tab5 and not in the browser. It matters most
