@@ -562,7 +562,15 @@ You need **two** USB connections, and the cable to the radio is the one people g
 | **Tab5 → radio** | **USB-A** (host) | Full data cable: **USB-A → USB-C** for a QMX or QMX+, **USB-A → USB-B** for a QDX | I/Q audio (UAC) + CAT (CDC-ACM) |
 | **Tab5 → power** | **USB-C** | Any USB-C power cable (5 V / 2 A+) | Power |
 
-> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the Tab5 powers the radio but sees no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
+Find your radio below. All three radios need their own supply.
+
+![Cables between the Tab5 and a QMX](docs/mkdocs/img/connect-qmx.png)
+
+![Cables between the Tab5 and a QMX+](docs/mkdocs/img/connect-qmx-plus.png)
+
+![Cables between the Tab5 and a QDX](docs/mkdocs/img/connect-qdx.png)
+
+> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the plug fits but the Tab5 gets no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
 
 **Power-on order matters.** Turn the **Tab5 on first** and let it finish loading. The **Modes page** opens, and its status line says **Starting... keep the transceiver off**. When it changes to **Turn on or reboot your transceiver now**, turn the **radio on**. The line then says **Transceiver connected**. Tap **Panadapter** to see the spectrum. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
 
@@ -571,6 +579,8 @@ Once flashed you can power the Tab5 from any 5 V/2 A USB-C source or the interna
 ### Step 3 — Find your way around
 
 The Tab5 always starts on the **Modes page**: 12 tiles, one for each mode. Tap a tile to open it. The gold dot marks the mode that you used last. The browser shows the same page.
+
+![The Modes page](docs/mkdocs/img/modes-page.png)
 
 The whole app is driven by **one-finger swipes from the screen edges** and **taps on the top bar**. The settings drawer is always one swipe away — no hunting for hidden menus.
 

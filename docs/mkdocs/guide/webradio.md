@@ -9,6 +9,8 @@ untouched while you listen.
 
 Swipe ← from the right edge for the settings drawer, then tap **Web Radio**.
 
+![The Web radio window](../img/web-radio.png)
+
 **The radio plays only while its window is open.** Closing the window (the
 **X** at the top) stops the stream at once. The player did keep playing in the
 background before, and that slowed list scrolling on other screens.

@@ -8,6 +8,8 @@ Access the panadapter remotely from any browser on your WiFi network.
 2. Open your browser to **`http://qmx.local`** (with a QDX: **`http://qdx.local`**)
 3. You'll see the same spectrum and waterfall as the Tab5
 
+![The Modes page in the browser](../img/web-modes.png)
+
 No installation, no configuration, and **no IP address to write down**.
 
 > **Why a name and not an address.** The Tab5 picks its own network - it remembers
@@ -463,6 +465,8 @@ keyed. Stopping Tune from the QMX's own front panel is honoured too.
 
 The **Settings** button in the bottom bar edits the
 things you *type* - which is exactly what the Tab5's touchscreen is worst at:
+
+![The Settings window in the browser](../img/web-settings.png)
 
 - **Your callsign and grid.** Previously reachable from a browser only by
   downloading the config file, editing it and uploading it back.

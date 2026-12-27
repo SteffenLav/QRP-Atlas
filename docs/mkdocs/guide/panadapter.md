@@ -287,6 +287,8 @@ The **waterfall** runs newest row at the top, in a thermal SDR palette (black ->
 
 Tap the **frequency** on the top bar to open the keypad. Enter frequency in MHz format:
 
+![The frequency keypad](../img/frequency-keypad.png)
+
 - **14.074** for 14.074 MHz
 - **1.832** for 1.832 MHz
 - **14.074.250** for 14,074,250 Hz — a third group is hertz within the kilohertz

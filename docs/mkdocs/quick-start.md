@@ -69,6 +69,14 @@ You need **two USB connections**:
 | Tab5 <- radio | USB-A (host) | **Data cable**: USB-A to USB-C (QMX, QMX+) or USB-A to USB-B (QDX) | I/Q audio + CAT control |
 | Tab5 <- Power | USB-C | Any USB-C power cable | 5V power |
 
+Find your radio below. All three radios need their own supply.
+
+![Cables between the Tab5 and a QMX](img/connect-qmx.png)
+
+![Cables between the Tab5 and a QMX+](img/connect-qmx-plus.png)
+
+![Cables between the Tab5 and a QDX](img/connect-qdx.png)
+
 ⚠️ **Cable gotcha:** Many USB-C cables are charge-only. If the spectrum stays flat and the top bar shows `Band: ---`, you have a charge-only cable. Swap it for one you know does data (USB stick, phone sync, etc.).
 
 ## Step 4: Power On
@@ -77,6 +85,8 @@ You need **two USB connections**:
 2. **Wait for the Tab5 to settle before switching the radio on.** The start-up screen shows the QRP-Atlas name, then the **Modes page** opens. Its status line says **Starting... keep the transceiver off**.
 3. **Radio last** — turn on the radio when the line says **Turn on or reboot your transceiver now**. It changes to **Transceiver connected** when the radio answers. On the other pages the same prompt reads **Now turn on or reboot QMX or QDX**.
 4. Tap **Panadapter**. The top bar shows Band / Mode / BW, and the spectrum starts
+
+![The Modes page after start-up: turn the radio on now](img/modes-page.png)
 
 !!! warning "Don't switch the radio on while the Tab5 is still starting up"
 
@@ -135,6 +145,8 @@ The entire app runs on **edge swipes and taps on the top bar**:
 | Swipe ← from **right edge** | Open settings drawer |
 | Swipe ↑ from **bottom edge** | Open memory channel picker |
 | Tap any **top bar item** | Open that item's selector (Freq, Mode, BW, etc.) |
+
+![The settings drawer on its Favourites page](img/drawer-favourites.png)
 
 You'll see faint "breathing" grip handles on the edges — they show you where to swipe. A tap on the left, right or bottom grip opens the same thing as the swipe.
 

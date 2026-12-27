@@ -32,6 +32,10 @@ A mode that a QDX can only receive opens as usual. The tile says **Receive only 
 
 The radio's own firmware must be **1.03.002 or newer**. Read the version on the radio's display when you switch it on. Everything up to and including **1.04.010** works. AM and Antenna Tune need firmware 1.04.
 
+![Cables between the Tab5 and a QMX](../img/connect-qmx.png)
+
+![Cables between the Tab5 and a QMX+](../img/connect-qmx-plus.png)
+
 Do not use **1.04.011** yet. See [Quick Start](../quick-start.md) for the reason.
 
 A QMX covers the bands it was built for. A QMX+ covers 160 m to 6 m.
@@ -47,6 +51,8 @@ QDX support comes from the work of Mark Hammond N8MH, who also tested it on the 
 3. Switch the Tab5 on and wait until the Modes page says **Turn on or reboot your transceiver now**.
 4. Switch the QDX on.
 5. Open the settings drawer and set **QDX model (transmit bands)**.
+
+![Cables between the Tab5 and a QDX](../img/connect-qdx.png)
 
 The Tab5 sets the radio to I/Q mode. If it cannot confirm this, a banner says **QDX IQ mode not confirmed**. Switch the QDX off and on.
 

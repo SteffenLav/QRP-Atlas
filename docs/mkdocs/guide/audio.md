@@ -253,6 +253,10 @@ Tap the **S-meter** in the top bar, or open the settings drawer → **Audio** an
 - **Sound** — AGC ceiling, attack and release, and Binaural CW with Width, Blend and Overlap
 - **Input** — the audio source, the line-in gain and a level meter
 
+![The Sound tab of the Audio window](../img/audio-sound.png)
+
+![The Input tab of the Audio window](../img/audio-input.png)
+
 While RX audio is on, the Tab5 holds off **SelfSpotter**, **RBN**, **DX cluster** and **PSK Reporter — who hears me**, because they need the same memory. **POTA / SOTA spots** and your own reports to PSK Reporter keep running.
 
 **The SelfSpotter window owns the board while it is open.** When you open it, the Tab5 suspends the speaker for that time, so the spot feeds can run. When you leave it, the speaker comes back. This is for the session only and is not saved. A **browser that listens** is not touched: while a browser listens, the feeds stay held off, and the SelfSpotter banner says *Spots held off while a browser is listening - close the web audio to collect spots*.

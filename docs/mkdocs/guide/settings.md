@@ -15,6 +15,10 @@ or WSPR page there is also a page for that mode. The settings are on cards.
 Tap the star on a card to put it on **Favourites**. Hold a card there and drag it to change
 the order.
 
+![The settings drawer, Favourites page](../img/drawer-favourites.png)
+
+![The settings drawer, Station page](../img/drawer-station.png)
+
 ## Basic and Advanced
 
 The button at the top chooses how much of each page you see. It reads **BASIC** or **ADVANCED**; tapping it
@@ -232,6 +236,8 @@ its menus. See [Radio Menus](radio-menus.md).
 
 Tap **WiFi setup** in the settings drawer to open the WiFi window.
 
+![The settings drawer, Network page](../img/drawer-network.png)
+
 **WiFi On/Off** — the WiFi icon button in the WiFi window (shown with a diagonal red slash when off). Toggling it takes effect immediately — off disconnects and stays off; on reconnects right away. Turning WiFi off is useful for field operation (no WiFi overhead, extended battery life).
 
 **SSID** — Your WiFi network name. Tap **Scan** to list nearby networks and pick one (as of v1.3.6 this also works when your stored network is out of range — hotels, POTA sites — where it previously always reported "No networks found").
@@ -278,6 +284,8 @@ which also covers setting the seconds — the part that matters with no WiFi and
 **Unit GPS (PORT.A)** — not set here. Choose it under **Device -> [Port mode](#port-mode-porta)**, since the first question is what is plugged into the connector. When it is on, it beats the QMX's GPS and SNTP while it has a fresh lock, and it is the only offline source that also gives the date. See [Unit GPS Time Source](time-sync.md#unit-gps-time-source-porta).
 
 ## Display
+
+![The settings drawer, Display page](../img/drawer-display.png)
 
 **Flip 180°** — Invert the display for upside-down mounting or cable routing.
 
@@ -399,6 +407,8 @@ upper limit was 500 Hz low, which made the correct WSPR frequency look illegal.
     itself there, and the Tab5 is not in that path.
 
 ## Battery Care
+
+![The settings drawer, System page](../img/drawer-system.png)
 
 **Charge Limit** — Optionally stop charging once the battery reaches a set percentage (default **80%**), to reduce long-term wear on the pack. Enable it and choose the target in the settings drawer; charging restarts automatically if the level later falls well below the target (5% hysteresis). Leave it off to always charge to 100%.
 
@@ -1051,6 +1061,8 @@ browser, or a card reader) and restore it with **ADIF restore ↑**.
 
 *The drawer now lists the station sections in this order: **Activation (POTA, SOTA etc...)**, **Log a contact**, **Callsign & Grid square**, **Web radio**.*
 
+![The Activation window](../img/activation.png)
+
 When you are activating a park, a summit, a nature reserve or a castle, every
 contact you make has to be logged as belonging to **that reference** — it is
 what the programme reads to credit the activation, for you and for the people
@@ -1209,6 +1221,8 @@ Reporter requests.
 FT8, FT4 and JS8 log themselves — every field is exchanged, so there is nothing
 to type. **CW and phone are not like that**, and until now there was no way to
 get them into the log at all *(Gyula HA3HZ, Brian KB9WFS)*.
+
+![The Log a contact window](../img/log-a-contact.png)
 
 Open the settings drawer and tap **Log a contact (CW/SSB)**, or use keyboard
 shortcut **26**. On the Panadapter page, the **Log** button at the top right of

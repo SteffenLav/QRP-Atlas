@@ -71,6 +71,12 @@ See [CLAUDE.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/CLAUDE.md
 
 ## Cables
 
+![Cables between the Tab5 and a QMX](../img/connect-qmx.png)
+
+![Cables between the Tab5 and a QMX+](../img/connect-qmx-plus.png)
+
+![Cables between the Tab5 and a QDX](../img/connect-qdx.png)
+
 ```qmxdiagram
 type: flow
 title: What plugs into what
@@ -79,7 +85,7 @@ node: QMX, QMX+ or QDX - the receiver and the PA. Everything on the air happens 
 node: ONE USB cable carries both services
 branch: USB-A at the Tab5, which is the HOST, to USB-C at a QMX or USB-B at a QDX
 branch: data lines required - a charge-only lead looks plugged in and does nothing
-branch: 3 m or less. It also carries 5 V, which is optional for the radio
+branch: 3 m or less. The radio has its own supply, 9 V or 12 V as built
 node: M5Stack Tab5 - spectrum, waterfall, decoding and the web UI
 branch: CAT commands out, I/Q audio back, over that same cable
 branch: separately powered from USB-C, 5 V at 2 A minimum
@@ -96,7 +102,7 @@ look plugged in and do nothing.
 
 - **Type**: USB-A (Tab5 host) -> USB-C (QMX, QMX+) or USB-B (QDX)
 - **Data lines**: Required (not charge-only)
-- **Power**: Carries 5 V to a QMX (optional; a QMX can be separately powered). A QDX needs its own supply
+- **Power**: The radio needs its own supply, 9 V or 12 V as built
 - **Cable quality**: 3 m or less recommended (signal integrity)
 
 ### Tab5 <- Power

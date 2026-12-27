@@ -211,6 +211,14 @@ foreach ($c in $chapters) {
     # Inject guide file content if available
     if ($c.GuideFile -and (Test-Path $c.GuideFile)) {
         $guideContent = (Get-Content -Raw -Encoding UTF8 $c.GuideFile) -replace "`r`n", "`n"
+        # The page paths are relative to docs/mkdocs/<dir>/, the PDF's HTML is in docs/.
+        # A path that does not resolve prints as a broken-image icon (2026-12-27), so stop.
+        $guideContent = $guideContent -replace '\]\((?:\.\./)?img/', '](mkdocs/img/'
+        foreach ($m in [regex]::Matches($guideContent, '\]\((mkdocs/img/[^)]+)\)')) {
+            if (-not (Test-Path (Join-Path $docsDir $m.Groups[1].Value))) {
+                throw "Missing picture $($m.Groups[1].Value) in $($c.GuideFile)"
+            }
+        }
 
         # Before anything else, so the heading passes below never see an
         # admonition's indented body (TODO #364).

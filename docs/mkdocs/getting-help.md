@@ -61,6 +61,8 @@ stray touch cannot navigate the radio out from under you. Exit puts them back.
 The second drawer button opens a short list headed **"What do you need help
 with?"**. Every row is written the way you would say it out loud:
 
+![The Need guidance window](img/need-guidance.png)
+
 ```
 My radio is not showing up
 Nothing appears in the decode list
