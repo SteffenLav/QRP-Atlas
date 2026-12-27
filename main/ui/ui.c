@@ -19412,7 +19412,7 @@ static void drawer_build(void)
             // Name the address, so the operator can see whether it is the one
             // they meant before deciding to throw it away.
             static char hdr_txt[48];
-            snprintf(hdr_txt, sizeof(hdr_txt), "Static IP: %s", sip);
+            snprintf(hdr_txt, sizeof(hdr_txt), "Static IP:\n%s", sip);
             lv_label_set_text(hdr, hdr_txt);
             lv_obj_set_style_text_color(hdr, lv_color_hex(0xA0E0A0), 0);
             lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
@@ -19512,7 +19512,7 @@ static void drawer_build(void)
         lv_label_set_long_mode(il_note, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(il_note, DRAWER_W - 80);
         lv_label_set_text(il_note,
-            "The web API can key the radio and has no password. On, a transmit "
+            "The web API can key the radio without a password. On, a transmit "
             "request from outside this network is refused. Not a login - "
             "anyone on this WiFi still passes.");
         lv_obj_set_style_text_color(il_note, lv_color_hex(UI_COLOR_TEXT_MUTED), 0);
