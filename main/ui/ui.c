@@ -24039,12 +24039,15 @@ static lv_obj_t *mb_label(lv_obj_t *p, int x, int y, const lv_font_t *f, uint32_
 #define MB_ART_Y   64
 #define MB_ART_H   44
 #define MB_ART_W  148
-extern const lv_image_dsc_t g_mode_art_ft8, g_mode_art_wefax;
+extern const lv_image_dsc_t g_mode_art_ft8, g_mode_art_wefax, g_mode_art_sstv;
 
-static void mb_photo(lv_obj_t *tile, int x, int y, const lv_image_dsc_t *src)
+/* An icon from tools/gen_mode_art.py: an A8 mask, drawn in the group colour. */
+static void mb_art_img(lv_obj_t *tile, int x, int y, const lv_image_dsc_t *src, uint32_t colour)
 {
     lv_obj_t *im = lv_image_create(tile);
     lv_image_set_src(im, src);
+    lv_obj_set_style_image_recolor(im, lv_color_hex(colour), 0);
+    lv_obj_set_style_image_recolor_opa(im, LV_OPA_COVER, 0);
     lv_obj_set_pos(im, x, y);
 }
 
@@ -24073,9 +24076,8 @@ static void mb_art(lv_obj_t *tile, int m)
         for (int i = 0; i < 4; i++) { mb_box(tile, x, y0 + 18, W2[i], 8, c, LV_OPA_COVER, 3); x += W2[i] + 5; }
         break;
     }
-    /* Real pictures (operator, 2026-12-27), see tools/gen_mode_art.py. */
     case LD_M_FT8: case LD_M_FT4:   /* FT4 shows the same picture (operator) */
-        mb_photo(tile, x0, y0, &g_mode_art_ft8);
+        mb_art_img(tile, x0, y0, &g_mode_art_ft8, c);
         break;
     case LD_M_WSPR: {
         static const uint8_t X[3] = { 30, 82, 124 };
@@ -24086,22 +24088,11 @@ static void mb_art(lv_obj_t *tile, int m)
         break;
     }
     case LD_M_WEFAX:
-        mb_photo(tile, x0, y0, &g_mode_art_wefax);
+        mb_art_img(tile, x0, y0, &g_mode_art_wefax, c);
         break;
-    case LD_M_SSTV: {
-        lv_obj_t *f = mb_box(tile, x0, y0, MB_ART_W, MB_ART_H, c, LV_OPA_10, 6);
-        lv_obj_set_style_border_color(f, lv_color_hex(c), 0);
-        lv_obj_set_style_border_width(f, 2, 0);
-        mb_box(tile, x0 + 112, y0 + 8, 14, 14, c, LV_OPA_COVER, LV_RADIUS_CIRCLE);   /* sun */
-        static lv_point_precise_t ridge[] = { {6, 38}, {32, 14}, {52, 30}, {80, 10}, {106, 38} };
-        lv_obj_t *ln = lv_line_create(tile);
-        lv_line_set_points(ln, ridge, 5);
-        lv_obj_set_pos(ln, x0 + 4, y0 + 2);
-        lv_obj_set_style_line_width(ln, 4, 0);
-        lv_obj_set_style_line_color(ln, lv_color_hex(c), 0);
-        lv_obj_set_style_line_rounded(ln, true, 0);
+    case LD_M_SSTV:
+        mb_art_img(tile, x0, y0, &g_mode_art_sstv, c);
         break;
-    }
     default: {  /* RTTY, PSK31/63, OLIVIA, JS8, NAVTEX: lines of text */
         static const uint8_t W[3] = { 148, 108, 132 };
         for (int i = 0; i < 3; i++) mb_box(tile, x0, y0 + 6 + i * 14, W[i], 6, c, i ? LV_OPA_60 : LV_OPA_COVER, 3);
