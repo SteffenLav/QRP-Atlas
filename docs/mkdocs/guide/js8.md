@@ -20,9 +20,9 @@ On the Tab5 you can also **tap the big MODE label** in the left pane while JS8 i
 
 ### 2. The three-pane JS8 panel
 
-![JS8 page on 20 m](../img/js8-page.png)
+![JS8 page on 40 m](../img/js8-page.png)
 
-*The JS8 page on 20 m, before the first decode.*
+*The JS8 page on 40 m with messages from two stations.*
 
 **From v1.23.0 you no longer switch between views.** With JS8 selected the
 right pane shows all three at once, top to bottom *(Ryan KK6DZB)*:
