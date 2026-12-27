@@ -6415,9 +6415,16 @@ static void rit_pill_sync(void)
     /* A QDX refuses RIT. Disarm too: armed on a QMX that was then swapped for a
      * QDX, every spectrum tap would go to a RIT nobody can see. */
     const bool no_rit = cat_is_qdx();
-    if (no_rit) s_rit_armed = false;
+    /* No RIT on the keyboard and picture pages (operator, 2026-12-28): AFC
+     * follows the other station, and RIT would move receive off our own
+     * transmit frequency. Disarmed too, or a tap would set a RIT nobody sees.
+     * An offset that IS engaged (from the browser, or carried in) still shows
+     * on the pages that have this corner free, so it can be cleared. */
+    const bool kbd_page = (ui_mode_get() == UI_MODE_RTTY);
+    if (no_rit || kbd_page) s_rit_armed = false;
 
     bool want_hidden = no_rit || (ui_mode_get() == UI_MODE_FT8) || s_drawer_open ||
+                       (kbd_page && rit_now == 0) ||
                        /* WeFax, SSTV and NavTex put their own lists in this corner */
                        (ui_mode_get() == UI_MODE_RTTY &&
                         (rtty_variant() == RTTY_VAR_WEFAX || rtty_variant() == RTTY_VAR_SSTV ||

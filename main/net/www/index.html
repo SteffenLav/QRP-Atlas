@@ -10455,6 +10455,7 @@ async function tick() {
           const pill = document.getElementById("pill-" + id);
           if (pill) pill.style.display = TOP_PILL_HIDDEN[id] ? "none" : "";
         }
+        if (TOP_PILL_HIDDEN.rit) ritArmed = false;   /* never armed out of sight */
         updateRitParkPill();   /* Park follows RIT's screen rule */
       }
       /* Mode is its own rule, not folded into the list above: it hides on
@@ -12352,7 +12353,9 @@ function updateRitParkPill() {
      a parked one to put back. A control that says "nothing" all day trains
      you to stop reading it - the same rule the activation pill follows. */
   const canPark    = !!lastRitHz;
-  const canRestore = !canPark && !!lastRitParkedHz;
+  /* No Restore on the keyboard pages, they have no RIT. Park stays: it is the
+     only way here to stand down an offset that is still engaged. */
+  const canRestore = !canPark && !!lastRitParkedHz && lastScreen !== "rtty";
   /* Never on a decode page: RIT itself is hidden there (TOP_PILL_HIDDEN). */
   const decodePage = lastScreen === "ft8" || lastScreen === "wspr";
   pill.style.display = (!decodePage && (canPark || canRestore)) ? "" : "none";
