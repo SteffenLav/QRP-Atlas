@@ -46,7 +46,7 @@ Sizes are exact for `CAP_SAMPLES` = 1,440,000 (120 s at 12 kHz).
 
 | Buffer | Bytes | Notes |
 |---|---|---|
-| `cap` float capture | 5,760,000 | no longer freed per cycle |
+| `s_cap[]` float capture | 5,760,000 in 22 segments of 256 KB | taken last (2026-12-28), no longer freed per cycle |
 | `s_pcm[0]` int16 window | 2,880,000 | unchanged |
 | decoder arena (`wspr_decode_scratch_init`) | 3,111,008 in 4 blocks, largest 1,311,008 | R0 = search cfg, built once; R1-R3 each shared by one search buffer and one stage buffer |
 | waterfall | ~340,000 | now first allocated at entry |
@@ -57,6 +57,21 @@ Sizes are exact for `CAP_SAMPLES` = 1,440,000 (120 s at 12 kHz).
 The total is the same peak the old code needed whenever a decode overlapped a
 capture. The difference: it is taken once, while the heap is clean, and either
 fits or the page says so at entry with the numbers.
+
+## 2026-12-28: enough free, no hole (0add33fb, bench1)
+
+The receiver did not start after a tour of all pages: with the 5.76 MB capture
+held, 7897 KB was free and the largest block was 2624 KB; the window needs
+2812 KB. 111 failures in one boot, on every visit. The same message is in the
+capture for ee56e712 (largest 2240 KB), so it is older than the malloc change
+of 97c82606.
+
+Fix: the capture is 22 segments of 256 KB (`CAP_AT`, `dsp_ft8_capture_begin_seg`).
+Order: window, decoder arena, capture segments. The largest block the page needs
+is now 2.88 MB, not 5.76 MB, and it is taken first.
+
+Second fix, same place: a visit does not start while the tasks of the last one
+are still closing (`rx_still_closing`). They share these buffers and the queue.
 
 ## Second version rebuilt the twiddles every search (28891b06) - about 1.3 s
 

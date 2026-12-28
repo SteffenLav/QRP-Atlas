@@ -5059,16 +5059,23 @@ static esp_err_t cmd_handler(httpd_req_t *req)
          * restarts the low-water mark, so "min" then belongs to what ran after
          * it and not to the whole boot. ⚠ The periodic HEAP log's min= follows
          * the same mark. No largest-free-block here: that walks the heap with
-         * interrupts off. */
+         * interrupts off. {"psram":true} asks for it, for PSRAM only: free
+         * memory does not show fragmentation (WSPR, 2026-12-28). */
+        const bool ps = cJSON_IsTrue(cJSON_GetObjectItem(root, "psram"));
         if (cJSON_IsTrue(cJSON_GetObjectItem(root, "mark"))) {
             heap_caps_monitor_local_minimum_free_size_stop();   /* FAIL if not running: fine */
             heap_caps_monitor_local_minimum_free_size_start();
         }
-        char body[128];
-        snprintf(body, sizeof body, "{\"ok\":true,\"free\":%u,\"min\":%u,\"dma\":%u}",
+        char body[160];
+        int n = snprintf(body, sizeof body, "{\"ok\":true,\"free\":%u,\"min\":%u,\"dma\":%u",
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_free_size(MALLOC_CAP_DMA));
+        if (ps)
+            n += snprintf(body + n, sizeof body - n, ",\"psram\":%u,\"psram_largest\":%u",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+        snprintf(body + n, sizeof body - n, "}");
         httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req, body);
         cJSON_Delete(root);

@@ -387,6 +387,10 @@ static void time_base_check(int64_t now)
 }
 
 static float *s_ft8_dst    = NULL;
+/* A segmented destination (WSPR): segments of 2^s_ft8_seg_shift floats. NULL
+ * when the destination is the one contiguous s_ft8_dst. */
+static float *const *s_ft8_seg = NULL;
+static unsigned      s_ft8_seg_shift = 0;
 static volatile int s_ft8_idx    = 0;   // decimated samples copied into dst so far
 static int    s_ft8_target = 0;
 static volatile bool s_ft8_active = false;
@@ -434,6 +438,28 @@ static int64_t  s_ft8_last_log_us = 0;
 // and progress() drains newly-produced samples into dst, so the window is
 // anchored to the UTC boundary rather than to when ft8_task woke to arm.
 
+// Write n floats at sample dst_off of the armed destination, or zeros when src
+// is NULL. The only place that knows whether the destination is segmented.
+static void ft8_dst_put(uint32_t dst_off, const float *src, uint32_t n)
+{
+    while (n > 0) {
+        float   *d;
+        uint32_t take = n;
+        if (s_ft8_seg) {
+            const uint32_t len = 1u << s_ft8_seg_shift;
+            const uint32_t at  = dst_off & (len - 1u);
+            if (take > len - at) take = len - at;
+            d = s_ft8_seg[dst_off >> s_ft8_seg_shift] + at;
+        } else {
+            d = &s_ft8_dst[dst_off];
+        }
+        if (src) { memcpy(d, src, take * sizeof(float)); src += take; }
+        else       memset(d, 0, take * sizeof(float));
+        dst_off += take;
+        n       -= take;
+    }
+}
+
 // Copy `n` decimated samples starting at absolute ring position `from_abs` into
 // s_ft8_dst[dst_off ..], handling the ring wrap.
 static void ft8_ring_copy_to_dst(uint32_t from_abs, uint32_t n, uint32_t dst_off)
@@ -441,10 +467,11 @@ static void ft8_ring_copy_to_dst(uint32_t from_abs, uint32_t n, uint32_t dst_off
     uint32_t rpos  = from_abs % FT8_PRE_CAP;
     uint32_t first = FT8_PRE_CAP - rpos;
     if (first > n) first = n;
-    memcpy(&s_ft8_dst[dst_off], &s_ft8_pre[rpos], first * sizeof(float));
-    if (n > first)
-        memcpy(&s_ft8_dst[dst_off + first], &s_ft8_pre[0], (n - first) * sizeof(float));
+    ft8_dst_put(dst_off, &s_ft8_pre[rpos], first);
+    if (n > first) ft8_dst_put(dst_off + first, &s_ft8_pre[0], n - first);
 }
+
+static esp_err_t ft8_capture_arm(uint32_t target_samples, uint32_t backfill_samples);
 
 // Arm capture. dst MUST point to >= target_samples floats in PSRAM and stay
 // valid until finish() returns. backfill_samples = how many decimated samples
@@ -454,7 +481,24 @@ esp_err_t dsp_ft8_capture_begin(float *dst, uint32_t target_samples,
                                 uint32_t backfill_samples)
 {
     if (!dst || !s_ft8_pre) return ESP_ERR_INVALID_ARG;
-    s_ft8_dst    = dst;
+    s_ft8_seg = NULL;
+    s_ft8_dst = dst;
+    return ft8_capture_arm(target_samples, backfill_samples);
+}
+
+esp_err_t dsp_ft8_capture_begin_seg(float *const *seg, unsigned seg_shift,
+                                    uint32_t target_samples,
+                                    uint32_t backfill_samples)
+{
+    if (!seg || !seg[0] || !s_ft8_pre) return ESP_ERR_INVALID_ARG;
+    s_ft8_dst       = seg[0];      /* only tested for NULL while s_ft8_seg is set */
+    s_ft8_seg       = seg;
+    s_ft8_seg_shift = seg_shift;
+    return ft8_capture_arm(target_samples, backfill_samples);
+}
+
+static esp_err_t ft8_capture_arm(uint32_t target_samples, uint32_t backfill_samples)
+{
     s_ft8_target = (int)target_samples;
 
     __sync_synchronize();
@@ -554,7 +598,7 @@ esp_err_t dsp_ft8_capture_finish(uint32_t timeout_ms)
         return ESP_ERR_TIMEOUT;     // genuine audio failure — skip decode
     }
     if (got < s_ft8_target) {
-        memset(&s_ft8_dst[got], 0, (size_t)(s_ft8_target - got) * sizeof(float));
+        ft8_dst_put((uint32_t)got, NULL, (uint32_t)(s_ft8_target - got));
     }
     ESP_LOGD(TAG, "FT8 capture: %d/%d samples (padded tail)", got, s_ft8_target);
     return ESP_OK;
