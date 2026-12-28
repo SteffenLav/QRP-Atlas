@@ -367,8 +367,22 @@ static void t_submode_mark(void)
               L[r][JS8_PAGE_COL_SUBMODE]);
 }
 
+static void t_own_message(void)
+{
+    printf("a message we sent reads as ours\n");
+    js8_chat_msg_t m = mk(NOW, 750, "", "HB OZ1LAV JO65", true, true);
+    m.mine = true;
+    js8_page_render(&m, 1, NOW, L, M);
+    CHECK(L[0][0] == '>', "flag '%c', want '>'", L[0][0]);
+    CHECK(strncmp(&L[0][JS8_PAGE_COL_SENDER], "TX       ", 9) == 0,
+          "call column '%.9s'", &L[0][JS8_PAGE_COL_SENDER]);
+    CHECK(strncmp(&L[0][JS8_PAGE_COL_TEXT], "HB OZ1LAV JO65", 14) == 0,
+          "text '%.14s'", &L[0][JS8_PAGE_COL_TEXT]);
+}
+
 int main(void)
 {
+    t_own_message();
     t_no_title_row();
     t_every_line_is_exactly_the_grid_width();
     t_columns();

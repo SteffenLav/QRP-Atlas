@@ -213,6 +213,26 @@ static void t_empty_store_is_safe(void)
     js8_chat_tick(1, 60);   /* must not fault */
 }
 
+static void t_own_messages(void)
+{
+    printf("our own messages: kept apart, and filtered by who they name\n");
+    js8_chat_clear();
+    js8_chat_msg_t rx = mk(JS8_CHAT_DIRECTED, 1000, 1000, 750, "HA3HZ", "HA3HZ OZ1LAV SNR?", 1, false);
+    js8_chat_msg_t tx = mk(JS8_CHAT_DIRECTED, 1000, 1000, 750, "", "OZ1LAV HA3HZ SNR -10", 1, false);
+    tx.mine = true;
+    js8_chat_msg_t px = mk(JS8_CHAT_DIRECTED, 1015, 1015, 750, "", "OZ1LAV HA3HZ/P SNR -10", 1, false);
+    px.mine = true;
+    js8_chat_msg_t hb = mk(JS8_CHAT_DIRECTED, 1030, 1030, 750, "", "HB OZ1LAV JO65", 1, false);
+    hb.mine = true;
+    js8_chat_add(&rx); js8_chat_add(&tx); js8_chat_add(&px); js8_chat_add(&hb);
+    CHECK(js8_chat_count() == 4, "count %d, want 4", js8_chat_count());
+    static js8_chat_msg_t o[JS8_CHAT_MAX_MSGS];
+    int n = js8_chat_copy("HA3HZ", o, JS8_CHAT_MAX_MSGS);
+    CHECK(n == 2, "filter HA3HZ gave %d, want 2 (theirs and ours)", n);
+    CHECK(js8_chat_copy("HA3HZ/P", o, JS8_CHAT_MAX_MSGS) == 1, "filter HA3HZ/P");
+    CHECK(js8_chat_copy("", o, JS8_CHAT_MAX_MSGS) == 4, "no filter");
+}
+
 int main(void)
 {
     if (!js8_chat_init()) { printf("js8_chat_init failed\n"); return 1; }
@@ -225,6 +245,7 @@ int main(void)
     t_tick_clears_active();
     t_band_stamp_survives_the_upsert();
     t_empty_store_is_safe();
+    t_own_messages();
 
     printf(fails ? "\nFAIL (%d)\n" : "\nPASS\n", fails);
     return fails ? 1 : 0;

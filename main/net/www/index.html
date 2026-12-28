@@ -903,6 +903,7 @@
   /* A JS8 conversation line that names me, and the row it sits on - js8Poll(). */
   .js8-me     { background: var(--accent); color: #000; border-radius: 3px; }
   .js8-row-me { background: rgba(255, 185, 90, 0.13); }
+  .js8-row-tx { color: #7fd4ff; }   /* a message we sent */
   /* Count, not a binary active-colour: Dirk DK7CVD wanted the Options button to
      show something was on, Roy KI0ER pointed out a plain on/off colour would
      ALWAYS read "on" for an operator who runs filters permanently, telling him
@@ -8799,13 +8800,14 @@ async function js8Poll() {
     const tap = who ? ' style="cursor:pointer"' : "";
     let body = js8Esc(t || " ");
     let mine = false;
-    if (meRe) {
+    const sent = mi >= 0 && !!(j.mine || [])[mi];
+    if (meRe && !sent) {
       const marked = body.replace(meRe, '$1<b class="js8-me">$2</b>');
       mine = marked !== body;
       body = marked;
     }
     return '<span data-mi="' + mi + '" data-call="' + js8Esc(who) + '"' +
-           (mine ? ' class="js8-row-me"' : '') + tap + '>' + body + "</span>";
+           (sent ? ' class="js8-row-tx"' : mine ? ' class="js8-row-me"' : '') + tap + '>' + body + "</span>";
   }).join("\n");
   js8Hint(j);
 }

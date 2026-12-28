@@ -30,7 +30,8 @@ right pane shows all three at once, top to bottom *(Ryan KK6DZB)*:
 - **Stations** — who is on the band. Each station that has identified itself,
   with its grid and how long ago it was heard. Five rows.
 - **Conversation** — what has been said, newest first, with four columns:
-  **AGE**, **Hz**, **CALL** and **MESSAGE**. Ten rows.
+  **AGE**, **Hz**, **CALL** and **MESSAGE**. Ten rows. Your own messages are in
+  the list too, in blue, with `>` in front and **TX** as the call *(v2.5.0)*.
 - **The type box** — write your message here and send it. This replaces the
   free-text modal as the place you compose; the modal is still there as the
   fallback when you have no physical keyboard.
@@ -133,6 +134,7 @@ Your grid goes on the air as **four characters**, always. If you have entered a 
 - **One press sends one heartbeat.** The Tab5 does not repeat it.
 - It goes out between 500 and 1000 Hz, on the nearest clear slot to 750 Hz. JS8Call uses the same range for heartbeats. With **TX Hold** on, your held tone is used instead.
 - While a CQ run or a contact is in progress, the button says so and sends nothing.
+- When it has been sent, it appears in the conversation list as `TX`, about 13 seconds after the slot starts. A message that was stopped or refused does not appear.
 
 ### 7. What is proven, and what is not
 

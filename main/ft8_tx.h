@@ -96,6 +96,10 @@ typedef struct {
 // app_main alongside ft8_screen_init(). Idempotent.
 void ft8_tx_init(void);
 
+// True when the most recent ft8_tx_run() sent its WHOLE message (a simulated
+// burst counts). False after a refusal, an abort or a key-down that failed.
+bool ft8_tx_last_complete(void);
+
 // Validate operator identity and encode the message *now*, so problems
 // surface in the confirmation UI before the user can even arm a TX - never
 // mid-burst. On success, fills *out_req (incl. pre-encoded tones[] and a

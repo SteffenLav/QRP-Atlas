@@ -4566,6 +4566,7 @@ static void conv_row_clicked_cb(lv_event_t *e)
     if (row < 0 || row >= JS8_PAGE_ROWS) return;
     int mi = s_conv->row_msg[row];
     if (mi < 0 || mi >= JS8_CHAT_MAX_MSGS) return;
+    if (s_conv->msgs[mi].mine) return;      /* our own message - no target */
     const char *call = s_conv->msgs[mi].sender;
     if (!call || !call[0]) {
         ui_toast("No callsign on that message");
@@ -4964,6 +4965,11 @@ static void conv_repaint(void)
      * are never created, so there is nothing to hide. */
     for (int r = 0; r < JS8_CONV_ROWS; r++) {
         if (s_conv_rows[r] && strcmp(s_conv->shown[r], s_conv->lines[r]) != 0) {
+            /* Our own transmissions in their own colour, all their rows. */
+            const int mi = s_conv->row_msg[r];
+            const bool mine = mi >= 0 && mi < have && s_conv->msgs[mi].mine;
+            lv_obj_set_style_text_color(s_conv_rows[r],
+                                        lv_color_hex(mine ? 0x7FD4FF : 0xD8D8D8), 0);
             lv_label_set_text(s_conv_rows[r], s_conv->lines[r]);
             memcpy(s_conv->shown[r], s_conv->lines[r], JS8_PAGE_COLS + 1);
         }

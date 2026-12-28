@@ -173,6 +173,7 @@ static volatile bool     s_abort_requested = false;
 // run was not aborted. Reset at the top of every ft8_tx_run(), so it always
 // describes the MOST RECENT burst and nothing older.
 static volatile int      s_last_abort_ms   = -1;
+static volatile bool     s_last_complete   = false;   // see ft8_tx_last_complete()
 
 // Last PC;/SW; reading taken at the tail of a TX burst (see ft8_tx_run).
 static float    s_last_power_w = -1.0f;
@@ -1101,6 +1102,7 @@ static void qdx_ft8_burst(const ft8_tx_request_t *req, int nn, int64_t symbol_pe
     cat_qdx_tx_exit(tx_dial);   /* always: also undoes a half-done enter */
     cat_poll_release(CAT_HOLD_TX_BURST);
     s_qdx_tx_busy = false;
+    s_last_complete = keyed && sent >= nn;
     ESP_LOGI(TAG, "QDX %s burst %s: '%s' (%d/%d symbols, %lld ms)",
              ftx_protocol_name(req->protocol),
              !keyed ? "NOT SENT" : (sent < nn ? "ABORTED" : "complete"),
@@ -1474,12 +1476,14 @@ static void sleep_until(int64_t t0, int64_t offset_us)
 }
 
 int ft8_tx_last_abort_ms(void) { return s_last_abort_ms; }
+bool ft8_tx_last_complete(void) { return s_last_complete; }
 
 void ft8_tx_run(const ft8_tx_request_t *req)
 {
     if (!req) return;
     s_abort_requested = false;
     s_last_abort_ms   = -1;   // describes THIS run from here on
+    s_last_complete   = false;
 
     // FT8 simulation-mode hard interlock (see ft8_sim.h): when on, this
     // function still runs its full real-time-accurate sequence (so
@@ -1904,6 +1908,7 @@ void ft8_tx_run(const ft8_tx_request_t *req)
 
         if (!sim) cat_poll_release(CAT_HOLD_TX_BURST);
 
+        s_last_complete = !aborted;
         ESP_LOGI(TAG, "TX burst %s%s: '%s' (%lld ms on-air)",
                  sim ? "[SIM] " : "", aborted ? "ABORTED" : "complete", req->display_text,
                  (long long)((esp_timer_get_time() - t0) / 1000));

@@ -495,6 +495,7 @@ static void add_ft8_tx_status(cJSON *root)
                                             cm.kind == JS8_CHAT_FREETEXT ? "freetext"
                                                                          : "directed");
                     cJSON_AddStringToObject(o, "sender", cm.sender);
+                    cJSON_AddBoolToObject(o,   "mine",   cm.mine);
                     cJSON_AddStringToObject(o, "text",   cm.text);
                     cJSON_AddNumberToObject(o, "hz",     cm.freq_hz);
                     /* ⛔ THE BAND THE CONVERSATION RAN ON. "hz" above is the
@@ -7759,6 +7760,12 @@ static esp_err_t js8_get_handler(httpd_req_t *req)
         cJSON *who = cJSON_AddArrayToObject(root, "senders");
         for (int i = 0; who && i < have; i++)
             cJSON_AddItemToArray(who, cJSON_CreateString(sc->msgs[i].sender));
+
+        /* The ones WE sent, indexed the same way: the page must not mark our
+         * own call in them as "somebody called you". */
+        cJSON *own = cJSON_AddArrayToObject(root, "mine");
+        for (int i = 0; own && i < have; i++)
+            cJSON_AddItemToArray(own, cJSON_CreateBool(sc->msgs[i].mine));
 
         /* The band each message was heard on, indexed the same way `senders`
          * and `row_msg` are. The rendered `lines` carry it too, but a client

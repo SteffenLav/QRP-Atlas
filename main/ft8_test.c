@@ -66,6 +66,7 @@
 #include "ft8/js8_text.h"
 #include "ft8/js8_reasm.h"
 #include "js8_chat.h"
+#include "js8_ftx.h"
 #include "js8_target.h"
 #include "js8_alt.h"        /* T132 - the duty-cycled alternate submode */
 #include "ft8/js8_message.h"
@@ -4719,6 +4720,47 @@ static void ft8_decode_task(void *arg)
 // Capture task
 // ---------------------------------------------------------------------------
 
+/* ⭐ WHAT WE SENT GOES IN THE CONVERSATION LIST TOO (operator, 2026-12-28, after
+ * a heartbeat: "there is no where to see it on Tab5"). The list only ever took
+ * decodes, so nothing on the page showed what had gone out once the status
+ * line cleared.
+ *
+ * Built BEFORE the burst and filed AFTER it, only when the whole frame went
+ * out. Before, because the free-text run's state belongs to the LVGL tick,
+ * which moves it on as soon as TX goes idle.
+ *
+ * A free-text message is one entry that grows frame by frame, keyed on the
+ * slot of its first frame like a received run. ft8_task only - no lock. */
+static EXT_RAM_BSS_ATTR js8_chat_msg_t s_js8_own;
+
+static bool js8_own_tx_prepare(const ft8_tx_request_t *req, int64_t slot_sec)
+{
+    if (!ftx_protocol_is_js8(req->protocol) || !js8_chat_init()) return false;
+
+    const int64_t run_first = s_js8_own.first_utc;
+    memset(&s_js8_own, 0, sizeof(s_js8_own));
+    s_js8_own.mine      = true;
+    s_js8_own.first_utc = slot_sec;
+    s_js8_own.last_utc  = slot_sec;
+    s_js8_own.freq_hz   = req->audio_freq_hz;
+    s_js8_own.frames    = 1;
+    s_js8_own.snr_db    = JS8_CHAT_NO_SNR;
+    s_js8_own.proto     = (uint8_t)req->protocol;
+    s_js8_own.dial_hz   = cat_get_frequency();
+    snprintf(s_js8_own.band, sizeof(s_js8_own.band), "%s",
+             s_js8_own.dial_hz ? adif_log_band_for_freq(s_js8_own.dial_hz) : "");
+
+    bool first = true;
+    if (js8_ftx_text_so_far(s_js8_own.text, sizeof(s_js8_own.text), &first)) {
+        s_js8_own.kind = JS8_CHAT_FREETEXT;
+        if (!first) s_js8_own.first_utc = run_first;
+    } else {
+        s_js8_own.kind = JS8_CHAT_DIRECTED;
+        snprintf(s_js8_own.text, sizeof(s_js8_own.text), "%s", req->display_text);
+    }
+    return true;
+}
+
 static void ft8_task(void *arg)
 {
     (void)arg;
@@ -5118,7 +5160,9 @@ static void ft8_task(void *arg)
             }
             ft8_status_set("TX: %s", txreq.display_text);
             note_tx_slot(slot_sec, (int)(boundary_ms / period_ms));
+            const bool js8_own = js8_own_tx_prepare(&txreq, slot_sec);
             ft8_tx_run(&txreq);   // blocks ~12.7 s; always restores RX before returning
+            if (js8_own && ft8_tx_last_complete()) js8_chat_add(&s_js8_own);
             ft8_qso_on_tx_complete();  // re-arm the current outgoing message
             ft8_screen_view_request_refresh();
             slot_used_by_tx = true;
