@@ -116,6 +116,13 @@ PATCHES = [
      "WiFi/BT RX packet's payload copy - observed on bench1 after a 14+ hour "
      "WSPR soak, at the tail of a PSRAM/internal-RAM pressure cascade (T152)"),
 
+    ("apply_esp_hosted_sdio_split_frames.ps1", "repo",
+     "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
+     "QMX_SDIO_SPLIT_FRAMES",
+     "the C6 packs several WiFi frames into one SDIO read and the host keeps "
+     "only the first - up to 10 % of received packets lost without a log line, "
+     "web requests that wait 1 s or 3 s for a TCP retry (bench1, 2026-12-28)"),
+
     ("apply_esp_hosted_sdio_write_avail_tolerant.ps1", "repo",
      "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
      "QMX_SDIO_WRITE_AVAIL_TOLERANT",
