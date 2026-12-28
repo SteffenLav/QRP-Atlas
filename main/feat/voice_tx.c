@@ -15,6 +15,7 @@
 
 #include "audio/rx_audio.h"
 #include "cat/cat.h"
+#include "net/webserver.h"
 #include "psk31_tx.h"
 #include "rtty_tx.h"
 #include "sstv_tx.h"
@@ -178,6 +179,7 @@ static void over_task(void *arg)
     uac_host_device_handle_t dev = NULL;
     bool keyed = false;
     int errors = 0;
+    webserver_tx_priority(true);        // set back below
 
     uint8_t addr = 0, iface = 0;
     psk31_tx_audio(&addr, &iface);
@@ -289,6 +291,7 @@ out:
     s_clip.s = NULL;
     snprintf(s_err, sizeof s_err, "%s", err);
     ESP_LOGI(TAG, "over ended (%s)", err[0] ? err : s_stop ? "stopped" : "message sent");
+    webserver_tx_priority(false);
     s_slot = -1;
     vTaskDelete(NULL);
 }

@@ -10,6 +10,7 @@
 #include "tx_band_guard.h"
 #include "wspr_rx.h"
 #include "cat/cat.h"
+#include "net/webserver.h"
 #include "storage/settings.h"
 #include "usb/uac_host.h"
 
@@ -84,6 +85,7 @@ static void over_task(void *arg)
     bool switched = false, keyed = false;
     const char *why = "picture sent";
     int errors = 0;
+    webserver_tx_priority(true);        // set back below
 
     // The mode switch goes before cat_poll_hold(): a held poll parks the write.
     if (strcmp(cat_get_mode_str(), "USB") != 0) {
@@ -217,6 +219,7 @@ out:
         ESP_LOGW(TAG, "radio left in %s", cat_get_mode_str());
     snprintf(s_err, sizeof s_err, "%s", err);
     ESP_LOGI(TAG, "over ended (%s): %d s", err[0] ? err : why, (int)s_seconds);
+    webserver_tx_priority(false);
     s_keyed = false;
     vTaskDelete(NULL);
 }

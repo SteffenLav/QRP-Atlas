@@ -17,6 +17,7 @@
 #include "tx_band_guard.h"
 #include "wspr_rx.h"
 #include "cat/cat.h"
+#include "net/webserver.h"
 #include "storage/settings.h"
 #include "usb/uac_host.h"
 
@@ -260,12 +261,14 @@ static void qdx_over_task(void)
     }
     ESP_LOGI(TAG, "QDX over ended (%s): %d s, %d chars dropped",
              err[0] ? err : (why ? why : "refused"), (int)s_seconds, dropped);
+    webserver_tx_priority(false);
     s_keyed = false;
     vTaskDelete(NULL);
 }
 
 static void over_task(void *arg)
 {
+    webserver_tx_priority(true);        // each exit sets it back
     if (cat_is_qdx()) { qdx_over_task(); return; }
     static EXT_RAM_BSS_ATTR float mono[RATE_DEFAULT / 1000 * CHUNK_MS];
     static EXT_RAM_BSS_ATTR uint8_t pcm[RATE_DEFAULT / 1000 * CHUNK_MS * 2 * 4];
@@ -421,6 +424,7 @@ out:
     }
     ESP_LOGI(TAG, "over ended (%s): %d s, %d chars dropped",
              err[0] ? err : why, (int)s_seconds, dropped);
+    webserver_tx_priority(false);
     s_keyed = false;
     vTaskDelete(NULL);
 }

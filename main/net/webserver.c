@@ -11442,7 +11442,7 @@ esp_err_t webserver_start(void)
      * rx_audio frame httpd ran 35 ms, rx_audio itself 19 ms - one of the
      * ~60 s stalls that each made a codec underrun. At 2 a request uses
      * core-1 idle time (25-45 %); keying runs in its own tasks (rtty_tx 7). */
-    config.task_priority   = 2;
+    config.task_priority   = WEB_HTTPD_PRIO;
     // LWIP_MAX_SOCKETS is 16; httpd reserves 3, so up to 13 sessions are safe.
     // Give the browser headroom (WS + /api polls + reconnect bursts) so a stale
     // session can be LRU-purged instead of bouncing new connects off ENFILE.
@@ -11614,6 +11614,21 @@ esp_err_t webserver_start(void)
     ESP_LOGI(TAG, "HTTP server started");
     MEM_LEDGER("httpd + ws start");   // DMA-pool bracket, 2026-10-04
     return ESP_OK;
+}
+
+/* 2026-12-28: during a PSK/Olivia over the web server answered nothing, so a
+ * web Stop did not arrive until the over had ended (53 s, four 8 s timeouts).
+ * httpd has no core affinity, but this port pins a task to the core of its
+ * first float instruction: cpu_owners shows httpd on core 1. There rx_audio
+ * (prio 3) takes 48 % on the Olivia page and the over task (prio 7) the rest,
+ * and httpd is at 2. The reason for 2 is receive audio (see task_priority
+ * above), which nobody hears during an over.
+ * 4, not higher: cat_rx is at 4 and carries the power reading of the over.
+ * Not for FT8/WSPR/CW/RTTY: they key over CAT and need little CPU. */
+void webserver_tx_priority(bool on_air)
+{
+    TaskHandle_t t = xTaskGetHandle("httpd");
+    if (t) vTaskPrioritySet(t, on_air ? WEB_HTTPD_PRIO_TX : WEB_HTTPD_PRIO);
 }
 
 void webserver_stop(void)
