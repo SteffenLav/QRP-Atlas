@@ -14999,6 +14999,28 @@ function drawPassbandEdges(sctx, W, H) {
   sctx.globalAlpha = prev;
 }
 
+/* The filled trace, for both spectrum modes. yAt(px) = the y, null = no data there.
+   Each run of columns with data is its own shape, closed straight down at BOTH
+   ends. It used to start at the first trace point and close from the bottom right
+   corner: with a signal at the left edge that closing line was a green slope
+   across the whole view (operator 2026-12-28, NAVTEX at zoom 4.7). A run before a
+   gap was not filled at all, and the trace line was drawn across the gap. */
+function drawTraceFilled(sctx, W, H, yAt) {
+  const line = new Path2D(), area = new Path2D();
+  let open = false;
+  for (let i = 0; i <= W; i++) {
+    const y = i < W ? yAt(i) : null;
+    if (y === null) {
+      if (open) { area.lineTo(i - 1, H); area.closePath(); open = false; }
+      continue;
+    }
+    if (!open) { line.moveTo(i, y); area.moveTo(i, H); open = true; } else line.lineTo(i, y);
+    area.lineTo(i, y);
+  }
+  sctx.fillStyle = "#003800"; sctx.fill(area);
+  sctx.strokeStyle = "#07e007"; sctx.lineWidth = 1.5; sctx.stroke(line);
+}
+
 function drawSpectrumFlat(bytes) {
   if (FLOOR_TRACKING) {
     /* The DESIGNED behaviour: a per-bin floor that converges. Unreachable while the
@@ -15070,20 +15092,9 @@ function drawSpectrumFlat(bytes) {
 
   drawNoDataHatch(sctx, W, H);
 
-  sctx.beginPath();
-  let penDown = false;
-  for (let i = 0; i < W; i++) {
-    const y = yOf(i);
-    if (y === null) { if (penDown) { sctx.stroke(); sctx.beginPath(); penDown = false; } continue; }
-    if (!penDown) { sctx.moveTo(i, y); penDown = true; } else sctx.lineTo(i, y);
-  }
-  sctx.lineTo(W, H); sctx.closePath();
-  sctx.fillStyle = "#003800"; sctx.fill();
+  drawTraceFilled(sctx, W, H, yOf);
 
   const peakOnF = peakBegin(W, H, "flat|" + (frameDialHz || radioFreqHz) + "|" + lastZoom + "|" + lastPanBins + "|" + lastZoomDecim);
-  sctx.beginPath(); sctx.moveTo(0, yOf(0));
-  for (let i = 1; i < W; i++) sctx.lineTo(i, yOf(i));
-  sctx.strokeStyle = "#07e007"; sctx.lineWidth = 1.5; sctx.stroke();
   if (peakOnF) { for (let i = 0; i < W; i++) peakFeed(i, yOf(i)); peakStroke(W); }
 
   drawPassbandEdges(sctx, W, H);
@@ -15142,25 +15153,10 @@ function drawSpectrumRaw(bytes) {
 
   drawNoDataHatch(sctx, W, H);
 
-  sctx.beginPath(); sctx.moveTo(0, H);
-  for (let i = 0; i < W; i++) {
-    const b = getBinR(i);
-    if (b === null) { sctx.stroke(); sctx.beginPath(); continue; }  /* leave it empty */
-    sctx.lineTo(i, byteY(bytes[b]));
-  }
-  sctx.lineTo(W, H); sctx.closePath();
-  sctx.fillStyle = "#003800"; sctx.fill();
-
-  sctx.beginPath();
-  sctx.moveTo(0, byteY(bytes[getBinR(0)]));
-  for (let i = 1; i < W; i++)
-    sctx.lineTo(i, byteY(bytes[getBinR(i)]));
-  sctx.strokeStyle = "#07e007"; sctx.lineWidth = 1.5; sctx.stroke();
+  const yOfR = (px) => { const b = getBinR(px); return b === null ? null : byteY(bytes[b]); };
+  drawTraceFilled(sctx, W, H, yOfR);
   if (peakBegin(W, H, "raw|" + (frameDialHz || radioFreqHz) + "|" + lastZoom + "|" + lastPanBins + "|" + lastZoomDecim + "|" + rng.lo + "|" + rng.hi)) {
-    for (let i = 0; i < W; i++) {
-      const b = getBinR(i);
-      peakFeed(i, b === null ? null : byteY(bytes[b]));
-    }
+    for (let i = 0; i < W; i++) peakFeed(i, yOfR(i));
     peakStroke(W);
   }
 
