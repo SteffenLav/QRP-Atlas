@@ -516,6 +516,21 @@ static uint32_t band_list_centre_hz(uint32_t hz)
  * middle of the DiGi segment, on a whole kHz, in place of the per-band
  * recall - the same choice the CW page made for its own segment (band_preset_cb).
  * A band with no DiGi segment keeps the recall. */
+static int64_t s_rtty_entry_us;   /* when the RTTY page was raised; see rtty_band_dial_store() */
+
+/* True for a dial that another page tunes to by itself. v2.4.0 and v2.4.1
+ * stored such dials as RTTY's (rtty_band_dial_store()), so units in the field
+ * still hold them; the band's DiGi middle is used instead. */
+static bool rtty_dial_is_other_pages(uint32_t hz, uint32_t center_hz)
+{
+    if (hz == band_list_centre_hz(center_hz)) return true;             /* the FT8 dial */
+    if (wspr_band_name_for_dial(hz)) return true;
+    if (hz == psk31_mode_dial_hz(center_hz)) return true;
+    if (hz == olivia_mode_dial_hz(center_hz, 1) || hz == olivia_mode_dial_hz(center_hz, 2)) return true;
+    for (int i = 0; i < sstv_nfreqs; i++) if (hz == sstv_freqs[i]) return true;
+    return false;
+}
+
 uint32_t ui_band_change_target_hz(uint32_t center_hz, uint32_t recalled_hz)
 {
     if (ui_mode_get() != UI_MODE_RTTY) return recalled_hz;
@@ -543,7 +558,8 @@ uint32_t ui_band_change_target_hz(uint32_t center_hz, uint32_t recalled_hz)
      * still inside the band. Stored by rtty_band_dial_store(). */
     uint32_t mem = 0, lo, hi;
     if (settings_band_rtty_get(band_list_centre_hz(center_hz), &mem) &&
-        legal_band_edges(center_hz, &lo, &hi) && mem >= lo && mem <= hi)
+        legal_band_edges(center_hz, &lo, &hi) && mem >= lo && mem <= hi &&
+        !rtty_dial_is_other_pages(mem, center_hz))
         return mem;
     if (rtty_digi_range_hz(center_hz, &lo, &hi))
         return ((lo + (hi - lo) / 2) / 1000u) * 1000u;
@@ -553,9 +569,18 @@ uint32_t ui_band_change_target_hz(uint32_t center_hz, uint32_t recalled_hz)
 /* Store the RTTY page's dial for the band it is on. Called when the RTTY page
  * leaves a band and when the page itself is left - the two ways "go away"
  * happens. The band is found by the same nearest-centre rule as
- * ui_update_frequency(), so the key is the band list's own centre. */
+ * ui_update_frequency(), so the key is the band list's own centre.
+ *
+ * ⛔ THE ONLY WAY IN to settings_band_rtty_set(). The band-change path called
+ * it directly, without the variant check, and SSTV's 14.230 became RTTY's dial
+ * on 20 m (bench1, 2026-12-28). It also stored the dial of the page we came
+ * FROM: on entry ui_mode is already RTTY while the band still changes away from
+ * the WSPR or FT8 dial (7.0386 and 7.074 stored), and the radio's echo of the
+ * old dial can repeat that. Nothing is stored in the first 3 s for that reason;
+ * the dial then is the stored one anyway. */
 static void rtty_band_dial_store(uint32_t freq_hz)
 {
+    if (esp_timer_get_time() - s_rtty_entry_us < 3000000) return;
     uint32_t c = band_list_centre_hz(freq_hz);
     if (freq_hz && c && rtty_variant() == RTTY_VAR_RTTY) settings_band_rtty_set(c, freq_hz);   /* F06 */
 }
@@ -11092,7 +11117,7 @@ void ui_update_frequency(uint32_t freq_hz)
                                       (pan && band_mem_mode_ok(s_current_mode)) ? s_current_mode : NULL);
                 /* RTTY page: the band being left also keeps its RTTY dial. */
                 if (ui_mode_get() == UI_MODE_RTTY)
-                    settings_band_rtty_set(bands[s_last_band_idx].center_hz, s_band_last_hz[s_last_band_idx]);
+                    rtty_band_dial_store(s_band_last_hz[s_last_band_idx]);
             }
             /* T195: the dB range goes with the band. The band being LEFT keeps
              * the range on screen now; the band entered gets its own back, in
@@ -23393,6 +23418,7 @@ static void ui_set_base_mode(ui_mode_t next, bool animate)
     }
     ESP_LOGI(TAG, "Base mode: %s -> %s%s",
              mode_name(cur), mode_name(next), animate ? "" : " (instant)");
+    if (next == UI_MODE_RTTY) s_rtty_entry_us = esp_timer_get_time();   /* before the mode is set */
     ui_mode_set(next);
     s_user_chose_mode = true;
     settings_set_last_ui_mode((uint8_t)next);
