@@ -626,7 +626,18 @@ esp_err_t dsp_init(void)
     dsp_build_window(s_window_type);
     ESP_LOGI(TAG, "Analysis window computed (type %u)", (unsigned)s_window_type);
 
-    esp_err_t err = dsps_fft2r_init_fc32(NULL, DSP_FFT_SIZE);
+    /* The twiddle table is read on every butterfly, so it is asked for by name.
+     * With NULL esp-dsp takes it from plain malloc(), and that goes to PSRAM
+     * now (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=0, see sdkconfig.defaults). */
+    static float *s_fft_table;
+    if (!s_fft_table)
+        s_fft_table = heap_caps_aligned_alloc(16, DSP_FFT_SIZE * sizeof(float),
+                                              MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!s_fft_table) {
+        ESP_LOGE(TAG, "Failed to allocate the FFT table");
+        return ESP_ERR_NO_MEM;
+    }
+    esp_err_t err = dsps_fft2r_init_fc32(s_fft_table, DSP_FFT_SIZE);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "dsps_fft2r_init_fc32 failed: 0x%x (%s)",
                  err, esp_err_to_name(err));

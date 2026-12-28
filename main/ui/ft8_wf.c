@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/time.h>
 
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
@@ -105,7 +106,7 @@ static void accumulate(void)
 /* Noise floor of the row: the 30th percentile, so stations do not raise it. */
 static float row_floor(void)
 {
-    static float tmp[WF_CELLS];
+    static EXT_RAM_BSS_ATTR float tmp[WF_CELLS];
     int n = 0;
     for (int x = 0; x < WF_CELLS; x += 3) {
         float v = s_hold[x];

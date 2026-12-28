@@ -14,8 +14,8 @@ static const char *TAG = "qdx_usb_tx";
 /* Mini-FT8's proven sizes: a small driver ring (about 14 ms of audio) keeps
  * the tone timing tight, and 288-frame (6 ms) writes keep it fed. */
 /* 24 KB = about 83 ms of audio (2026-11-18): the 4 KB (14 ms) ring still
- * ran dry during WiFi/USB-task stalls. Over CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL
- * (16 KB), so the driver's xRingbufferCreate() takes it from PSRAM. */
+ * ran dry during WiFi/USB-task stalls. The driver takes it with
+ * malloc(), which is PSRAM here (see sdkconfig.defaults). */
 #define SPK_BUFFER_SIZE      24000u
 #define SPK_BUFFER_THRESHOLD   600u
 #define SPK_FRAME_BYTES          6u   /* L + R, 24-bit little-endian each */

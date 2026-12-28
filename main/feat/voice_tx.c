@@ -185,7 +185,7 @@ static void over_task(void *arg)
     psk31_tx_audio(&addr, &iface);
     const uac_host_device_config_t cfg = {
         .addr = addr, .iface_num = iface,
-        .buffer_size = 17280, .buffer_threshold = 4096,   // > 16384 keeps the ring in PSRAM
+        .buffer_size = 17280, .buffer_threshold = 4096,   // PSRAM, by the malloc rule in sdkconfig.defaults
         .callback = dev_cb,
     };
     uac_host_dev_alt_param_t alt = {0};

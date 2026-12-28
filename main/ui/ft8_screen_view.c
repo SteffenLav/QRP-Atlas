@@ -16,6 +16,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include <stdbool.h>
+#include "esp_attr.h"
 #include "esp_timer.h"
 
 #include "esp_log.h"
@@ -4087,7 +4088,7 @@ static void ft8_freq_label_clicked_cb(lv_event_t *e);
  * what makes a global hit test possible at all. */
 #define PRESET_MAX_ROWS 48
 
-static struct {
+static EXT_RAM_BSS_ATTR struct {
     lv_obj_t     *btn;
     lv_obj_t     *lbl;
     uint32_t      hz;
