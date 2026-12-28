@@ -99,3 +99,18 @@ Two copies on one SPIFFS can die together: not a guarantee.
 | clear at the wall | full capacity again (3,276 more QSOs) |
 | firmware rule as built (MODE 7), 72 scenarios incl. injected fragments | 0 corrupt, 0 writes failing after a passed check; 55 reached refusal |
 | MODE 7 with the first, `truncate`-based fragment cut | 15 of 72 broke - all of them the cut |
+
+## orphan.exe - space lost when a reset lands in a file delete (2026-12-28)
+
+Build like sim.exe with `-O0` (setjmp keeps its loop variables in memory).
+`./orphan.exe 7` cuts the delete of a 128 KB file at every 7th flash write.
+
+- SPIFFS deletes a file from its end and marks the index header first. After
+  the cut, SPIFFS_check removes that header and the pages it lists (~104
+  DELETE PAGE lines). The other index pages and their data stay allocated,
+  belong to no file, and no later boot can free them: spiffs_delete_obj_lazy()
+  looks for the header that is gone and returns OK. The boot log then prints
+  DELETE BAD FILE for the same ids for ever.
+- 109 of 151 cuts lost space, up to 106 KB each. qso.adi was never damaged.
+- purge() frees every page of an object without a live header: 151 of 151
+  clean, all files intact. PC only, not in the firmware.
