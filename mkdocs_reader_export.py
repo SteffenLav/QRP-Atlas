@@ -44,6 +44,11 @@ def on_page_markdown(markdown, page=None, config=None, files=None, **kwargs):
 
     Without this the site would show the spec as a code block, which is worse
     than the character drawings it replaced."""
+    # The video picture is a link on the website only. The Tab5 reader cannot
+    # parse a picture inside a link: it would print "![..." and the address.
+    markdown = markdown.replace(
+        "![Introduction video](img/intro-video.jpg)",
+        "[![Introduction video](img/intro-video.jpg)](https://youtu.be/v8FQo8zD6Pw)")
     if diagram_svg is None or "```qmxdiagram" not in markdown:
         return markdown
     return diagram_svg.substitute(markdown)

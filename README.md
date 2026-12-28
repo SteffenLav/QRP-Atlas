@@ -8,6 +8,8 @@ The radio sends I/Q audio over USB UAC and takes CAT control over USB CDC-ACM. T
 
 **Documentation:** [tab5.lav.dk](https://tab5.lav.dk) — the user guide, quick-start, and reference as plain web pages. A more approachable read than this page if you just want to set the device up; the source code and release downloads stay here on GitHub.
 
+**New here? [Watch the 7-minute introduction video](https://youtu.be/v8FQo8zD6Pw)** — how to connect the radio, the panadapter, FT8 without a computer, and more. It has chapters, so you can jump to the part you need.
+
 ![QRP-Atlas™ on an M5Stack Tab5: 20 m CW at 14.021.500 MHz with decoded CW text on the waterfall](docs/mkdocs/img/panadapter-20m-cw.png)
 
 *20 m CW at zoom x2, with the decoded text on the waterfall. Top bar: band, mode, bandwidth, frequency, S-meter, zoom. Bottom bar: battery, SD card, firmware version, UTC clock, Bluetooth and WiFi. The same view runs in any browser on the LAN - see [Web UI](#web-ui).*
