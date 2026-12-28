@@ -2472,6 +2472,10 @@ static void wspr_tx_sched_task(void *arg)
      * 1186 -> 1171 -> 1155 KB over three visits, and each start logged
      * "reaped 2 parked task(s)" for the three it creates.
      * tools/check_psram_tasks.py now refuses the build on this. */
+    /* `ws` is freed when its scope ends, and a parked task never gets there:
+     * 4.4 KB of PSRAM lost on every WSPR visit (bench1 2026-12-28). */
+    settings_buf_free(&ws);
+    ws = NULL;
     psram_task_park();
 }
 
