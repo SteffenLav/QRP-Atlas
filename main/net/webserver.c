@@ -1376,9 +1376,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     // a reference - so the browser must be able to say so unprompted, exactly as
     // the Tab5's bottom bar does.
     //
-    // The contact count comes from adif_log_count_activation(), which walks the log
-    // file, so it is cached for ACT_COUNT_TTL_US rather than run at 1 Hz on the
-    // httpd task. Only computed while a session is actually running.
+    // The contact count comes from adif_log_count_activation(), which reads the log
+    // file only when the log has changed. Only asked while a session is running.
     {
         cJSON *act = cJSON_AddObjectToObject(root, "activation");
         uint8_t at = settings_get_activation_type();
@@ -1394,18 +1393,7 @@ static esp_err_t status_handler(httpd_req_t *req)
         cJSON_AddNumberToObject(act, "need", (double)settings_activation_target());
         cJSON_AddStringToObject(act, "ref", aref);
         if (at != 0 && aref[0]) {
-            static const int64_t ACT_COUNT_TTL_US = 10 * 1000 * 1000;
-            static int64_t s_act_count_at = 0;
-            static int     s_act_count    = 0;
-            static char    s_act_count_ref[24] = "";
-            int64_t now = esp_timer_get_time();
-            if (s_act_count_at == 0 || now - s_act_count_at > ACT_COUNT_TTL_US ||
-                strcmp(s_act_count_ref, aref) != 0) {
-                s_act_count = adif_log_count_activation(aref);
-                s_act_count_at = now;
-                snprintf(s_act_count_ref, sizeof s_act_count_ref, "%s", aref);
-            }
-            cJSON_AddNumberToObject(act, "qsos", (double)s_act_count);
+            cJSON_AddNumberToObject(act, "qsos", (double)adif_log_count_activation(aref));
         }
     }
     cJSON_AddBoolToObject  (root, "flat_mode",   ui_get_flat_mode());

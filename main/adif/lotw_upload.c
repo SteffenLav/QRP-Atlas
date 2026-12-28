@@ -99,17 +99,34 @@ static char *read_line_file(const char *path)
     return buf;
 }
 
-esp_err_t lotw_store_cert_b64(const char *cert_b64) { return store_line_file(CERT_PATH, cert_b64); }
-esp_err_t lotw_store_key_b64(const char *key_b64)   { return store_line_file(KEY_PATH,  key_b64); }
+esp_err_t lotw_store_cert_b64(const char *cert_b64)
+{
+    esp_err_t e = store_line_file(CERT_PATH, cert_b64);
+    lotw_cert_rescan();
+    return e;
+}
+esp_err_t lotw_store_key_b64(const char *key_b64)
+{
+    esp_err_t e = store_line_file(KEY_PATH, key_b64);
+    lotw_cert_rescan();
+    return e;
+}
 char *lotw_read_cert_b64(void) { return read_line_file(CERT_PATH); }
 char *lotw_read_key_b64(void)  { return read_line_file(KEY_PATH); }
 
-bool lotw_cert_present(void)
+// ⛔ lotw_cert_present() ANSWERS FROM RAM, never from the files. /api/status asks
+// on every poll, and SPIFFS has one lock that is held for a whole write or
+// garbage collection. While the diag log wrote to a nearly full partition, the
+// stat() here waited for it and so did every web client: 1-2 s every 32 s, up to
+// 25 s at a rotation (bench1, 2026-12-28). Rescanned at mount and at each store.
+static volatile bool s_cert_present;
+void lotw_cert_rescan(void)
 {
     struct stat st;
-    return stat(CERT_PATH, &st) == 0 && st.st_size > 64 &&
-           stat(KEY_PATH,  &st) == 0 && st.st_size > 64;
+    s_cert_present = stat(CERT_PATH, &st) == 0 && st.st_size > 64 &&
+                     stat(KEY_PATH,  &st) == 0 && st.st_size > 64;
 }
+bool lotw_cert_present(void) { return s_cert_present; }
 
 // ---- signing (mbedtls) ----------------------------------------------------
 

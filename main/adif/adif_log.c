@@ -143,6 +143,15 @@ static bool           s_worked_full  = false;  // ceiling hit; say so once
 // adif_log_worked_snapshot().
 static uint32_t       s_worked_epoch = 0;
 
+// Bumped after EVERY change to the records in qso.adi, so an answer worked out
+// from the file can be kept until the file changes (adif_log_count_activation()).
+static _Atomic uint32_t s_log_gen = 0;
+static void log_changed(void)
+{
+    s_log_gen++;
+    sd_archive_mark_adif_dirty();
+}
+
 // ---------------------------------------------------------------------------
 
 // Exposed as adif_log_band_for_freq() below - callers that need to compare two
@@ -379,7 +388,7 @@ static void repair_legacy_submode_field(void)
         if (ok) { remove(FILE_PATH); ok = (rename(TMP_PATH, FILE_PATH) == 0); }
         if (ok) {
             ESP_LOGI(TAG, "repaired legacy duplicate-SUBMODE field(s) in %s", FILE_PATH);
-            sd_archive_mark_adif_dirty();   // re-mirror the repaired file to SD too
+            log_changed();   // re-mirror the repaired file to SD too
         } else {
             remove(TMP_PATH);
             ESP_LOGW(TAG, "could not rewrite %s for SUBMODE repair - log left as it was", FILE_PATH);
@@ -451,7 +460,7 @@ static void repair_partial_tail(void)
                       "no QSO is written until it is cut");
         return;
     }
-    sd_archive_mark_adif_dirty();
+    log_changed();
 }
 
 void adif_log_init(void)
@@ -477,6 +486,7 @@ void adif_log_init(void)
         return;
     }
     s_mounted = true;
+    lotw_cert_rescan();
 
     // Repair before anything reads or writes a byte. Found necessary in
     // practice (2026-08-25): a unit reported `used` far exceeding what its
@@ -1011,7 +1021,7 @@ bool adif_log_record(const adif_qso_t *qso)
              qso->rst_sent ? qso->rst_sent : "?",
              qso->rst_rcvd ? qso->rst_rcvd : "?");
 
-    sd_archive_mark_adif_dirty();  // re-mirror the ADIF file to SD if a card is in
+    log_changed();  // re-mirror the ADIF file to SD if a card is in
     wsjtx_udp_qso(qso);            // F01: only a QSO that was really written
     return true;
 }
@@ -1188,12 +1198,6 @@ int adif_log_count_activation(const char *sig_info)
 {
     if (!s_mounted || !sig_info || !sig_info[0]) return 0;
 
-    // One pass over the file. Deliberately NOT a loop over
-    // adif_log_get_record(), which reopens and re-scans the file per record -
-    // that is O(n^2) file I/O on SPIFFS for a number shown on a modal.
-    FILE *f = fopen(FILE_PATH, "r");
-    if (!f) return 0;
-
     char needle[32];
     snprintf(needle, sizeof(needle), "<MY_SIG_INFO:%u>%s", (unsigned)strlen(sig_info), sig_info);
 
@@ -1231,6 +1235,28 @@ int adif_log_count_activation(const char *sig_info)
         if (tmv.tm_year + 1900 >= 2020)
             strftime(today, sizeof(today), "%Y%m%d", &tmv);
     }
+
+    // The last answer, until the log, the reference or the UTC day changes.
+    // ⛔ NOT an optimisation of the scan: SPIFFS has ONE lock, held for a whole
+    // write or garbage collection. With storage nearly full that is seconds, so
+    // /api/status and the settings drawer must not touch the file on every poll.
+    // The generation is read BEFORE the scan: a change during it is seen next time.
+    static char     c_ref[32], c_day[9];
+    static uint32_t c_gen;
+    static int      c_n;
+    static bool     c_ok;
+    uint32_t gen = s_log_gen;
+    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool hit_cache = c_ok && c_gen == gen && !strcmp(c_ref, sig_info) && !strcmp(c_day, today);
+    int  cached_n = c_n;
+    if (s_lock) xSemaphoreGive(s_lock);
+    if (hit_cache) return cached_n;
+
+    // One pass over the file. Deliberately NOT a loop over
+    // adif_log_get_record(), which reopens and re-scans the file per record -
+    // that is O(n^2) file I/O on SPIFFS for a number shown on a modal.
+    FILE *f = fopen(FILE_PATH, "r");
+    if (!f) return 0;
 
     // Heap (PSRAM), never the stack: this runs from activation_modal.c's
     // refresh() on taskLVGL, which CLAUDE.md already documents as having
@@ -1283,7 +1309,17 @@ int adif_log_count_activation(const char *sig_info)
         }
     }
     if (seen) free(seen);
+    bool read_ok = !ferror(f);
     fclose(f);
+    if (read_ok && strlen(sig_info) < sizeof(c_ref)) {
+        if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+        strcpy(c_ref, sig_info);
+        strcpy(c_day, today);
+        c_gen = gen;
+        c_n   = n;
+        c_ok  = true;
+        if (s_lock) xSemaphoreGive(s_lock);
+    }
     return n;
 }
 
@@ -1411,7 +1447,7 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
     }
 
     ESP_LOGI(TAG, "QSO #%d: %s = '%s'", idx, field, value ? value : "(removed)");
-    sd_archive_mark_adif_dirty();
+    log_changed();
     return true;
 }
 
@@ -1522,7 +1558,7 @@ static int delete_matching_admitted(bool (*want_gone)(int idx, const char *raw, 
     load_from_file();
 
     ESP_LOGI(TAG, "batch delete: removed %d record(s) in one rewrite (%d remain)", removed, s_count);
-    sd_archive_mark_adif_dirty();
+    log_changed();
     return removed;
 }
 
@@ -1641,7 +1677,7 @@ static bool delete_record_admitted(int idx)
     load_from_file();
 
     ESP_LOGI(TAG, "Deleted QSO record #%d (%d remain)", idx, s_count);
-    sd_archive_mark_adif_dirty();   // re-mirror the edited file to SD
+    log_changed();   // re-mirror the edited file to SD
     return true;
 }
 
@@ -1666,6 +1702,7 @@ void adif_log_clear(void)
     if (f) { write_header(f); if (!file_commit_close(f)) ESP_LOGE(TAG, "clear: header write failed"); }
     else   ESP_LOGE(TAG, "clear: cannot create %s (%s)", FILE_PATH, strerror(errno));
     spiffs_guard_give();
+    s_log_gen++;   // not log_changed(): a clear does not re-mirror to the card
 
     // The QRZ/eQSL/LoTW upload cursors are record counts into this log; with
     // the log gone they must go back to 0 or every QSO logged after the clear
@@ -1868,7 +1905,7 @@ static int import_ex_admitted(const char *adif_text, adif_import_result_t *res)
         if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
         s_count += added;
         if (s_lock) xSemaphoreGive(s_lock);
-        sd_archive_mark_adif_dirty();
+        log_changed();
     }
     ESP_LOGI(TAG, "ADIF import: %d found, %d added, %d duplicate, %d unreadable; log now has %d",
              res->found, res->added, res->duplicate, res->unreadable, s_count);
@@ -2382,7 +2419,7 @@ int adif_log_rotate(const char *arc_path)
         if (s_lock) xSemaphoreGive(s_lock);
         load_from_file();                          // count, pairs, s_archived from the new header
         settings_shift_upload_cursors(s_archived);
-        sd_archive_mark_adif_dirty();
+        log_changed();
         moved = (int)r.rotated;
     }
     if (s_upload_mx) xSemaphoreGive(s_upload_mx);

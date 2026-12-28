@@ -150,6 +150,7 @@ void panic_hook_crumb_exit(void) { }
 /* No LoTW certificate on the host, so the LoTW cursor never limits the
  * rotation's upload floor here - the same as a station without LoTW set up. */
 bool lotw_cert_present(void) { return false; }
+void lotw_cert_rescan(void) { }
 bool sd_archive_archive_info(long *bytes, uint32_t *records)
 {
     if (bytes)   *bytes   = 0;

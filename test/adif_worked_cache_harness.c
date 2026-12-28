@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #include "adif_log.h"
 #include "esp_heap_caps.h"
@@ -303,6 +304,63 @@ static void test_lock_balance(void)
     expect("depth back to 0", shim_lock_depth, 0);
 }
 
+/* THE ACTIVATION COUNT IS KEPT UNTIL THE LOG CHANGES (2026-12-28).
+ *
+ * /api/status asks for it on every poll. Reading the file each time made the web
+ * server wait for the SPIFFS lock, for seconds when storage is nearly full. The
+ * first check shows that the file is NOT read again: the log is taken away behind
+ * the firmware's back and the answer must stay. The rest show that every way the
+ * records can change drops the kept answer. */
+static void act_rec(FILE *f, const char *call, const char *day, const char *ref)
+{
+    fprintf(f, "<CALL:%zu>%s <BAND:3>20M <MODE:3>FT8 <QSO_DATE:8>%s <TIME_ON:6>120000 "
+               "<MY_SIG_INFO:%zu>%s <EOR>\n", strlen(call), call, day, strlen(ref), ref);
+}
+
+static void test_activation_count_cache(void)
+{
+    printf("activation count is kept until the log changes\n");
+    char day[9];
+    time_t now = time(NULL);
+    strftime(day, sizeof day, "%Y%m%d", gmtime(&now));
+
+    FILE *f = fopen(s_log, "w");
+    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n");
+    act_rec(f, "AA1AAA", day, "US-0001");
+    act_rec(f, "AA1AAB", day, "US-0001");
+    act_rec(f, "AA1AAC", day, "US-0002");
+    act_rec(f, "AA1AAD", "20200101", "US-0001");      /* another day */
+    fclose(f);
+    shim_set_spiffs_dir(s_dir);
+    adif_log_init();
+
+    expect("two today for US-0001", adif_log_count_activation("US-0001"), 2);
+
+    char away[800];
+    snprintf(away, sizeof away, "%s.away", s_log);
+    remove(away);
+    rename(s_log, away);
+    expect("second ask does not read the file", adif_log_count_activation("US-0001"), 2);
+    rename(away, s_log);
+
+    expect("another reference is read",   adif_log_count_activation("US-0002"), 1);
+    expect("and back again",              adif_log_count_activation("US-0001"), 2);
+
+    expect("edit a record's reference",   adif_log_set_field(2, "MY_SIG_INFO", "US-0001"), 1);
+    expect("edit counted",                adif_log_count_activation("US-0001"), 3);
+    expect("delete a record",             adif_log_delete_record(0), 1);
+    expect("delete counted",              adif_log_count_activation("US-0001"), 2);
+
+    char rec[256];
+    snprintf(rec, sizeof rec, "<CALL:6>AA1AAE <BAND:3>20M <MODE:3>FT8 <QSO_DATE:8>%s "
+             "<TIME_ON:6>130000 <MY_SIG_INFO:7>US-0001 <EOR>\n", day);
+    expect("import a record",             adif_log_import(rec), 1);
+    expect("import counted",              adif_log_count_activation("US-0001"), 3);
+
+    adif_log_clear();
+    expect("cleared log counts none",     adif_log_count_activation("US-0001"), 0);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s",
@@ -333,6 +391,7 @@ int main(int argc, char **argv)
     test_unknown_band();
     test_no_false_positives();
     test_lock_balance();
+    test_activation_count_cache();
 
     printf("\n%s\n", fails ? "FAILURES" : "all passed");
     return fails ? 1 : 0;
