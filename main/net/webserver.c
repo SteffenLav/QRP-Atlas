@@ -11443,6 +11443,12 @@ esp_err_t webserver_start(void)
      * ~60 s stalls that each made a codec underrun. At 2 a request uses
      * core-1 idle time (25-45 %); keying runs in its own tasks (rtty_tx 7). */
     config.task_priority   = WEB_HTTPD_PRIO;
+    /* Core 1, always. Without affinity this port pins the task to the core of
+     * its first float instruction, so the core was a lottery at each boot.
+     * Measured on bench1 (97c82606, 2026-12-28): on core 0, below taskLVGL
+     * (prio 4, 70 % of the core), the median reply was 0.27-0.40 s and one
+     * request in 30-80 took 5-12 s. */
+    config.core_id         = 1;
     // LWIP_MAX_SOCKETS is 16; httpd reserves 3, so up to 13 sessions are safe.
     // Give the browser headroom (WS + /api polls + reconnect bursts) so a stale
     // session can be LRU-purged instead of bouncing new connects off ENFILE.
@@ -11618,8 +11624,7 @@ esp_err_t webserver_start(void)
 
 /* 2026-12-28: during a PSK/Olivia over the web server answered nothing, so a
  * web Stop did not arrive until the over had ended (53 s, four 8 s timeouts).
- * httpd has no core affinity, but this port pins a task to the core of its
- * first float instruction: cpu_owners shows httpd on core 1. There rx_audio
+ * httpd runs on core 1 (config.core_id above). There rx_audio
  * (prio 3) takes 48 % on the Olivia page and the over task (prio 7) the rest,
  * and httpd is at 2. The reason for 2 is receive audio (see task_priority
  * above), which nobody hears during an over.
