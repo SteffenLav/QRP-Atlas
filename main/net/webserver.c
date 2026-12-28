@@ -3102,6 +3102,11 @@ static esp_err_t cmd_handler(httpd_req_t *req)
     } else if (action && strcmp(action, "js8_grid") == 0) {
         if (!tx_subnet_cmd_ok(req, root, "JS8 grid message")) return ESP_OK;
         ft8_screen_view_request_js8_macro(1);
+    } else if (action && strcmp(action, "js8_hb") == 0) {
+        /* {"action":"js8_hb"} - ONE heartbeat, the Tab5's Send HB. No station
+         * is needed and nothing repeats it. */
+        if (!tx_subnet_cmd_ok(req, root, "JS8 heartbeat")) return ESP_OK;
+        ft8_screen_view_request_js8_macro(2);
     } else if (action && strcmp(action, "js8_cmd") == 0) {
         /* {"action":"js8_cmd","cmd":"GRID?"} - the macro sheet's directives,
          * the same twelve the Tab5 shows and by the same worker.

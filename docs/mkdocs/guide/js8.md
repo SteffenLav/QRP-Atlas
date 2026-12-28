@@ -126,6 +126,14 @@ The **Call CQ** control works in JS8 as it does in FT8, and sends `CQ <your call
 
 Your grid goes on the air as **four characters**, always. If you have entered a six-character grid it is truncated for transmission — a six-character grid in a JS8 CQ is read by other stations as a callsign, which makes the call unintelligible.
 
+#### Sending a heartbeat
+
+**Send HB** sends one heartbeat: `HB <your call> <your grid>`. Stations that have heartbeat acknowledgements switched on answer with a signal report, so it shows who hears you without calling CQ *(Hoshnasi, v2.5.0)*. The button is above the conversation, on the Tab5 and in the browser. You do not have to select a station first.
+
+- **One press sends one heartbeat.** The Tab5 does not repeat it.
+- It goes out between 500 and 1000 Hz, on the nearest clear slot to 750 Hz. JS8Call uses the same range for heartbeats. With **TX Hold** on, your held tone is used instead.
+- While a CQ run or a contact is in progress, the button says so and sends nothing.
+
 ### 7. What is proven, and what is not
 
 Stated plainly:

@@ -643,6 +643,7 @@ static void js8_tx_bar_sync(void);
  * presses them too and needs the refusal text - see their definitions. */
 static bool js8_send_snr(char *out, size_t out_len);
 static bool js8_send_grid(char *out, size_t out_len);
+static bool js8_send_hb(char *out, size_t out_len);
 /* The macro SHEET's sends - every directive that is not the report or the
  * grid. One worker for both surfaces, same as the two above. */
 static bool js8_send_directive(const char *cmd_text, char *out, size_t out_len);
@@ -1604,8 +1605,8 @@ static volatile bool s_web_js8_flush_pending;
 static char          s_web_ftx_text[256];
 static volatile bool s_web_ftx_pending;
 static char          s_web_ftx_result[64];
-/* The JS8 SNR/GRID macros from the browser. -1 = nothing pending, 0 = SNR,
- * 1 = GRID. Same deferral and the same reason as the free text above. */
+/* The JS8 SNR/GRID/HB macros from the browser. -1 = nothing pending, 0 = SNR,
+ * 1 = GRID, 2 = HB. Same deferral and the same reason as the free text above. */
 static volatile int  s_web_js8_macro = -1;
 /* The macro SHEET's directive, from the browser. A STRING rather than an
  * index, for the same reason js8_send_directive() takes one: there is no
@@ -2244,16 +2245,19 @@ static void t_clock_cb(lv_timer_t *t)
         s_web_js8_macro = -1;
         if (!js8_mode_now()) {
             web_result_set("Not in JS8 mode");
-        } else if (!js8_target_any()) {
-            web_result_set("Click a station first");
         } else {
-            /* ⛔ REPORT WHAT HAPPENED, not that it was asked for. The arm can
+            /* No check for a selected station here. SNR also answers a station
+             * that ASKED, and HB needs no station; a check here refused both.
+             * Each worker decides for itself and says why.
+             *
+             * ⛔ REPORT WHAT HAPPENED, not that it was asked for. The arm can
              * still be refused (busy, station aged out of the heard table, no
              * grid set) and the browser operator is the one person who cannot
              * see the radio - so the refusal is the message, verbatim. */
             char msg[80];
             bool ok = (which == 0) ? js8_send_snr(msg, sizeof(msg))
-                                   : js8_send_grid(msg, sizeof(msg));
+                    : (which == 1) ? js8_send_grid(msg, sizeof(msg))
+                                   : js8_send_hb(msg, sizeof(msg));
             web_result_set("%s%s", ok ? "" : "Refused: ", msg);
         }
     }
@@ -3296,7 +3300,7 @@ void ft8_screen_view_request_freetext(const char *text)
 
 void ft8_screen_view_request_js8_macro(int which)
 {
-    if (which != 0 && which != 1) return;
+    if (which < 0 || which > 2) return;
     s_web_js8_macro = which;
 }
 
@@ -4594,6 +4598,7 @@ static lv_obj_t *s_js8_chip;       /* who is selected; tap to clear */
 static lv_obj_t *s_js8_chip_lbl;
 static lv_obj_t *s_btn_js8_snr;
 static lv_obj_t *s_btn_js8_grid;
+static lv_obj_t *s_btn_js8_hb;     /* one heartbeat; needs no station, never greyed */
 
 /* Grey a macro button out when there is nobody to send it to. Disabled state
  * AND opacity: LV_STATE_DISABLED alone still looks pressable on this theme. */
@@ -4764,6 +4769,52 @@ static bool js8_send_grid(char *out, size_t out_len)
     snprintf(out, out_len, "Sending: %s", msg);
     ESP_LOGI(TAG, "JS8 GRID macro: '%s'", msg);
     return true;
+}
+
+/* HB: ONE heartbeat, "HB <me> <grid>" (GitHub issue 40, Hoshnasi). JS8Call
+ * stations with heartbeat acknowledgements on answer it with a report, so it
+ * shows who hears us without calling CQ.
+ *
+ * ⛔ ONE PRESS, ONE HEARTBEAT. Nothing repeats it - no timer, no CQ run. A
+ * periodic heartbeat is a transmitter that keys itself, and that is a
+ * different decision (docs/unattended-tx-inventory.md).
+ *
+ * The small settings accessors, not settings_load_all(): this holds an
+ * ft8_tx_request_t on taskLVGL - see js8_send_directive() below. */
+static bool js8_send_hb(char *out, size_t out_len)
+{
+    char my_call[FT8_CALL_MAX_LEN] = "";
+    char my_grid[12] = "";
+    settings_get_my_callsign(my_call, sizeof(my_call));
+    settings_get_my_grid(my_grid, sizeof(my_grid));
+    if (!my_call[0] || !my_grid[0]) {
+        snprintf(out, out_len, "Set your callsign and grid first");
+        return false;
+    }
+    char line[32];
+    snprintf(line, sizeof(line), "HB %s %.4s", my_call, my_grid);
+
+    ft8_tx_request_t req;
+    char err[64] = "";
+    if (!ft8_tx_build_request_text(line, ft8_tx_pick_heartbeat_tone_hz(), &req,
+                                   err, sizeof(err)) ||
+        !js8_arm_one(&req, err, sizeof(err))) {
+        snprintf(out, out_len, "%s", err[0] ? err : "Could not send the heartbeat");
+        ESP_LOGW(TAG, "JS8 HB refused: %s", err);
+        return false;
+    }
+    snprintf(out, out_len, "Armed: %s", req.display_text);
+    ESP_LOGI(TAG, "JS8 HB armed: '%s' @ %d Hz", req.display_text, req.audio_freq_hz);
+    return true;
+}
+
+static void js8_hb_btn_cb(lv_event_t *e)
+{
+    (void)e;
+    char msg[80];
+    bool ok = js8_send_hb(msg, sizeof(msg));
+    ui_toast(msg);
+    if (!ok && strstr(msg, "Set your")) identity_config_modal_show();
 }
 
 /* ⭐ EVERY OTHER DIRECTIVE - GRID? INFO? STATUS? HEARING? HW CPY? QSL AGN?
@@ -5056,30 +5107,35 @@ static void build_js8_tabs(void)
      * 400 px in this row, and the chip is where it does the most good: at
      * 136 px the target text was clipped to "> tap a stat..." on the glass
      * (2026-10-13) and had to be shortened to fit. The LABEL's width has to
-     * move with the object or it stays clipped at the old 136. */
+     * move with the object or it stays clipped at the old 136.
+     *
+     * Send HB took 144 px of that: the chip is 352..744. It stands LEFT of the
+     * chip because it is not addressed to the station the chip names; SNR and
+     * GRID, right of it, are. */
     {
         s_js8_chip = lv_obj_create(s_tabbar);
         lv_obj_remove_style_all(s_js8_chip);
-        lv_obj_set_size(s_js8_chip, 536, 40);
-        lv_obj_set_pos(s_js8_chip, 208, 2);
+        lv_obj_set_size(s_js8_chip, 392, 40);
+        lv_obj_set_pos(s_js8_chip, 352, 2);
         lv_obj_clear_flag(s_js8_chip, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(s_js8_chip, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(s_js8_chip, js8_chip_cb, LV_EVENT_CLICKED, NULL);
         s_js8_chip_lbl = lv_label_create(s_js8_chip);
         lv_label_set_long_mode(s_js8_chip_lbl, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(s_js8_chip_lbl, 536);
+        lv_obj_set_width(s_js8_chip_lbl, 392);
         lv_obj_set_style_text_font(s_js8_chip_lbl, &lv_font_montserrat_20, 0);
         lv_obj_set_style_text_color(s_js8_chip_lbl, lv_color_hex(JS8_ACCENT_HEX), 0);
         lv_label_set_text(s_js8_chip_lbl, "> tap a station");
         lv_obj_center(s_js8_chip_lbl);
 
-        struct { lv_obj_t **out; const char *text; int x; lv_event_cb_t cb; } mac[2] = {
-            { &s_btn_js8_snr,  "SNR",  752, js8_snr_btn_cb  },
-            { &s_btn_js8_grid, "GRID", 852, js8_grid_btn_cb },
+        struct { lv_obj_t **out; const char *text; int x; int w; lv_event_cb_t cb; } mac[3] = {
+            { &s_btn_js8_hb,   "Send HB", 208, 136, js8_hb_btn_cb   },
+            { &s_btn_js8_snr,  "SNR",     752,  92, js8_snr_btn_cb  },
+            { &s_btn_js8_grid, "GRID",    852,  92, js8_grid_btn_cb },
         };
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             lv_obj_t *b = lv_btn_create(s_tabbar);
-            lv_obj_set_size(b, 92, 40);
+            lv_obj_set_size(b, mac[i].w, 40);
             lv_obj_set_pos(b, mac[i].x, 2);
             lv_obj_set_style_radius(b, 6, 0);
             lv_obj_set_style_border_width(b, 2, 0);
@@ -5091,7 +5147,7 @@ static void build_js8_tabs(void)
             lv_label_set_text(l, mac[i].text);
             lv_obj_set_style_text_font(l, &lv_font_montserrat_24, 0);
             lv_obj_set_style_text_color(l, lv_color_hex(0xFFFFFF), 0);
-            lv_obj_set_width(l, 92);
+            lv_obj_set_width(l, mac[i].w);
             lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
             lv_obj_center(l);
             *mac[i].out = b;

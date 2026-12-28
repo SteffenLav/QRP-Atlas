@@ -301,6 +301,15 @@ void ft8_tx_set_tone_hold(bool on);
 // one legitimate direct caller: that is the operator asking to scan.)
 int  ft8_tx_pick_tone_hz(void);
 
+// The tone for a JS8 heartbeat. JS8Call sends heartbeats between 500 and
+// 1000 Hz unless the operator allows them anywhere (mainwindow.cpp,
+// findFreeFreqOffset(500, 1000, 50)), so stations look for them there and the
+// rest of the passband stays free for contacts. TX hold still wins: a held
+// tone is the operator's own choice.
+#define FT8_TX_HB_MIN_HZ  500
+#define FT8_TX_HB_MAX_HZ 1000
+int  ft8_tx_pick_heartbeat_tone_hz(void);
+
 // Same scan as ft8_find_clear_tone_hz(), but centred on an arbitrary
 // audio frequency instead of the fixed 1500 Hz CQ default - used to hop a
 // CQ that's been clashed onto its original tone to the nearest still-clear

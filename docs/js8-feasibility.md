@@ -21,6 +21,8 @@ mid-version bumps (e.g. v0.13.0 + v0.14.0 combined), not a rebuild.
 JS8Call's "Fast/Turbo/Slow/Ultra" submodes, compound callsigns, multi-frame Huffman
 free-text chat, and the heartbeat/relay network are explicitly **out of scope** — see
 [Out of scope](#out-of-scope-tier-2).
+(2026-12-28: **Send HB** sends one heartbeat per press. The automatic, repeated
+heartbeat and its acknowledgements are still not implemented.)
 
 ---
 

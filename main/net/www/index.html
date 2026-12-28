@@ -1545,6 +1545,10 @@
                the ONLY way a report leaves the station by hand now: a row click
                selects (ft8RowClicked). Ryan KK6DZB: "we need a button that will
                send the SNR and a button to send GRID as macros". -->
+          <!-- One heartbeat per press. Left of the target on purpose: it is
+               not addressed to that station, SNR/GRID/CMD are. -->
+          <button type="button" id="js8-hb" class="bot-btn" style="margin-right:8px"
+                  title="Send one heartbeat (HB) with your callsign and grid">Send HB</button>
           <a href="#" id="js8-target" title="The station you are working - click to clear"
              style="color:#e040fb; margin-right:8px; text-decoration:none;">&gt; click a station</a>
           <button type="button" id="js8-snr"  class="bot-btn" disabled
@@ -8422,12 +8426,20 @@ document.getElementById("js8-target").addEventListener("click", async (e) => {
 for (const [id, act, what] of [["js8-snr", "js8_snr", "signal report"],
                                ["js8-grid", "js8_grid", "grid"]]) {
   document.getElementById(id).addEventListener("click", async () => {
-    if (!js8Target) return;
+    /* SNR also answers a station that asked. The button was live for that and
+       this handler returned without a word. */
+    const to = js8Target || (act === "js8_snr" ? js8SnrReq : "");
+    if (!to) return;
     const wr = document.getElementById("ft8-webr");
-    if (wr) wr.textContent = "Sending your " + what + " to " + js8Target + "...";
+    if (wr) wr.textContent = "Sending your " + what + " to " + to + "...";
     await sendCmd({ action: act });
   });
 }
+document.getElementById("js8-hb").addEventListener("click", async () => {
+  const wr = document.getElementById("ft8-webr");
+  if (wr) wr.textContent = "Sending one heartbeat...";
+  await sendCmd({ action: "js8_hb" });
+});
 
 /* ---- the macro sheet -------------------------------------------------
    ⭐ THE SAME TWELVE THE TAB5 SHOWS, in the same two groups and the same

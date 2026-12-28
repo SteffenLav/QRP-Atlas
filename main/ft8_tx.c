@@ -12,6 +12,7 @@
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
 #include "ui/ui.h"      // ui_toast_ms - a TX refusal has to reach the screen
 
+#include <limits.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -493,6 +494,28 @@ int ft8_tx_pick_tone_hz(void)
         return s_tone_pref_hz;
     }
     return ft8_find_clear_tone_hz_near(s_tone_pref_hz);
+}
+
+int ft8_tx_pick_heartbeat_tone_hz(void)
+{
+    if (s_tone_hold) return s_tone_pref_hz;
+
+    // Not ft8_find_clear_tone_hz_near(): that one walks the whole passband and
+    // would leave the heartbeat part of it when the part is busy.
+    int n_slots = 0, n = 0;
+    const uint64_t occupied = build_tone_occupancy(&n_slots, &n);
+    const int mid = (FT8_TX_HB_MIN_HZ + FT8_TX_HB_MAX_HZ) / 2;
+    int best = mid, best_d = INT_MAX;
+    for (int hz = FT8_TX_HB_MIN_HZ; hz + FT8_AUDIO_SLOT_HZ <= FT8_TX_HB_MAX_HZ;
+         hz += FT8_AUDIO_SLOT_HZ) {
+        const int bin = (hz - FT8_AUDIO_SCAN_MIN_HZ) / FT8_AUDIO_SLOT_HZ;
+        if (bin < 0 || bin >= n_slots || (occupied & (1ULL << bin))) continue;
+        const int d = hz > mid ? hz - mid : mid - hz;
+        if (d < best_d) { best_d = d; best = hz; }
+    }
+    ESP_LOGI(TAG, "heartbeat tone: %d Hz (%s, %d stations heard)", best,
+             best_d == INT_MAX ? "all slots busy" : "clear", n);
+    return best;
 }
 
 ft8_clash_t ft8_tx_clash_level(void)
