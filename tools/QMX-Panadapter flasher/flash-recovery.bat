@@ -1,10 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title QRP-Atlas - RECOVERY FLASHER (Bootloader Fix)
+title QRP-Atlas(TM) - RECOVERY FLASHER (Bootloader Fix)
 
 echo.
 echo ============================================================
-echo    QRP-Atlas RECOVERY FLASHER - Bootloader Repair
+echo    QRP-Atlas^(TM^) RECOVERY FLASHER - Bootloader Repair
 echo ============================================================
 echo.
 echo This script RECOVERS a Tab5 with a corrupted bootloader

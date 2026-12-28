@@ -8,7 +8,7 @@ set -u
 cd "$(dirname "$0")" || exit 1
 
 echo "============================================================"
-echo "   QRP-Atlas firmware flasher  (M5Stack Tab5)"
+echo "   QRP-Atlas™ firmware flasher  (M5Stack Tab5)"
 echo "============================================================"
 echo
 

@@ -24,7 +24,7 @@ jobs:
           script: |
             const pr = context.payload.pull_request;
             const body = [
-              "Thanks for your interest in QRP-Atlas! 🙏",
+              "Thanks for your interest in QRP-Atlas™! 🙏",
               "",
               "This is a **solo project** and **pull requests are not being accepted right now** —",
               "all coding is done by the author (OZ1LAV) at his own pace. This is a deliberate",

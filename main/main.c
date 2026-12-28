@@ -624,7 +624,7 @@ void app_main(void)
                       "project flasher and choose E (clean), which rewrites the "
                       "partition table; the M5Launcher's layout has no user_nvs.");
         ui_toast_ms("Settings cannot be saved on this unit - nothing you enter will be kept. "
-                    "Re-flash with the QRP-Atlas flasher and choose E (clean).",
+                    "Re-flash with the QRP-Atlas(TM) flasher and choose E (clean).",
                     30000);
     }
 

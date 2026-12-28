@@ -48,7 +48,7 @@ char *config_io_export(size_t *out_len)
     int cap = CFG_BUF_BYTES;
     #define APP(...) do { if (n < cap) n += snprintf(buf + n, cap - n, __VA_ARGS__); } while (0)
 
-    APP("# QRP-Atlas config (M5Stack Tab5).\n");
+    APP("# QRP-Atlas(TM) config (M5Stack Tab5).\n");
     APP("# Edit values and re-upload, or share a single section (e.g. [memories]).\n");
     APP("# Lines starting with # are ignored; unknown keys are ignored. Upload\n");
     APP("# MERGES: only keys present here change. Most settings apply on restart.\n");

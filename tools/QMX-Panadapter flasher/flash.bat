@@ -1,10 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title QRP-Atlas - Tab5 Flasher
+title QRP-Atlas(TM) - Tab5 Flasher
 
 echo(
 echo ============================================================
-echo    QRP-Atlas firmware flasher  ^(M5Stack Tab5^)
+echo    QRP-Atlas^(TM^) firmware flasher  ^(M5Stack Tab5^)
 echo ============================================================
 echo(
 
