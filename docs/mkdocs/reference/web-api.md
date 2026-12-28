@@ -94,6 +94,13 @@ action names its own parameter key (there is no generic `value`).
 | `cw_send` | `text` | **Send CW.** A macro with its fields still in it, or free text. The text is **added to a queue** (256 characters), so a second call while the radio keys is sent after the first. **Keys the radio**, and passes the band guard at that moment. Acted on only while the Tab5 is on the CW page. HTTP 400 with no text, HTTP 409 `{"ok":false,"err":"CW queue full"}` when the queue is full *(queue from v1.26.0)* |
 | `rtty` | any of `baud`, `shift`, `reverse`, `afc`, `squelch`, `auto`, `offset_hz`, `tune_hz`, `mark_hz`, `clear`, `call`; `rx_cur`/`tx_cur` | **RTTY page.** Changes the given settings and returns the decoder status, the last 512 decoded characters (`text`), the station being worked (`call`, shared with the Tab5) and the send state (`tx`: `keyed`, `seconds`, `echo`, `error`). With `rx_cur`/`tx_cur` (the counts from the previous reply) it also returns what was received (`rx_new`) and sent (`tx_new`) since. A fixed `baud` or `shift` turns Auto off. Receive only |
 | `rtty_send` | `text` and `end` (default true), or `macro: "cq"/"answer"/"exch"/"73"` | **Send RTTY. Keys the radio** when idle; adds to the over that runs otherwise. Switches the radio to DiGi if needed and passes the band guard right before key-down. `{"ok":false,"error":...}` says why it refused (no callsign, page not open, WSPR running, band guard, ...). The over ends 3 s after the queue empties with `end`, or at 180 s |
+| `js8_hb` | *(none)* | **Send one JS8 heartbeat** *(v2.5.0)*, as **Send HB** does. **Keys the radio.** Nothing repeats it. JS8 only |
+| `js8_snr` / `js8_grid` | *(none)* | Send the selected JS8 station its signal report, or your grid. **Keys the radio.** With no station selected, `js8_snr` answers the station that last asked for a report |
+| `js8_cmd` | `cmd`, for example `"GRID?"` | Send one of the JS8 commands to the selected station. **Keys the radio** |
+| `js8_select` | `call` | Select a JS8 station. An empty `call` clears the selection |
+| `js8_text` / `js8_text_plan` / `js8_text_cancel` | `text` (not for `js8_text_cancel`) | Send JS8 free text (**keys the radio**), report its frames and seconds without a transmission, or stop a run. See [JS8](../guide/js8.md#5-sending-free-text) |
+| `js8_flush` | *(none)* | Empty the JS8 conversation list. The log is not changed |
+| `js8_submode` | `submode: 0/1/2/4` | JS8 speed: Normal, Fast, Turbo, Slow. Refused during a transmission or a contact |
 | `rtty_stop` | *(none)* | Tone off and back to receive at once; the queue is dropped |
 | `rtty_log` | `call`, `rst_sent`, `rst_rcvd`, `stx`, `srx` | Log an RTTY QSO: mode RTTY, the dial frequency and the time from the device; `stx`/`srx` and `CONTEST_ID` only in contest mode. Clears the station. `{"ok":false,"error":...}` when not logged (no CAT, log full) |
 | `rtty_contest` | any of `on`, `name`, `next` (1-9999), `exch` | RTTY contest mode: on/off, contest name (`CONTEST_ID`), next serial, fixed sent exchange (`""` = the serial) |
@@ -340,6 +347,23 @@ null:
 The roster filters themselves (*Only wanted entities*, *LoTW users only* and so
 on) are applied before the list is sent, as for the Tab5. In JS8 mode they are
 skipped; `aw` and the hide-worked-before filter still apply.
+
+### GET /api/js8
+
+The JS8 conversation list, as the Tab5 draws it. `mode` is `"js8"` in JS8 and
+`"other"` in every other mode; then the list fields are absent.
+
+```json
+{"mode":"js8","cols":64,"rows":20,"used":1,"count":1,"me":"OZ1LAV",
+ "lines":[">N 23s  750 20M  TX        HB OZ1LAV JO65", "", "..."],
+ "row_msg":[0,-1,-1],"senders":[""],"mine":[true],
+ "bands":["20M"],"submodes":["JS8 Normal"]}
+```
+
+- `lines` is the text of each row, newest message first. A long message uses more than one row.
+- `row_msg` gives the message number of each row, or -1 for an empty row.
+- `senders`, `mine`, `bands` and `submodes` have one entry for each message.
+- `mine` *(v2.5.0)* is true for a message that this Tab5 sent. Its `senders` entry is empty.
 
 ### GET /api/award
 

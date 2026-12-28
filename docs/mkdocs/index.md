@@ -175,7 +175,8 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   who is on the band. To send, type in the box, or use the composer on the web page;
   both tell you how many frames the message takes and how many seconds it holds the
   frequency *before* the radio is keyed. Directed messages and heartbeats are read and
-  shown with the sender's callsign and grid. See [JS8](guide/js8.md).
+  shown with the sender's callsign and grid. **Send HB** sends one heartbeat, and your own
+  messages are in the conversation list too *(v2.5.0)*. See [JS8](guide/js8.md).
 - **RTTY** — a page of its own, opened from the page picker: tap the **RTTY** tile. RTTY
   decoded and sent by the Tab5 itself, on the radio's I/Q, with no PC and no sound card.
   Tap a signal and the decoder locks on it; **Auto** finds the speed, shift and polarity

@@ -189,7 +189,8 @@ frequency on the band you are on.
 **JS8** is the keyboard mode: it carries free text instead of FT8's fixed
 exchange, so you hold a short conversation. In JS8 the page shows **Stations**, **Conversation** and a type box together. Type
 a message in the box — it tells you how many seconds the message will hold the
-frequency before anything is transmitted. See [JS8](guide/js8.md).
+frequency before anything is transmitted. **Send HB** sends one heartbeat, and
+what you send is in the conversation list in blue. See [JS8](guide/js8.md).
 
 
 ## Step 9: WiFi & Web UI (Optional)

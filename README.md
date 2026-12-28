@@ -535,7 +535,8 @@ the preset picker - and shows **Stations**, **Conversation** and a type box toge
 you can read what has been said as well as who is on the band. To send, type in the box,
 or use the composer on the web page; both report how many frames the message takes
 and how many seconds it holds the frequency before the radio is keyed. Directed messages
-and heartbeats are shown with the sender's callsign and grid. Full detail in [JS8](#js8).
+and heartbeats are shown with the sender's callsign and grid. **Send HB** sends one heartbeat, and
+your own messages are in the conversation list too *(v2.5.0)*. Full detail in [JS8](#js8).
 
 **WSPR** — A page of its own, opened from the page picker: tap the **WSPR** tile. WSPR
 is a propagation beacon rather than a contact mode — a very slow, very weak signal
@@ -1100,6 +1101,8 @@ Full chapter: [tab5.lav.dk/guide/ft8-tx](https://tab5.lav.dk/guide/ft8-tx/)
 Pick **JS8** from the **Preset** dropdown in the FT8 view - the dropdown is three wide now. All four speeds - Slow, Normal, Fast and Turbo - are selectable from v1.19.0, and **only Normal is proven on air**.
 
 With JS8 selected the right pane shows **three panes at once** from v1.23.0 *(Ryan KK6DZB)*: **Stations** (who is on the band, with grid and age), **Conversation** (what has been said - AGE, Hz, CALL, MESSAGE) and a **type box** you compose in. The Stations and Conversation tabs are gone; there is nothing left to switch between. The browser shows the same three.
+
+**Your own messages** are in the conversation list from v2.5.0, in blue, with **TX** as the call. **Send HB** sends one heartbeat, `HB <your call> <your grid>`, on the Tab5 and in the browser *(Hoshnasi)*. A heartbeat from the Tab5 at 3 W on 20 m was received in the Canary Islands.
 
 ⚠ **What is proven.** Receiving is proven on air, sending free text is proven on air, and a CQ from the Tab5 was decoded by a second station. **A full automatic two-way JS8 QSO has not been watched from both ends** - though the automatic exchange itself *is* implemented and has been since v1.17.0, which the v1.18.0 notes corrected publicly. **All four speeds - Slow, Normal, Fast and Turbo - are selectable from v1.19.0, and only Normal is proven on air.** Compound callsigns — `G0ABC/P`, `W1ABC/4`, special-event calls — are **read** from v1.18.0, where before they were discarded without trace. Proven on air: `SV2BBO/A` decoded twice on 20 m and entered the station list under its full callsign.
 

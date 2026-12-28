@@ -31,7 +31,7 @@ right pane shows all three at once, top to bottom *(Ryan KK6DZB)*:
   with its grid and how long ago it was heard. Five rows.
 - **Conversation** — what has been said, newest first, with four columns:
   **AGE**, **Hz**, **CALL** and **MESSAGE**. Ten rows. Your own messages are in
-  the list too, in blue, with `>` in front and **TX** as the call *(v2.5.0)*.
+  the list too: see [Your own messages](#your-own-messages-v250).
 - **The type box** — write your message here and send it. This replaces the
   free-text modal as the place you compose; the modal is still there as the
   fallback when you have no physical keyboard.
@@ -57,6 +57,16 @@ empties the conversation list and does not touch your log.
     the on-screen keyboard and clears it again when you are done. The three
     panes are sized for the keyboard being **down** and never resize, because a
     panel that reflows under you is worse than one that does not.
+
+#### Your own messages (v2.5.0)
+
+What you send is in the conversation list too, on the Tab5 and in the browser. These rows are blue, with `>` in front and **TX** in the CALL column.
+
+- **What is listed:** heartbeats, CQ, SNR, GRID, the commands and free text.
+- **When:** after the transmission has gone out completely, about 13 seconds after the slot starts in JS8 Normal. A transmission that was stopped or refused is not listed.
+- **Free text** of several frames is one row that grows with each frame. If you stop the run, the row keeps the frames that went out.
+- **With a station selected**, the list shows that station's messages and your messages that name it. A heartbeat or a CQ names no station, so it is hidden until you clear the selection.
+- A tap on your own row does nothing. **Flush** removes your rows together with the others.
 
 ### 3. What the decoder reads
 
@@ -131,10 +141,14 @@ Your grid goes on the air as **four characters**, always. If you have entered a 
 
 **Send HB** sends one heartbeat: `HB <your call> <your grid>`. Stations that have heartbeat acknowledgements switched on answer with a signal report, so it shows who hears you without calling CQ *(Hoshnasi, v2.5.0)*. The button is above the conversation, on the Tab5 and in the browser. You do not have to select a station first.
 
+![The JS8 page after one heartbeat](../img/js8-send-hb.png)
+
+*Send HB above the lists, and the sent heartbeat as the blue `TX` row in the conversation.*
+
 - **One press sends one heartbeat.** The Tab5 does not repeat it.
 - It goes out between 500 and 1000 Hz, on the nearest clear slot to 750 Hz. JS8Call uses the same range for heartbeats. With **TX Hold** on, your held tone is used instead.
 - While a CQ run or a contact is in progress, the button says so and sends nothing.
-- When it has been sent, it appears in the conversation list as `TX`, about 13 seconds after the slot starts. A message that was stopped or refused does not appear.
+- When it has gone out, it appears in the [conversation list](#your-own-messages-v250) as `TX`.
 
 ### 7. What is proven, and what is not
 
