@@ -123,6 +123,12 @@ PATCHES = [
      "only the first - up to 10 % of received packets lost without a log line, "
      "web requests that wait 1 s or 3 s for a TCP retry (bench1, 2026-12-28)"),
 
+    ("apply_esp_hosted_sdio_rxcopy_psram.ps1", "repo",
+     "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
+     "QMX_SDIO_RXCOPY_PSRAM",
+     "each received WiFi frame is copied to internal RAM for lwIP - a burst "
+     "takes the whole pool (811 B left on bench1, 2026-12-28)"),
+
     ("apply_esp_hosted_sdio_write_avail_tolerant.ps1", "repo",
      "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
      "QMX_SDIO_WRITE_AVAIL_TOLERANT",
