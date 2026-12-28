@@ -2350,8 +2350,16 @@ static void t_clock_cb(lv_timer_t *t)
             // the API agree with it. A band with no standard frequency for that
             // protocol keeps the current dial rather than jumping bands.
             uint32_t want = calling_freq_for(mode, hz);
+            /* A dial on no amateur band (NAVTEX, WeFax, broadcast) has no calling
+             * frequency, so FT8 opened on 8415.5 kHz after NAVTEX and stored that
+             * as its own dial (bench1, 2026-12-28). Go to the band this mode was
+             * last on, or 20 m. FT8 has an entry for every band, hence the test. */
+            if (!want && !calling_freq_for(FT8_OP_MODE_FT8, hz)) {
+                want = calling_freq_for(mode, settings_get_ftx_freq_hz((uint8_t)mode));
+                if (!want) want = calling_freq_for(mode, 14074000u);
+            }
             if (want && want != hz) {
-                ESP_LOGW(TAG, "API preset: %s calling frequency on this band is %lu Hz",
+                ESP_LOGW(TAG, "API preset: %s calling frequency is %lu Hz",
                          ftx_protocol_name(mode_protocol(mode)), (unsigned long)want);
                 hz = want;
             }

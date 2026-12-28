@@ -23632,6 +23632,7 @@ static void ui_set_base_mode(ui_mode_t next, bool animate)
             uint32_t base = (cur != UI_MODE_PANADAPTER && s_pan_snapshot.valid &&
                              s_pan_snapshot.freq_hz) ? s_pan_snapshot.freq_hz
                                                      : s_last_qmx_freq_hz;
+            rtty_screen_view_set_return_dial(base);
             uint32_t c = band_list_centre_hz(base);
             uint32_t f = c ? ui_band_change_target_hz(c, base) : 0;
             if (f && f != s_last_qmx_freq_hz) {

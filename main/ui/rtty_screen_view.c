@@ -961,6 +961,9 @@ static void apply_variant(void)
 }
 
 /* F10/F11: WeFax and SSTV draw their own panel over this page. */
+static uint32_t s_return_dial;
+void rtty_screen_view_set_return_dial(uint32_t hz) { s_return_dial = hz; }
+
 static void wefax_panel(bool shown)
 {
     /* The picture panel stops at the band plan; the pane's status line sits
@@ -971,8 +974,13 @@ static void wefax_panel(bool shown)
      * one to the other, it still read the first page's frequency as "before". */
     static bool s_pic;
     static uint32_t s_dial_before;
-    const bool pic = shown && (s_var == RTTY_VAR_SSTV || s_var == RTTY_VAR_WEFAX);
-    if (pic && !s_pic) s_dial_before = cat_get_frequency();
+    /* NAVTEX too (2026-12-28): it left the panadapter on 8415.5 kHz. From another
+     * page the radio's answer is still that page's dial, so ui.c names the
+     * panadapter's own. */
+    const bool pic = shown && (s_var == RTTY_VAR_SSTV || s_var == RTTY_VAR_WEFAX ||
+                               s_var == RTTY_VAR_NAVTEX);
+    if (pic && !s_pic) s_dial_before = s_return_dial ? s_return_dial : cat_get_frequency();
+    s_return_dial = 0;
     if (s_var != RTTY_VAR_WEFAX) wefax_view_set(s_container, MID_W, MID_H - BANDPLAN_H, false);
     sstv_view_set(s_container, MID_W, MID_H - BANDPLAN_H, shown && s_var == RTTY_VAR_SSTV);
     wefax_view_set(s_container, MID_W, MID_H - BANDPLAN_H, shown && s_var == RTTY_VAR_WEFAX);
