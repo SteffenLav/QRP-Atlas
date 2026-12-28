@@ -16,13 +16,256 @@ The radio sends I/Q audio over USB UAC and takes CAT control over USB CDC-ACM. T
 >
 > ⚠ **Switch your radio on only after the Tab5 has settled** — when the start page says **Turn on or reboot your transceiver now**. Powering the radio while the Tab5 is still starting leaves it short of memory for the whole session, which can make the web interface unreachable. See [Quick Start](docs/mkdocs/quick-start.md).
 >
-> **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The section below describes what the firmware does **today**, not what any one release added.
+> **What changed in earlier releases** is in **[docs/version-history.md](docs/version-history.md)** — every release from v0.1.0 onward, newest last. The [Features](#features) section describes what the firmware does **today**, not what any one release added.
 
 Prefer a single printable file? [Download the User Guide PDF](docs/QRP-Atlas-UserGuide-v2.4.1.pdf).
 
 <!-- USERGUIDE:START -->
 
 The full documentation also lives online at **[tab5.lav.dk](https://tab5.lav.dk)** — the user guide, quick-start, and reference as searchable, cross-linked web pages, kept in sync with every release.
+
+---
+
+## Contents
+
+- [Quick Guide](#quick-guide) — get on air in 10 minutes
+- [Getting help](#getting-help) — the manual on the device, and the guidance panel
+- [Supported radios](#supported-radios) — QMX, QMX+ and QDX: what each radio can do, and QDX setup
+- [Features](#features) — everything the firmware does today, in short and in detail
+- [Panadapter](#panadapter) — spectrum, waterfall, zoom, touch-to-tune, S-meter, memory channels
+- [Audio](#audio) — binaural CW, panoramic split, AM, listening in the browser
+- [CW](#cw) — the MODE: CW page, decode ticker, keyer macros
+- [RTTY](#rtty) — the MODE: RTTY page: decode, Auto speed/shift, CQ/Answer/Exch/73, typed sending
+- [Web Radio](#web-radio) — an internet radio player on the Tab5, for when the bands are quiet
+- [Live spots](#live-spots) — POTA, RBN and DX cluster callsigns drawn on the spectrum
+- [Spot map](#spot-map) — who is hearing YOU: RBN, PSK Reporter and WSPR reports of your own signal, on a world map
+- [Web UI](#web-ui) — browser panadapter and remote control
+- [Web DSP](#web-dsp) — noise reduction and auto-notch in the browser
+- [Remote Access](#remote-access) — reach the Tab5 from outside your home
+- [Web API](#web-api) — drive the radio from a script: every endpoint the browser page uses
+- [Hamlib rigctld](#hamlib-rigctld) — point a logger at the Tab5 on port 4532, no cable, no driver
+- [FT8 Receive](#ft8-receive) — onboard decoder, decode list
+- [FT8 Transmit](#ft8-transmit) — reply, CQ-run, auto-QSO, ADIF logging
+- [JS8](#js8) — keyboard mode on the device: decode, free text, CQ
+- [Keyboard modes](#keyboard-modes) — PSK31, PSK63, Olivia, NavTex, WeFax and SSTV on one page
+- [Activations](#activations) — Self-spot, On air now, Places nearby and Spot alerts
+- [WSJT-X UDP](#wsjt-x-udp) — decodes and logged contacts to GridTracker, JTAlert and others
+- [Voice and recorder](#voice-and-recorder) — SSB voice messages and the receive recorder
+- [Time sync](#time-sync) — Unit GPS on PORT.A, WiFi/SNTP, Tab5 RTC, POTA/offline use
+- [Settings](#settings) — every drawer control, group by group
+- [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
+- [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5 (not on a QDX)
+- [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — radio, USB mouse and USB keyboard on one port
+- [Troubleshooting](#troubleshooting) — symptoms, causes and what to do
+- [Reference](#reference) — gestures, web API, hardware
+- [Build from source](#build-from-source)
+- [Under the hood](#under-the-hood) — DSP, I/Q correction, quirks
+- [Roadmap](#roadmap)
+- [Related projects](#related-projects)
+
+---
+
+## Quick Guide
+
+### Step 0 — Check your radio's firmware first
+
+**QDX:** the radio has no display. The Tab5 is tested with QDX firmware **1_10**. Go to Step 1.
+
+**QMX and QMX+:** Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter; on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
+
+**Do not use 1.04.011 (19-Sep-2026) yet.** One operator reports no transmit output when the radio is keyed over CAT from the Tab5, and others report the radio's own Tune SWR and Hardware Test screens freezing until power-cycled. All of it clears on 1.04.010. Reported to QRP Labs; this note will go when there is a fix.
+
+### Step 1 — Flash the Tab5 firmware
+
+> ### Use this flasher, not the M5Stack launcher
+>
+> **Do not install the panadapter with the M5Launcher.** It writes its own
+> partition layout, which has no place for the panadapter's saved settings
+> and no room for its file storage. A unit installed that way can still
+> receive, but your callsign, grid and WiFi will not save - and with no
+> callsign stored, every transmit refuses. The cure is a clean flash
+> (`flash.bat`, type **E**), which rewrites the partition table.
+
+Use the one-click flasher in [`tools/QMX-Panadapter flasher/`](tools/QMX-Panadapter%20flasher) (also attached to each [release](https://github.com/SteffenLav/qmx-panadapter/releases)):
+
+1. Plug the Tab5 into your computer with a **USB-C data cable** — charge-only cables will not work.
+2. Run the flasher:
+   - **Windows** — double-click `flash.bat` (fetches esptool by itself on first run; nothing to install)
+   - **macOS** — double-click `flash.command` (needs esptool once — `brew install esptool` recommended; `pip3 install esptool` often fails on recent macOS with an "externally-managed-environment" error). If macOS blocks the script, right-click → **Open**, or run `bash flash.command` in Terminal (no `chmod` needed).
+   - **Linux** — `bash flash.command` (needs `pip3 install esptool`)
+3. The flasher asks **normal or clean** (see below) — just press **Enter** for a normal flash.
+4. Wait for `SUCCESS`. The Tab5 restarts on the new firmware.
+
+**The firmware is already in the zip** — `bootloader.bin`, `partition-table.bin` and `qmx_panadapter.bin` sit next to the script, and those are what get flashed. Nothing is downloaded except `esptool` itself, once, if your computer doesn't already have it. So after the first successful run the flasher works with no internet at all.
+
+**Normal vs clean flash.** Just before flashing, the flasher asks:
+
+> *Type E for a CLEAN/ERASE flash, or just Enter for a normal flash*
+
+- **Normal (press Enter)** — updates the firmware and **keeps** all your saved settings (WiFi, callsign, grid, memory channels, ADIF log). This is what you want almost every time.
+- **Clean (type E)** — wipes the whole chip first, so **every saved setting is permanently erased**: WiFi name *and* password, callsign/grid, all memory channels, and the logged QSOs. Use it only if something is stuck or corrupted (e.g. WiFi refuses to turn on no matter what). Back up first with **Config ↓** (below) so you can restore in seconds afterwards.
+
+**If the flash keeps failing, reboot the Tab5 and try again — before anything else.** The Tab5's USB serial connection is produced by the ESP32-P4 itself rather than by a separate USB chip, so a busy running firmware can leave the COM port listed in Windows Device Manager while it no longer answers the flasher. A reboot clears it. After that, the usual causes are a charge-only cable or a serial monitor still holding the port. *(Samuel W7STF, after a 7-hour session.)*
+
+Building from source? See [Build from source](#build-from-source).
+
+### Step 2 — Connect the cables
+
+You need **two** USB connections, and the cable to the radio is the one people get wrong:
+
+| Connection | Port on Tab5 | Cable | Carries |
+|------------|--------------|-------|---------|
+| **Tab5 → radio** | **USB-A** (host) | Full data cable: **USB-A → USB-C** for a QMX or QMX+, **USB-A → USB-B** for a QDX | I/Q audio (UAC) + CAT (CDC-ACM) |
+| **Tab5 → power** | **USB-C** | Any USB-C power cable (5 V / 2 A+) | Power |
+
+Find your radio below. All three radios need their own supply.
+
+![Cables between the Tab5 and a QMX](docs/mkdocs/img/connect-qmx.png)
+
+![Cables between the Tab5 and a QMX+](docs/mkdocs/img/connect-qmx-plus.png)
+
+![Cables between the Tab5 and a QDX](docs/mkdocs/img/connect-qdx.png)
+
+> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the plug fits but the Tab5 gets no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
+
+**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading. The **Modes page** opens, and its status line says **Starting... keep the transceiver off**. When it changes to **Turn on or reboot your transceiver now**, turn the **radio on**. The line then says **Transceiver connected**. Tap **Panadapter** to see the spectrum. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
+
+Once flashed you can power the Tab5 from any 5 V/2 A USB-C source or the internal battery — the laptop is only needed for flashing. For diagnostics the Tab5 also outputs a serial log over the USB-C data connection (useful if WiFi is not available), but for most users the built-in **diagnostic log** — always on, nothing to enable — is the easier path — see [Step 7](#step-7--something-not-working).
+
+### Step 3 — Find your way around
+
+The Tab5 always starts on the **Modes page**: 12 tiles, one for each mode. Tap a tile to open it. The gold dot marks the mode that you used last. The browser shows the same page.
+
+![The Modes page](docs/mkdocs/img/modes-page.png)
+
+The whole app is driven by **one-finger swipes from the screen edges** and **taps on the top bar**. The settings drawer is always one swipe away — no hunting for hidden menus.
+
+| Gesture | From | Does |
+|---------|------|------|
+| Swipe → | Left edge | Open the **page picker**: a full-screen wall of 12 mode tiles in four colour groups (Operate, Weak signal, Keyboard text, Pictures and charts). One tap opens the mode |
+| Swipe ← | Right edge | Open settings drawer |
+| Swipe ↑ | Bottom edge | Open memory channel picker |
+| Tap or swipe ↓ | Any top-bar item | Open that item's selector |
+
+Slim "breathing" grip handles on each edge show where to swipe — faint enough not to clutter the display, visible if you look for them. A tap on the left grip opens the page picker, a tap on the right grip opens the settings drawer, and a tap on the bottom grip opens the memory channel picker.
+
+The top bar reads **Band · Mode · BW · Freq · Signal · Zoom** left to right. Tap any item to open a selector — **Freq** opens the frequency keypad; **Mode** switches USB/LSB/CW/DiGi, plus AM with a QDX or on QMX firmware 1.04 or later; **BW** selects SSB filter width (USB/LSB only); **Band** jumps to a configured band; **Zoom** selects a zoom preset.
+
+See the [full gesture table](#gestures) in the Reference section.
+
+### Step 3b — Choose FT8 or FT4 mode
+
+FT8 is available on all HF bands; FT4 is available on select bands with published frequencies (20 m, 30 m, 40 m, etc.). To switch between them:
+
+1. **In Panadapter mode:** Tap the **Mode** selector in the top bar, then choose **DiGi** (the digital mode group).
+2. **In FT8 screen:** Tap the **Preset** frequency button to open the band/mode picker — you'll see **three columns**: FT8, FT4 and JS8. Tap any frequency in the FT4 column to switch modes.
+
+The decode list, TX controls, and slot timing (countdown bar, which-parity-next) all adapt automatically to the active mode. Switching modes clears stale decodes from the previous mode so you don't work old QSOs.
+
+**When to use each mode:**
+- **FT8** — Most populated band in SOTA/POTA; longer decode window gives more time to prepare replies on slow links or weak signals.
+- **FT4** — Faster QSO cycle for busy bands (Field Day, major contests, 20 m pile-ups) and operators who prefer shorter waits between exchanges.
+
+### Step 4 — Fill in your settings
+
+**With a QDX, also set the QDX model.** Open the settings drawer and select your version under **QDX model (transmit bands)**. The Tab5 transmits only on the bands of that model. See [Supported radios](#supported-radios).
+
+**On first boot the Tab5 opens a setup prompt automatically** — it will ask for your callsign, grid square, and WiFi credentials before you reach the main screen. You can skip any field and fill it in later via the settings drawer.
+
+To open the settings drawer at any time: swipe in from the right edge, or tap the right grip handle.
+
+- **WiFi** — enter your SSID and password. Recommended for everyone: you get accurate UTC time (needed for FT8 slot timing), the browser web UI, and remote diagnostics. The **WiFi initiated** checkbox below the WiFi section is an on/off master switch — uncheck it for POTA or field use with no network.
+- **Identity** (callsign + grid square) — *only required for FT8/FT4 transmit*. Enter your callsign and Maidenhead grid (4 or 6 characters, e.g. `JO45` or `JO45ab`). The grid also drives the distance and bearing columns in the FT8 decode list.
+
+Everything else — dB range, smoothing, colour map, brightness, IQ balance — has sane defaults. Adjust if you want to, but you don't need to on first use.
+
+### Step 5 — Using the panadapter
+
+Switch the radio to any band and watch it come alive. This is the foundation of the device regardless of which modes you operate.
+
+**Tap or drag to tune.** Touch anywhere on the spectrum or waterfall to place the cyan cursor. Drag and it snaps to a mode-aware grid — 10 Hz steps in CW, the **Tune snap** setting (500 Hz unless you change it) in SSB and the digital modes, 1 kHz in AM — so you can land precisely on a signal before lifting your finger. Lift, and the radio retunes.
+
+**Swipe to pan instead.** A drag of about 70 px or more, at any speed, pans. A finger held still for 250 ms and then dragged tunes. With **Still spectrum** on (the default, from ×2) a pan moves the view and the dial stays where it is; at ×1, or with Still spectrum off, the radio retunes when you let go. See [Touch-to-tune](#touch-to-tune) for exactly how the two gestures are told apart.
+
+**Or move precisely with the band-plan slider.** For a controlled move rather than a quick swipe, drag the framed "visible window" on the band-plan strip (along the bottom) to exactly where you want to be on the band — the spectrum, waterfall, and VFO all follow it, so you can place yourself precisely on a segment before you even tap a signal.
+
+**Zoom in on a crowded band.** Pinch with two fingers to zoom up to ×24. On a CW band at ×8 or higher you can resolve individual signals a few hundred Hz apart, read the spacing between callers, and pick your target before you tune. The frequency axis scales with you, down to Hz precision at high zoom. Double-tap anywhere to reset to the full 48 kHz view.
+
+**Find your place on the band.** The thin band-plan strip along the bottom of the screen (just above the status bar) colour-codes the CW/Digi/Phone segments around you — pick your IARU region (or leave it on Auto) in the settings drawer → **Band-plan region**. The framed window on the strip is a **slider**: drag it (or tap anywhere on the strip) to move precisely to any spot on the band, and the spectrum, waterfall and VFO all follow along. You can also grab that slider from anywhere along the bottom status bar and drag sideways — a taller target — while a vertical up-swipe there still opens memory channels.
+
+**Read your passband.** Two grey vertical lines on the spectrum mark your current filter edges. The BW label in the top bar shows the active width; tap it to choose 2.5 / 2.7 / 2.9 / 3.2 kHz in USB or LSB. A coloured tint fills the passband so you can always see exactly what slice of the band you're receiving.
+
+**Watch the S-meter.** The Signal field in the top bar is a live tick-scale bar (S1 through S9+20), driven by the actual signal under your VFO cursor.
+
+**Flat-spectrum mode.** Toggle **Flat spectrum** in the settings drawer to switch from absolute dBm to dB-above-local-noise-floor. Noise collapses to a calm baseline; real signals — including weak CW tones in the mud — pop sharply above it. Recommended on noisy bands.
+
+**Save your spots.** Swipe up from the bottom edge to open the memory channel picker — a 4×8 grid of 32 channels. It doesn't greet you with blank cells: a fresh device arrives with a handful of **example channels already filled in**, and each one is **colour-coded by mode** (CW blue, DiGi amber, USB brick-red, LSB purple, AM teal) so you can read the whole grid at a glance without opening a single label. The very first time you open it, a quick **guided animation** walks you through the gestures — watch a channel slide to a new slot, then drop into the wastebin and vanish — so you learn "drag to move, drag to delete" in about ten seconds, once, and never again.
+
+Then it's yours: **tap** a channel to recall it (the radio retunes instantly), **tap an empty slot** to store the current frequency/mode, **long-press** to edit, **drag** a channel to reorganise the grid, and **drag onto the wastebin** (bottom-right cell) to delete it.
+
+**Monitor from another room — or operate remotely.** Once WiFi is configured, open `http://<tab5-ip>` in any browser for a full-featured live panadapter with mouse-driven tuning, band/mode controls, and ADIF log download. The IP is shown in the bottom status bar. See [Web UI](#web-ui).
+
+### Step 6 — FT8 (if that's your thing)
+
+Open the page picker (swipe in from the **left edge**, or tap the left grip) and tap the **FT8** tile. The Tab5 starts decoding 15-second slots immediately — no PC, no WSJT-X required.
+
+1. Tap the **Preset** button and pick your band's conventional FT8 dial frequency (e.g. 14.074 MHz for 20 m).
+2. Watch the decode list fill. CQ stations appear at the top sorted by SNR; exchanges and replies below.
+3. To reply to a station: **tap their row**. A confirmation window shows the exact message before anything is armed. Hold for 250 ms instead and you can slide the highlight across rows before you lift. Hold for 700 ms on a CQ row to pounce with no confirmation.
+4. Tap **Work station** to hand the full QSO to the auto-engine (works through report → RR73 → 73 with patient retry), or **Send once** for a single manual message.
+5. To call CQ: tap **Call CQ**. The engine picks a clear audio slot, fires CQ, automatically answers the first caller, runs the full exchange, logs the QSO, and resumes calling CQ.
+
+Every completed QSO is written to an ADIF log downloadable from the web UI. See [FT8 Transmit](#ft8-transmit) for the full picture, including ARRL Field Day exchange mode and a no-radio-keyed practice/simulation mode.
+
+### Step 7 — Something not working?
+
+**Spectrum flat, top bar shows `---`:**
+- Check the cable between Tab5 and radio — almost always a charge-only cable.
+- Make sure the radio is powered on and not stuck in its own bootloader.
+- Power cycle in order: Tab5 first, then radio.
+
+**For anything else:**
+
+1. The diagnostic log is **always on** — nothing to enable.
+2. Reproduce the problem (let it run a minute; power-cycle the radio if the issue is about connection).
+3. Grab the log:
+   - **Over WiFi:** in the web UI take **Files ▲ → Diagnostic download ↓**. That one item fetches **both** logs — `qmx-log.txt`, the current session held in RAM, and `qmx-log-saved.txt`, the copy persisted to flash that survives a reboot or a flat battery. If the device restarted, the saved one is the interesting file. (Directly: `/api/log` and `/api/log/saved`.)
+   - **microSD:** if a card is inserted, the log is mirrored to `/qmx-panadapter/qmx-log.txt` on the card — continuously with WiFi off, or up to the start-up backup with WiFi on (alongside the always-on flash-persisted copy, which is complete either way).
+   - **Over USB (no WiFi needed):** capture the serial console with `tools/capture_serial_log.ps1`.
+4. Open an [issue](https://github.com/SteffenLav/qmx-panadapter/issues) and attach the log. It includes Tab5 and radio firmware versions plus every CAT command exchanged — usually enough to pinpoint the problem immediately.
+
+---
+
+## Getting help
+
+**This whole guide is inside the firmware.** No WiFi, no microSD card, no download: it works on the first boot, in a field with no signal, and it can never describe a different version than the one you are running. Swipe ← from the right edge to open the settings drawer; the top two buttons are the two ways in.
+
+**User Manual — opens where you are.** Not a contents page to search: it opens the chapter covering the screen you were on — the panadapter chapter, the FT8 **receive** chapter, or the FT8 **transmit** chapter if a transmission is armed or running (someone mid-transmission is asking a different question). Inside: **Contents** is a two-column list — press and slide, and lifting your finger opens the highlighted chapter; **Back** returns to the previous page (shown only when there is one); **Exit** puts you back where you came from. Edge swipes and top-bar taps are stood down while the manual is open, so a stray touch cannot retune behind it. Holding the **User Manual** button for 3 s resets the reader; the manual itself is part of the firmware and cannot be lost.
+
+**Need guidance? — describe the symptom, not the cause.** The second drawer button opens a short list headed *"What do you need help with?"*, written the way you would say it out loud — "My radio is not showing up", "Nothing appears in the decode list", "It never transmits", "How do I change what my CQ says?", "Where are my contacts logged?" Pick the one that fits and the manual opens at the section that answers it. The list holds questions as well as faults, and it scrolls — keep going past the first few rows.
+
+**Rows the Tab5 can see are happening now are highlighted and floated to the top**: no CAT link to the radio, IQ mode never confirmed, an empty decode list while FT8 is running with the radio present, or WiFi switched on but not connected. WiFi switched **off** deliberately — POTA, battery — is not reported as a fault; that row stays as a normal question. **The device ranks, you choose:** a highlighted row is a suggestion, and it will never navigate for you on inference. The rows offered are scoped to the screen you opened the panel from, so FT8 never offers you spectrum symptoms.
+
+**Warnings you can tap.** A warning you cannot act on is half a warning. The red **"IQ mode not confirmed"** banner across the top of the screen is a button — tap it for the section on that exact fault. The **"Now turn on or reboot QMX or QDX"** message carries a small **Need help?** button; it says *help* rather than *what is wrong* on purpose, since a radio that is off is often off deliberately.
+
+If a chapter does not answer your question, that is a documentation bug worth reporting — the wording of these rows is written from what operators actually say.
+
+---
+
+## Supported radios
+
+QRP-Atlas works with the QRP Labs **QMX**, **QMX+** and **QDX**. The Tab5 recognises the radio when you connect it. Connect one radio at a time.
+
+| | QMX / QMX+ | QDX |
+|---|---|---|
+| FT8, FT4, JS8, WSPR, RTTY, PSK31, PSK63, CW | Receive and transmit | Receive and transmit |
+| Olivia, SSTV | Receive and transmit | Receive only |
+| NavTex, WeFax | Receive only | Receive only |
+| SSB voice messages, power and SWR readings, SWR protection, SWR sweep, Radio menus, RIT | Yes | No |
+
+With a QDX, set **QDX model (transmit bands)** in the settings drawer, because the radio cannot report which bands it is built for. Settings that a QDX cannot use are grey. QDX support comes from the work of Mark Hammond N8MH.
+
+📖 The full chapter: [tab5.lav.dk/guide/radios](https://tab5.lav.dk/guide/radios/)
 
 ---
 
@@ -470,246 +713,6 @@ on its own LCD) or `14,074,000` *(Don N2VGU)*. Settings drawer, under Advanced.
 you want the browser bookmark to keep working; battery percentage with a charge limit for
 battery care; display sleep and a 180° flip for awkward mounting; config backup and
 restore as a text file; and a settings reset that does not need a reflash.
----
-
-## Contents
-
-- [Quick Guide](#quick-guide) — get on air in 10 minutes
-- [Supported radios](#supported-radios) — QMX, QMX+ and QDX: what each radio can do, and QDX setup
-- [Getting help](#getting-help) — the manual on the device, and the guidance panel
-- [Panadapter](#panadapter) — spectrum, waterfall, zoom, touch-to-tune, S-meter, memory channels
-- [Audio](#audio) — binaural CW, panoramic split, AM, listening in the browser
-- [CW](#cw) — the MODE: CW page, decode ticker, keyer macros
-- [RTTY](#rtty) — the MODE: RTTY page: decode, Auto speed/shift, CQ/Answer/Exch/73, typed sending
-- [Web Radio](#web-radio) — an internet radio player on the Tab5, for when the bands are quiet
-- [Live spots](#live-spots) — POTA, RBN and DX cluster callsigns drawn on the spectrum
-- [Spot map](#spot-map) — who is hearing YOU: RBN, PSK Reporter and WSPR reports of your own signal, on a world map
-- [Web UI](#web-ui) — browser panadapter and remote control
-- [Web DSP](#web-dsp) — noise reduction and auto-notch in the browser
-- [Web API](#web-api) — drive the radio from a script: every endpoint the browser page uses
-- [Hamlib rigctld](#hamlib-rigctld) — point a logger at the Tab5 on port 4532, no cable, no driver
-- [FT8 Receive](#ft8-receive) — onboard decoder, decode list
-- [FT8 Transmit](#ft8-transmit) — reply, CQ-run, auto-QSO, ADIF logging
-- [JS8](#js8) — keyboard mode on the device: decode, free text, CQ
-- [Keyboard modes](#keyboard-modes) — PSK31, PSK63, Olivia, NavTex, WeFax and SSTV on one page
-- [Activations](#activations) — Self-spot, On air now, Places nearby and Spot alerts
-- [WSJT-X UDP](#wsjt-x-udp) — decodes and logged contacts to GridTracker, JTAlert and others
-- [Voice and recorder](#voice-and-recorder) — SSB voice messages and the receive recorder
-- [Time sync](#time-sync) — Unit GPS on PORT.A, WiFi/SNTP, Tab5 RTC, POTA/offline use
-- [Settings](#settings) — every drawer control, group by group
-- [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
-- [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5 (not on a QDX)
-- [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — radio, USB mouse and USB keyboard on one port
-- [Troubleshooting](#troubleshooting) — symptoms, causes and what to do
-- [Reference](#reference) — gestures, web API, hardware
-- [Build from source](#build-from-source)
-- [Under the hood](#under-the-hood) — DSP, I/Q correction, quirks
-- [Roadmap](#roadmap)
-- [Related projects](#related-projects)
-
----
-
-## Quick Guide
-
-### Step 0 — Check your radio's firmware first
-
-**QDX:** the radio has no display. The Tab5 is tested with QDX firmware **1_10**. Go to Step 1.
-
-**QMX and QMX+:** Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter; on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
-
-**Do not use 1.04.011 (19-Sep-2026) yet.** One operator reports no transmit output when the radio is keyed over CAT from the Tab5, and others report the radio's own Tune SWR and Hardware Test screens freezing until power-cycled. All of it clears on 1.04.010. Reported to QRP Labs; this note will go when there is a fix.
-
-### Step 1 — Flash the Tab5 firmware
-
-> ### Use this flasher, not the M5Stack launcher
->
-> **Do not install the panadapter with the M5Launcher.** It writes its own
-> partition layout, which has no place for the panadapter's saved settings
-> and no room for its file storage. A unit installed that way can still
-> receive, but your callsign, grid and WiFi will not save - and with no
-> callsign stored, every transmit refuses. The cure is a clean flash
-> (`flash.bat`, type **E**), which rewrites the partition table.
-
-Use the one-click flasher in [`tools/QMX-Panadapter flasher/`](tools/QMX-Panadapter%20flasher) (also attached to each [release](https://github.com/SteffenLav/qmx-panadapter/releases)):
-
-1. Plug the Tab5 into your computer with a **USB-C data cable** — charge-only cables will not work.
-2. Run the flasher:
-   - **Windows** — double-click `flash.bat` (fetches esptool by itself on first run; nothing to install)
-   - **macOS** — double-click `flash.command` (needs esptool once — `brew install esptool` recommended; `pip3 install esptool` often fails on recent macOS with an "externally-managed-environment" error). If macOS blocks the script, right-click → **Open**, or run `bash flash.command` in Terminal (no `chmod` needed).
-   - **Linux** — `bash flash.command` (needs `pip3 install esptool`)
-3. The flasher asks **normal or clean** (see below) — just press **Enter** for a normal flash.
-4. Wait for `SUCCESS`. The Tab5 restarts on the new firmware.
-
-**The firmware is already in the zip** — `bootloader.bin`, `partition-table.bin` and `qmx_panadapter.bin` sit next to the script, and those are what get flashed. Nothing is downloaded except `esptool` itself, once, if your computer doesn't already have it. So after the first successful run the flasher works with no internet at all.
-
-**Normal vs clean flash.** Just before flashing, the flasher asks:
-
-> *Type E for a CLEAN/ERASE flash, or just Enter for a normal flash*
-
-- **Normal (press Enter)** — updates the firmware and **keeps** all your saved settings (WiFi, callsign, grid, memory channels, ADIF log). This is what you want almost every time.
-- **Clean (type E)** — wipes the whole chip first, so **every saved setting is permanently erased**: WiFi name *and* password, callsign/grid, all memory channels, and the logged QSOs. Use it only if something is stuck or corrupted (e.g. WiFi refuses to turn on no matter what). Back up first with **Config ↓** (below) so you can restore in seconds afterwards.
-
-**If the flash keeps failing, reboot the Tab5 and try again — before anything else.** The Tab5's USB serial connection is produced by the ESP32-P4 itself rather than by a separate USB chip, so a busy running firmware can leave the COM port listed in Windows Device Manager while it no longer answers the flasher. A reboot clears it. After that, the usual causes are a charge-only cable or a serial monitor still holding the port. *(Samuel W7STF, after a 7-hour session.)*
-
-Building from source? See [Build from source](#build-from-source).
-
-### Step 2 — Connect the cables
-
-You need **two** USB connections, and the cable to the radio is the one people get wrong:
-
-| Connection | Port on Tab5 | Cable | Carries |
-|------------|--------------|-------|---------|
-| **Tab5 → radio** | **USB-A** (host) | Full data cable: **USB-A → USB-C** for a QMX or QMX+, **USB-A → USB-B** for a QDX | I/Q audio (UAC) + CAT (CDC-ACM) |
-| **Tab5 → power** | **USB-C** | Any USB-C power cable (5 V / 2 A+) | Power |
-
-Find your radio below. All three radios need their own supply.
-
-![Cables between the Tab5 and a QMX](docs/mkdocs/img/connect-qmx.png)
-
-![Cables between the Tab5 and a QMX+](docs/mkdocs/img/connect-qmx-plus.png)
-
-![Cables between the Tab5 and a QDX](docs/mkdocs/img/connect-qdx.png)
-
-> **The #1 failure is a charge-only cable.** Many USB-C cables — especially thin ones bundled with phones and chargers — carry power only, no data lines. If you use one between the Tab5's USB-A port and the radio, the plug fits but the Tab5 gets no audio and no CAT: the spectrum stays flat and the top bar shows `Band: ---`. Use a cable you know does data (one that works for a USB stick or phone file transfer). When in doubt, swap the cable first.
-
-**Power-on order matters.** Turn the **Tab5 on first** and let it finish loading. The **Modes page** opens, and its status line says **Starting... keep the transceiver off**. When it changes to **Turn on or reboot your transceiver now**, turn the **radio on**. The line then says **Transceiver connected**. Tap **Panadapter** to see the spectrum. Within a few seconds the top bar should populate Band / Mode / BW and the spectrum should come alive.
-
-Once flashed you can power the Tab5 from any 5 V/2 A USB-C source or the internal battery — the laptop is only needed for flashing. For diagnostics the Tab5 also outputs a serial log over the USB-C data connection (useful if WiFi is not available), but for most users the built-in **diagnostic log** — always on, nothing to enable — is the easier path — see [Step 7](#step-7--something-not-working).
-
-### Step 3 — Find your way around
-
-The Tab5 always starts on the **Modes page**: 12 tiles, one for each mode. Tap a tile to open it. The gold dot marks the mode that you used last. The browser shows the same page.
-
-![The Modes page](docs/mkdocs/img/modes-page.png)
-
-The whole app is driven by **one-finger swipes from the screen edges** and **taps on the top bar**. The settings drawer is always one swipe away — no hunting for hidden menus.
-
-| Gesture | From | Does |
-|---------|------|------|
-| Swipe → | Left edge | Open the **page picker**: a full-screen wall of 12 mode tiles in four colour groups (Operate, Weak signal, Keyboard text, Pictures and charts). One tap opens the mode |
-| Swipe ← | Right edge | Open settings drawer |
-| Swipe ↑ | Bottom edge | Open memory channel picker |
-| Tap or swipe ↓ | Any top-bar item | Open that item's selector |
-
-Slim "breathing" grip handles on each edge show where to swipe — faint enough not to clutter the display, visible if you look for them. A tap on the left grip opens the page picker, a tap on the right grip opens the settings drawer, and a tap on the bottom grip opens the memory channel picker.
-
-The top bar reads **Band · Mode · BW · Freq · Signal · Zoom** left to right. Tap any item to open a selector — **Freq** opens the frequency keypad; **Mode** switches USB/LSB/CW/DiGi, plus AM with a QDX or on QMX firmware 1.04 or later; **BW** selects SSB filter width (USB/LSB only); **Band** jumps to a configured band; **Zoom** selects a zoom preset.
-
-See the [full gesture table](#gestures) in the Reference section.
-
-### Step 3b — Choose FT8 or FT4 mode
-
-FT8 is available on all HF bands; FT4 is available on select bands with published frequencies (20 m, 30 m, 40 m, etc.). To switch between them:
-
-1. **In Panadapter mode:** Tap the **Mode** selector in the top bar, then choose **DiGi** (the digital mode group).
-2. **In FT8 screen:** Tap the **Preset** frequency button to open the band/mode picker — you'll see **three columns**: FT8, FT4 and JS8. Tap any frequency in the FT4 column to switch modes.
-
-The decode list, TX controls, and slot timing (countdown bar, which-parity-next) all adapt automatically to the active mode. Switching modes clears stale decodes from the previous mode so you don't work old QSOs.
-
-**When to use each mode:**
-- **FT8** — Most populated band in SOTA/POTA; longer decode window gives more time to prepare replies on slow links or weak signals.
-- **FT4** — Faster QSO cycle for busy bands (Field Day, major contests, 20 m pile-ups) and operators who prefer shorter waits between exchanges.
-
-### Step 4 — Fill in your settings
-
-**With a QDX, also set the QDX model.** Open the settings drawer and select your version under **QDX model (transmit bands)**. The Tab5 transmits only on the bands of that model. See [Supported radios](#supported-radios).
-
-**On first boot the Tab5 opens a setup prompt automatically** — it will ask for your callsign, grid square, and WiFi credentials before you reach the main screen. You can skip any field and fill it in later via the settings drawer.
-
-To open the settings drawer at any time: swipe in from the right edge, or tap the right grip handle.
-
-- **WiFi** — enter your SSID and password. Recommended for everyone: you get accurate UTC time (needed for FT8 slot timing), the browser web UI, and remote diagnostics. The **WiFi initiated** checkbox below the WiFi section is an on/off master switch — uncheck it for POTA or field use with no network.
-- **Identity** (callsign + grid square) — *only required for FT8/FT4 transmit*. Enter your callsign and Maidenhead grid (4 or 6 characters, e.g. `JO45` or `JO45ab`). The grid also drives the distance and bearing columns in the FT8 decode list.
-
-Everything else — dB range, smoothing, colour map, brightness, IQ balance — has sane defaults. Adjust if you want to, but you don't need to on first use.
-
-### Step 5 — Using the panadapter
-
-Switch the radio to any band and watch it come alive. This is the foundation of the device regardless of which modes you operate.
-
-**Tap or drag to tune.** Touch anywhere on the spectrum or waterfall to place the cyan cursor. Drag and it snaps to a mode-aware grid — 10 Hz steps in CW, the **Tune snap** setting (500 Hz unless you change it) in SSB and the digital modes, 1 kHz in AM — so you can land precisely on a signal before lifting your finger. Lift, and the radio retunes.
-
-**Swipe to pan instead.** A drag of about 70 px or more, at any speed, pans. A finger held still for 250 ms and then dragged tunes. With **Still spectrum** on (the default, from ×2) a pan moves the view and the dial stays where it is; at ×1, or with Still spectrum off, the radio retunes when you let go. See [Touch-to-tune](#touch-to-tune) for exactly how the two gestures are told apart.
-
-**Or move precisely with the band-plan slider.** For a controlled move rather than a quick swipe, drag the framed "visible window" on the band-plan strip (along the bottom) to exactly where you want to be on the band — the spectrum, waterfall, and VFO all follow it, so you can place yourself precisely on a segment before you even tap a signal.
-
-**Zoom in on a crowded band.** Pinch with two fingers to zoom up to ×24. On a CW band at ×8 or higher you can resolve individual signals a few hundred Hz apart, read the spacing between callers, and pick your target before you tune. The frequency axis scales with you, down to Hz precision at high zoom. Double-tap anywhere to reset to the full 48 kHz view.
-
-**Find your place on the band.** The thin band-plan strip along the bottom of the screen (just above the status bar) colour-codes the CW/Digi/Phone segments around you — pick your IARU region (or leave it on Auto) in the settings drawer → **Band-plan region**. The framed window on the strip is a **slider**: drag it (or tap anywhere on the strip) to move precisely to any spot on the band, and the spectrum, waterfall and VFO all follow along. You can also grab that slider from anywhere along the bottom status bar and drag sideways — a taller target — while a vertical up-swipe there still opens memory channels.
-
-**Read your passband.** Two grey vertical lines on the spectrum mark your current filter edges. The BW label in the top bar shows the active width; tap it to choose 2.5 / 2.7 / 2.9 / 3.2 kHz in USB or LSB. A coloured tint fills the passband so you can always see exactly what slice of the band you're receiving.
-
-**Watch the S-meter.** The Signal field in the top bar is a live tick-scale bar (S1 through S9+20), driven by the actual signal under your VFO cursor.
-
-**Flat-spectrum mode.** Toggle **Flat spectrum** in the settings drawer to switch from absolute dBm to dB-above-local-noise-floor. Noise collapses to a calm baseline; real signals — including weak CW tones in the mud — pop sharply above it. Recommended on noisy bands.
-
-**Save your spots.** Swipe up from the bottom edge to open the memory channel picker — a 4×8 grid of 32 channels. It doesn't greet you with blank cells: a fresh device arrives with a handful of **example channels already filled in**, and each one is **colour-coded by mode** (CW blue, DiGi amber, USB brick-red, LSB purple, AM teal) so you can read the whole grid at a glance without opening a single label. The very first time you open it, a quick **guided animation** walks you through the gestures — watch a channel slide to a new slot, then drop into the wastebin and vanish — so you learn "drag to move, drag to delete" in about ten seconds, once, and never again.
-
-Then it's yours: **tap** a channel to recall it (the radio retunes instantly), **tap an empty slot** to store the current frequency/mode, **long-press** to edit, **drag** a channel to reorganise the grid, and **drag onto the wastebin** (bottom-right cell) to delete it.
-
-**Monitor from another room — or operate remotely.** Once WiFi is configured, open `http://<tab5-ip>` in any browser for a full-featured live panadapter with mouse-driven tuning, band/mode controls, and ADIF log download. The IP is shown in the bottom status bar. See [Web UI](#web-ui).
-
-### Step 6 — FT8 (if that's your thing)
-
-Open the page picker (swipe in from the **left edge**, or tap the left grip) and tap the **FT8** tile. The Tab5 starts decoding 15-second slots immediately — no PC, no WSJT-X required.
-
-1. Tap the **Preset** button and pick your band's conventional FT8 dial frequency (e.g. 14.074 MHz for 20 m).
-2. Watch the decode list fill. CQ stations appear at the top sorted by SNR; exchanges and replies below.
-3. To reply to a station: **tap their row**. A confirmation window shows the exact message before anything is armed. Hold for 250 ms instead and you can slide the highlight across rows before you lift. Hold for 700 ms on a CQ row to pounce with no confirmation.
-4. Tap **Work station** to hand the full QSO to the auto-engine (works through report → RR73 → 73 with patient retry), or **Send once** for a single manual message.
-5. To call CQ: tap **Call CQ**. The engine picks a clear audio slot, fires CQ, automatically answers the first caller, runs the full exchange, logs the QSO, and resumes calling CQ.
-
-Every completed QSO is written to an ADIF log downloadable from the web UI. See [FT8 Transmit](#ft8-transmit) for the full picture, including ARRL Field Day exchange mode and a no-radio-keyed practice/simulation mode.
-
-### Step 7 — Something not working?
-
-**Spectrum flat, top bar shows `---`:**
-- Check the cable between Tab5 and radio — almost always a charge-only cable.
-- Make sure the radio is powered on and not stuck in its own bootloader.
-- Power cycle in order: Tab5 first, then radio.
-
-**For anything else:**
-
-1. The diagnostic log is **always on** — nothing to enable.
-2. Reproduce the problem (let it run a minute; power-cycle the radio if the issue is about connection).
-3. Grab the log:
-   - **Over WiFi:** in the web UI take **Files ▲ → Diagnostic download ↓**. That one item fetches **both** logs — `qmx-log.txt`, the current session held in RAM, and `qmx-log-saved.txt`, the copy persisted to flash that survives a reboot or a flat battery. If the device restarted, the saved one is the interesting file. (Directly: `/api/log` and `/api/log/saved`.)
-   - **microSD:** if a card is inserted, the log is mirrored to `/qmx-panadapter/qmx-log.txt` on the card — continuously with WiFi off, or up to the start-up backup with WiFi on (alongside the always-on flash-persisted copy, which is complete either way).
-   - **Over USB (no WiFi needed):** capture the serial console with `tools/capture_serial_log.ps1`.
-4. Open an [issue](https://github.com/SteffenLav/qmx-panadapter/issues) and attach the log. It includes Tab5 and radio firmware versions plus every CAT command exchanged — usually enough to pinpoint the problem immediately.
-
----
-
-## Getting help
-
-**This whole guide is inside the firmware.** No WiFi, no microSD card, no download: it works on the first boot, in a field with no signal, and it can never describe a different version than the one you are running. Swipe ← from the right edge to open the settings drawer; the top two buttons are the two ways in.
-
-**User Manual — opens where you are.** Not a contents page to search: it opens the chapter covering the screen you were on — the panadapter chapter, the FT8 **receive** chapter, or the FT8 **transmit** chapter if a transmission is armed or running (someone mid-transmission is asking a different question). Inside: **Contents** is a two-column list — press and slide, and lifting your finger opens the highlighted chapter; **Back** returns to the previous page (shown only when there is one); **Exit** puts you back where you came from. Edge swipes and top-bar taps are stood down while the manual is open, so a stray touch cannot retune behind it. Holding the **User Manual** button for 3 s resets the reader; the manual itself is part of the firmware and cannot be lost.
-
-**Need guidance? — describe the symptom, not the cause.** The second drawer button opens a short list headed *"What do you need help with?"*, written the way you would say it out loud — "My radio is not showing up", "Nothing appears in the decode list", "It never transmits", "How do I change what my CQ says?", "Where are my contacts logged?" Pick the one that fits and the manual opens at the section that answers it. The list holds questions as well as faults, and it scrolls — keep going past the first few rows.
-
-**Rows the Tab5 can see are happening now are highlighted and floated to the top**: no CAT link to the radio, IQ mode never confirmed, an empty decode list while FT8 is running with the radio present, or WiFi switched on but not connected. WiFi switched **off** deliberately — POTA, battery — is not reported as a fault; that row stays as a normal question. **The device ranks, you choose:** a highlighted row is a suggestion, and it will never navigate for you on inference. The rows offered are scoped to the screen you opened the panel from, so FT8 never offers you spectrum symptoms.
-
-**Warnings you can tap.** A warning you cannot act on is half a warning. The red **"IQ mode not confirmed"** banner across the top of the screen is a button — tap it for the section on that exact fault. The **"Now turn on or reboot QMX or QDX"** message carries a small **Need help?** button; it says *help* rather than *what is wrong* on purpose, since a radio that is off is often off deliberately.
-
-If a chapter does not answer your question, that is a documentation bug worth reporting — the wording of these rows is written from what operators actually say.
-
----
-
-## Supported radios
-
-QRP-Atlas works with the QRP Labs **QMX**, **QMX+** and **QDX**. The Tab5 recognises the radio when you connect it. Connect one radio at a time.
-
-| | QMX / QMX+ | QDX |
-|---|---|---|
-| FT8, FT4, JS8, WSPR, RTTY, PSK31, PSK63, CW | Receive and transmit | Receive and transmit |
-| Olivia, SSTV | Receive and transmit | Receive only |
-| NavTex, WeFax | Receive only | Receive only |
-| SSB voice messages, power and SWR readings, SWR protection, SWR sweep, Radio menus, RIT | Yes | No |
-
-With a QDX, set **QDX model (transmit bands)** in the settings drawer, because the radio cannot report which bands it is built for. Settings that a QDX cannot use are grey. QDX support comes from the work of Mark Hammond N8MH.
-
-📖 The full chapter: [tab5.lav.dk/guide/radios](https://tab5.lav.dk/guide/radios/)
 
 ---
 
