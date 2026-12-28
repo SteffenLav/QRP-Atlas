@@ -29,7 +29,7 @@
 
 static const char *TAG = "update_check";
 
-#define GITHUB_RELEASES_URL "https://api.github.com/repos/SteffenLav/qmx-panadapter/releases?per_page=5"
+#define GITHUB_RELEASES_URL "https://api.github.com/repos/SteffenLav/QRP-Atlas/releases?per_page=5"
 #define LATEST_JSON_URL     "https://tab5.lav.dk/latest.json"
 #define USER_AGENT          "qrp-atlas-tab5"
 
@@ -354,7 +354,7 @@ void update_check_get_latest(char *out, int out_sz)
 
 bool update_check_available(void) { return s_available; }
 
-#define RELEASE_ASSET_URL_FMT     "https://github.com/SteffenLav/qmx-panadapter/releases/download/%s/qmx_panadapter.bin"
+#define RELEASE_ASSET_URL_FMT     "https://github.com/SteffenLav/QRP-Atlas/releases/download/%s/qmx_panadapter.bin"
 
 void update_check_get_asset_url(char *out, size_t out_sz)
 {

@@ -81,13 +81,13 @@ $appendixPart  = $text.Substring($endIdx + $endMarker.Length)
 $userGuidePart = $userGuidePart -replace '(?m)^Prefer a single printable file\?.*$', ''
 
 # --- fix repo-relative links ----
-$repoBlobBase = "https://github.com/SteffenLav/qmx-panadapter/blob/main"
-$repoTreeBase = "https://github.com/SteffenLav/qmx-panadapter/tree/main"
+$repoBlobBase = "https://github.com/SteffenLav/QRP-Atlas/blob/main"
+$repoTreeBase = "https://github.com/SteffenLav/QRP-Atlas/tree/main"
 $fixLinks = {
     param($s)
     $s = $s -replace '\]\(docs/version-history\.md\)', "]($repoBlobBase/docs/version-history.md)"
     $s = $s -replace '\]\(docs/([^)]+\.png)\)', ']($1)'
-    $s = $s -replace '\]\(tools/QMX-Panadapter%20flasher\)', "]($repoTreeBase/tools/QMX-Panadapter%20flasher)"
+    $s = $s -replace '\]\(tools/QRP-Atlas%20flasher\)', "]($repoTreeBase/tools/QRP-Atlas%20flasher)"
     return $s
 }
 $userGuidePart = & $fixLinks $userGuidePart
@@ -346,7 +346,7 @@ $userGuidePart = $userGuidePart.Substring(0, $contentsIdx) + "## Contents`n`n$to
 $titleBlock = @"
 # QRP-Atlas$tm $emdash User Guide ($fwVersion)
 
-*By Steffen Lav (OZ1LAV). Generated from the project README $emdash for the live page, issues, and releases see https://github.com/SteffenLav/qmx-panadapter*
+*By Steffen Lav (OZ1LAV). Generated from the project README $emdash for the live page, issues, and releases see https://github.com/SteffenLav/QRP-Atlas*
 
 ---
 

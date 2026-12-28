@@ -32,6 +32,7 @@ The few things that stay on private branches are in the memory file
 units depend on them: the OTA asset `qmx_panadapter.bin`, the SD folder
 `/sdcard/qmx-panadapter/`, `latest.json`. Never create a new repo called
 qmx-panadapter: it kills the GitHub redirect that old firmware updates through.
+The GitHub repo itself is SteffenLav/QRP-Atlas since v2.5.0 (2026-12-28).
 
 ## ⛔⛔ NEVER START A RELEASE UNLESS HE SAYS "WRAP-UP"
 

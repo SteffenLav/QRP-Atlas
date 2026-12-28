@@ -254,7 +254,7 @@ static void fetch_once(const char *mycall)
     };
     esp_http_client_handle_t client = esp_http_client_init(&cfg);
     if (!client) { heap_caps_free(buf); return; }
-    esp_http_client_set_header(client, "User-Agent", "qrp-atlas (github.com/SteffenLav/qmx-panadapter)");
+    esp_http_client_set_header(client, "User-Agent", "qrp-atlas (github.com/SteffenLav/QRP-Atlas)");
 
     /* No webserver_ws_set_paused() - periodic background fetch, same reason as
      * net/spots.c, where the measurement is. The pause is for user-initiated

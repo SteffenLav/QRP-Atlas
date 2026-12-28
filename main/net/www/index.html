@@ -14136,7 +14136,7 @@ async function otaInstall(latest) {
             + "The Tab5 screen may flicker while it writes. That is normal." + "\n" + "\n"
             + "Your settings, QSO log and LoTW certificate are not touched.";
   if (!confirm(msg)) return;
-  const url = "https://github.com/SteffenLav/qmx-panadapter/releases/download/"
+  const url = "https://github.com/SteffenLav/QRP-Atlas/releases/download/"
             + latest + "/qmx_panadapter.bin";
   const r = await sendCmd({ action: "ota_install", url: url }, { quiet: true }); /* T207: shows the reason in place, so no banner too */
   if (r && r.ok === false) alert("Cannot update right now:" + "\n" + "\n" + (r.error || "unknown reason"));

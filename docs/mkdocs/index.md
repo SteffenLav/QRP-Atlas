@@ -16,7 +16,7 @@ Running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 w
 
 **Stuck, or not sure what something is called?** The Tab5 can help you itself — see [Getting Help](getting-help.md).
 
-**Want the whole guide at once?** Download the [User Guide PDF](QRP-Atlas-UserGuide-v2.4.1.pdf) — the whole user guide as one printable document.
+**Want the whole guide at once?** Download the [User Guide PDF](QRP-Atlas-UserGuide-v2.5.0.pdf) — the whole user guide as one printable document.
 
 **Builder?** Head to [Build from Source](build/build.md) for ESP-IDF setup and the complete module map.
 
@@ -34,7 +34,7 @@ The Tab5 connects as a **USB host**, receiving both streams over a single USB ca
 
 ## Quick Links
 
-- **[GitHub Repository](https://github.com/SteffenLav/qmx-panadapter)** — source code, releases, issue tracking
+- **[GitHub Repository](https://github.com/SteffenLav/QRP-Atlas)** — source code, releases, issue tracking
 - **[QRP Labs QMX Manual](https://www.qrp-labs.com/qmx.html)** — radio specs and CAT reference
 - **[QRP Labs QDX page](https://qrp-labs.com/qdx.html)** — radio specs and manuals
 - **[M5Stack Tab5 Docs](https://docs.m5stack.com/en/core/tab5)** — hardware documentation
@@ -283,6 +283,8 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
 
 The newest releases, newest first. Every release is on the [Releases](releases.md) page.
 
+**v2.5.0 is the first release under the name QRP-Atlas™** (before: QMX-Panadapter). It adds the QDX as a supported radio, about 3 dB better receive in FT8, FT4, JS8 and WSPR, a start page with all modes, a new settings drawer with favourites, one Audio window and an SWR sweep. See [Supported radios](guide/radios.md) and [Releases](releases.md).
+
 **v2.4.1 is a patch release.** The browser shows the WSPR waterfall, the digital-text page has pen and Log buttons, and PSK31 transmit at low power and the CW page on a quiet band are fixed. See [Releases](releases.md).
 
 **v2.4.0 adds a mode picker and six new modes.** One screen of 12 tiles opens every mode. PSK31, PSK63, Olivia, SSTV, WeFax and NavTex are decoded on the Tab5 itself. For portable work there are Self-spot, On air now, Places nearby, spot alerts and NCDXF beacons on the spot map. Also new: SSB voice messages, an RX recorder, WSJT-X UDP output and a rebuilt Web Radio. See [Keyboard modes](guide/keyboard-modes.md), [Activations](guide/field-work.md) and [Releases](releases.md).
@@ -349,7 +351,7 @@ in pitch on a busy band.** See [RTTY](guide/rtty.md) and [Releases](releases.md)
     unaffected, and anyone already on v1.15.0 simply updates from the device.
 
 **Every earlier release** is on the [Releases](releases.md) page, and in full detail in
-[version-history.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/version-history.md).
+[version-history.md](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/version-history.md).
 
 ---
 

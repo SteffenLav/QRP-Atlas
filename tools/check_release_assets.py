@@ -10,7 +10,7 @@ Tab5 in the field that tried to update got
 
 because `main/net/update_check.c` BUILDS the URL by hand:
 
-    https://github.com/SteffenLav/qmx-panadapter/releases/download/<tag>/qmx_panadapter.bin
+    https://github.com/SteffenLav/QRP-Atlas/releases/download/<tag>/qmx_panadapter.bin
 
 It does not read the release's asset list, so a differently-named upload is a
 404, and a 404 makes esp_https_ota_begin() return ESP_FAIL, which prints as
@@ -41,7 +41,7 @@ import subprocess
 import sys
 import hashlib
 
-REPO = "SteffenLav/qmx-panadapter"
+REPO = "SteffenLav/QRP-Atlas"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL_FMT_FILE = os.path.join(ROOT, "main", "net", "update_check.c")
 

@@ -1,8 +1,81 @@
 # Version History
 
-All releases are available on [GitHub Releases](https://github.com/SteffenLav/qmx-panadapter/releases).
+All releases are available on [GitHub Releases](https://github.com/SteffenLav/QRP-Atlas/releases).
 
 ## Latest Release
+
+**v2.5.0** - 2026-12-28
+
+**QMX-Panadapter is now called QRP-Atlas™. This release adds the QDX as a supported radio, improves receive in FT8, FT4, JS8 and WSPR, and has a new start page and settings drawer.**
+
+**The new name**
+
+- **QRP-Atlas™ is the new name of the same project.** With the QDX supported, the old name no longer fits. Nothing to do on your side: the Tab5 updates as usual and keeps your settings and your log.
+- **The new name is on** the Tab5, the web page and the manual. Your ADIF log, LoTW uploads, PSK Reporter and WSJT-X UDP now also say QRP-Atlas as the program name.
+- **These stay the same**: the SD card folder `qmx-panadapter`, the update file `qmx_panadapter.bin`, the address `http://qmx.local` for a QMX, and the documentation at [tab5.lav.dk](https://tab5.lav.dk).
+
+**QDX support**
+
+- **Connect a QDX in place of a QMX or QMX+.** The Tab5 recognises the radio and uses its name on the screens. This is the work of Mark Hammond N8MH, who also tested it on the air over several weeks.
+- **Receive**: spectrum, waterfall, CW, SSB, AM and all the digital modes.
+- **Transmit**: FT8, FT4, JS8, WSPR, RTTY, PSK31, PSK63 and CW. The Tab5 is the CW keyer.
+- **Set your QDX model once** in the settings drawer: 80-20 m, 20-10 m or QDX-M. The Tab5 refuses to transmit on a band your model does not cover.
+- **What a QDX cannot do is greyed**, on the Tab5 and in the browser. Examples are SWR readings, the radio menus and transmit in Olivia, SSTV and voice.
+- **The web address with a QDX** is `http://qdx.local`.
+- The chapter [Supported radios](guide/radios.md) has the cables, the first start and a comparison table.
+
+**Receive**
+
+- **FT8, FT4, JS8 and WSPR receive about 3 dB better.** Signals and noise from below the dial frequency are now removed. Before, they were mixed into the audio.
+- **WSPR finds more weak stations**: 46 on my test recordings, where the previous decoder found 33.
+- **WSPR shows compound calls** such as PJ4/K1ABC, and 6-character grids.
+
+**Start page and settings**
+
+- **The Modes page is the start page.** Its status line says when to switch the radio on. It opens and closes together on the Tab5 and in the browser. WEFAX, FT8, FT4 and SSTV have new icons.
+- **New settings drawer**: page buttons on the left and one card per setting.
+- **Favourites page**: tap the star on a card to put it there. Hold a card and drag it to change the order. You can also set favourites in the browser.
+- **One Audio window** with three tabs: Listen, Sound and Input. Tap the S-meter to open it. The radio volume and RF gain are on Listen.
+- **The SelfSpotter and PSK Reporter receive switches** are now on the Network page.
+
+**Other features**
+
+- **SWR sweep** (QMX and QMX+ with firmware 1.04): a graph of SWR across a band, from the Antenna Tune window or the browser. It transmits a short carrier at each point, so use it on a clear frequency range. See [SWR sweep](guide/settings.md#swr-sweep).
+- **JS8: Send HB** sends one heartbeat with your callsign and grid, on the Tab5 and in the browser *(Hoshnasi)*.
+- **JS8: your own messages are in the conversation list**, in blue, marked `TX`.
+- **Band-plan slider**: it goes to your finger when you touch it, and you drag from there.
+- **A short tap on the spectrum** now shows how to tune: hold, drag, release.
+
+**Fixes**
+
+- **SelfSpotter no longer freezes the screen** when many spots are on the map over the FT8 page.
+- **WSPR starts after you use other pages.** Before, it could say "out of memory" until a restart.
+- **Going straight between SSTV and WeFax** no longer leaves the radio on the first page's frequency.
+- **The BCN tab of the SelfSpotter map tunes again.** In v2.4.0 and v2.4.1 all beacon rows were dimmed and a tap was refused.
+- **The banner "The QMX menus are yours"** goes away when you close the radio menus.
+- **JS8 in the browser: SNR now answers a station that asked for a report**, also when no station is selected.
+- **No RIT button on the PSK, RTTY and Olivia pages.** AFC follows the other station there.
+- **The web page answers while you transmit PSK31, PSK63, Olivia, SSTV or voice.** Its Stop button could wait until the transmission had ended.
+- **The web page answers faster.** Replies could stop for several seconds. Two causes are fixed, one of them lost WiFi data.
+- **NAVTEX gives the panadapter its frequency back.** Before, FT8 and FT4 could open on the NAVTEX frequency.
+- **The browser spectrum no longer shows a green slope** when a strong signal is at the left edge.
+- **More free memory**: about 90 KB of the fast internal memory is free. Before, it was about 24 KB.
+- **RTTY opens on an RTTY frequency again.** It could open on the last SSTV, PSK31, Olivia, WSPR or FT8 frequency instead.
+- **FT8, FT4 and JS8 opened from the browser** go to the calling frequency. Before, the radio could stay on the previous frequency.
+
+**Documentation**
+
+- All guides and the PDF cover the QMX, QMX+ and QDX, with connection drawings and new screen pictures.
+
+**Built, not proven on air**
+
+- The limits listed for v2.4.0 still apply.
+
+**What can key the radio** - one addition: the SWR sweep, started by a press on the Tab5 or in the browser. It keys at most 61 short carriers, 1.5 seconds each at the longest, and Stop ends it. See the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md).
+
+Commits: `v2.4.1..v2.5.0`.
+
+## Previous Releases
 
 **v2.4.1** - 2026-12-23
 
@@ -34,11 +107,9 @@ All releases are available on [GitHub Releases](https://github.com/SteffenLav/qm
 
 - The limits listed for v2.4.0 still apply.
 
-**What can key the radio** - no change from v2.4.0. See the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md).
+**What can key the radio** - no change from v2.4.0. See the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md).
 
 Commits: `v2.4.0..v2.4.1`.
-
-## Previous Releases
 
 **v2.4.0** - 2026-12-19
 
@@ -129,7 +200,7 @@ Commits: `v2.4.0..v2.4.1`.
 - The Wavelog live link has not run against a real Wavelog server.
 - Voice messages: level and quality on air are not judged.
 
-**What can key the radio** - SSTV adds two arming sites, the Tab5 panel and the browser. Each sends one picture after you press the button. Voice messages send on the SEND button only. See the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md).
+**What can key the radio** - SSTV adds two arming sites, the Tab5 panel and the browser. Each sends one picture after you press the button. Voice messages send on the SEND button only. See the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md).
 
 Commits: `v2.3.0..v2.4.0`.
 
@@ -165,7 +236,7 @@ Commits: `v2.3.0..v2.4.0`.
 - The Wavelog pull and the HamQTH lookup are built but have not run against a real Wavelog server or a HamQTH account here.
 - An answer found by the second decode pass, and a resume that changes slot, have not happened on the air yet.
 
-**What can key the radio** - no new arming site. An answer from the second decode pass joins the existing pile-up, which the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) already covers.
+**What can key the radio** - no new arming site. An answer from the second decode pass joins the existing pile-up, which the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md) already covers.
 
 Commits: `v2.2.1..v2.3.0`.
 
@@ -191,7 +262,7 @@ Commits: `v2.2.1..v2.3.0`.
 - The two transmit-timing guards have not been triggered on a Tab5. On a busy 20 m band all 10 test bursts went out on time and one QSO completed.
 - The country rule for slashed calls is tested off the device; a live slashed call has not been seen on a Tab5 yet.
 
-**What can key the radio** - no new arming site. A re-call can now also follow a station that starts working someone new, and Cancel clears every pending re-call; the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) says so.
+**What can key the radio** - no new arming site. A re-call can now also follow a station that starts working someone new, and Cancel clears every pending re-call; the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md) says so.
 
 Commits: `v2.2.0..v2.2.1`.
 
@@ -219,7 +290,7 @@ Commits: `v2.2.0..v2.2.1`.
 - Pulling a USB receiver out of the hub while the QMX runs dropped the QMX control link once in three tries. It came back by itself within about 6 seconds; audio was not affected.
 - The relay's success case is not tested with a relay wired to a QMX.
 
-**What can key the radio** - no new arming site. Band hopping moves the CQ, auto-answer and auto-work sites to every ticked band; the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) says so.
+**What can key the radio** - no new arming site. Band hopping moves the CQ, auto-answer and auto-work sites to every ticked band; the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md) says so.
 
 Commits: `v2.1.2..v2.2.0`.
 
@@ -245,7 +316,7 @@ Commits: `v2.1.2..v2.2.0`.
 
 - Not seen on a Tab5 for this build: a late report completing a held QSO, the Max. PA voltage restore, the skip with no radio connected, and the WiFi retry.
 
-**What can key the radio** - the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md) now lists the CW page's message send (`send_cw_text`), which was missing. It is a press or a browser request. Nothing new can key the radio.
+**What can key the radio** - the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md) now lists the CW page's message send (`send_cw_text`), which was missing. It is a press or a browser request. Nothing new can key the radio.
 
 Commits: `v2.1.1..v2.1.2`.
 
@@ -272,7 +343,7 @@ Commits: `v2.1.1..v2.1.2`.
 - The busy-station resume and re-call, Tap to Auto-work, the pileup skip and the highlight fix were not all seen on the air for this build: 20 m was closed during the final test. The re-call was seen on the air on an earlier build the same day. A CQ was sent on 20 m on the release candidate.
 - The receive-audio health check ran 48 windows on the release candidate. Four checks passed; the codec-underrun check failed on 2 of 47 windows (4 underruns in 8 minutes). No cause is known.
 
-**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md). The `rearm_current` row now names the busy-station resume and re-call as its automatic triggers.
+**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md). The `rearm_current` row now names the busy-station resume and re-call as its automatic triggers.
 
 ### v2.1.0 - 2026-11-22
 
@@ -295,7 +366,7 @@ Commits: `v2.1.1..v2.1.2`.
 - The receive-audio health check was not re-run on this build. It last passed on a build six commits back, and none of the six touches the audio path.
 - The decode improvement was measured on 20 m. The gain per cycle ranged from about 19% to 28% depending on the band.
 
-**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md). The extra FT8 decodes never arm a transmission.
+**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md). The extra FT8 decodes never arm a transmission.
 
 ### v2.0.2 - 2026-11-18
 
@@ -318,7 +389,7 @@ Commits: `v2.1.1..v2.1.2`.
 - Refuse TX from off-network is tested on a Tab5 only for requests from the Tab5's own network, which pass. A refusal was tested only in a host test, because no second network was available.
 - Tapping a decoded word on the Tab5 to fill a log field was not tried on a live signal. It works in the browser and in a host test.
 
-**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/unattended-tx-inventory.md). Its web row now says that, with **Refuse TX from off-network** on, a request that would transmit must come from the Tab5's own network. The RTTY Log and Contest controls do not transmit.
+**What can key the radio** - no new entry in the [unattended-TX inventory](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/unattended-tx-inventory.md). Its web row now says that, with **Refuse TX from off-network** on, a request that would transmit must come from the Tab5's own network. The RTTY Log and Contest controls do not transmit.
 
 ### v2.0.1 - 2026-11-15
 
@@ -1431,7 +1502,7 @@ A mouse, the phone spots that were missing, and knowing who hears you.
 
 ### Installing v1.7.0
 
-1. Use the one-click flasher from the [Releases page](https://github.com/SteffenLav/qmx-panadapter/releases)
+1. Use the one-click flasher from the [Releases page](https://github.com/SteffenLav/QRP-Atlas/releases)
 2. Or follow [Build from Source](build/build.md)
 
 Your settings are preserved during a normal flash.
@@ -1488,7 +1559,7 @@ Smarter manual FT8 operation — built around field feedback from **Roy KI0ER** 
 - **Reorganized settings drawer**: setup items (WiFi, callsign, band-plan region, brightness, battery care, display sleep) grouped at the top, display-tuning controls below
 - **Web page polish**: the bottom bar's many buttons are now three tidy menus (QSO Logs / Files / Miscellaneous); a congested WiFi link can no longer freeze the page for seconds
 - **A rare crash fixed**: a momentary USB glitch on the radio-control link could reboot the whole device; it now just retries
-- Full writeup in [Version History Document](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/version-history.md)
+- Full writeup in [Version History Document](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/version-history.md)
 
 ### v0.21.0
 
@@ -1608,7 +1679,7 @@ Smarter manual FT8 operation — built around field feedback from **Roy KI0ER** 
 
 ### v0.15.x and Earlier
 
-See [Full Version History](https://github.com/SteffenLav/qmx-panadapter/blob/main/docs/version-history.md) for detailed notes on all earlier releases.
+See [Full Version History](https://github.com/SteffenLav/QRP-Atlas/blob/main/docs/version-history.md) for detailed notes on all earlier releases.
 
 ## Roadmap
 
@@ -1626,11 +1697,11 @@ Every goal on the original roadmap is met in v2.0.0. What remains is proof on th
 
 ## Download & Documentation
 
-- **Source code:** [GitHub Repository](https://github.com/SteffenLav/qmx-panadapter)
-- **Releases:** [GitHub Releases](https://github.com/SteffenLav/qmx-panadapter/releases)
-- **User Guide:** [PDF](QRP-Atlas-UserGuide-v2.4.1.pdf) or [Web](quick-start.md)
+- **Source code:** [GitHub Repository](https://github.com/SteffenLav/QRP-Atlas)
+- **Releases:** [GitHub Releases](https://github.com/SteffenLav/QRP-Atlas/releases)
+- **User Guide:** [PDF](QRP-Atlas-UserGuide-v2.5.0.pdf) or [Web](quick-start.md)
 - **Build Guide:** [Build from Source](build/build.md)
-- **Technical Details:** [CLAUDE.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/CLAUDE.md)
+- **Technical Details:** [CLAUDE.md](https://github.com/SteffenLav/QRP-Atlas/blob/main/CLAUDE.md)
 
 ---
 

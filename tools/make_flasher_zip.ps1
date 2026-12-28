@@ -3,7 +3,7 @@
 # ⛔ EXPLICIT FILE LIST, NEVER A WILDCARD.
 #
 # v1.8.8 shipped a 44 MB asset because the zip was built with
-#     Compress-Archive -Path "tools\QMX-Panadapter flasher\*"
+#     Compress-Archive -Path "tools\QRP-Atlas flasher\*"
 # and that directory accumulates every historical flasher zip - 27 of them,
 # 40 MB - so the release carried a decade of its own past. They are gitignored,
 # so nothing in the repo or in `git status` hinted at it, and the only reason it
@@ -16,7 +16,7 @@
 
 $ErrorActionPreference = "Stop"
 $repo  = Split-Path -Parent $PSScriptRoot
-$dir   = Join-Path $repo "tools\QMX-Panadapter flasher"
+$dir   = Join-Path $repo "tools\QRP-Atlas flasher"
 $stage = Join-Path $repo "scratchpad\flasher_stage"
 
 # The version comes from the BINARY's own descriptor, not from a parameter -
@@ -81,7 +81,7 @@ Get-ChildItem -Path $stage -Recurse -Filter "*.command" | ForEach-Object {
     }
 }
 
-$zip = Join-Path $repo "scratchpad\QMX-Panadapter-flasher-$ver.zip"
+$zip = Join-Path $repo "scratchpad\QRP-Atlas-flasher-$ver.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path "$stage\*" -DestinationPath $zip
 

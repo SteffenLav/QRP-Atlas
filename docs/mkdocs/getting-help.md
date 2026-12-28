@@ -150,7 +150,7 @@ one you are running.
 
 If a chapter does not answer your question, the fault is ours. Say so on the
 [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643) or
-[GitHub Issues](https://github.com/SteffenLav/qmx-panadapter/issues) — the
+[GitHub Issues](https://github.com/SteffenLav/QRP-Atlas/issues) — the
 wording of these rows and chapters is written from what operators actually report,
 so a "this made no sense to me" is genuinely useful.
 

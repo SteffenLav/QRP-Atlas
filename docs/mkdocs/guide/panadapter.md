@@ -263,7 +263,7 @@ finer step for a narrow range. Before this they were fixed at −40 to −120 re
 so any range other than the default was described by labels that did not belong to it
 (found by Samuel W7STF running −118/−13). At the default range the labels are unchanged.
 
-**Each band keeps its own dB range** (from the next release; Samuel W7STF asked). When
+**Each band keeps its own dB range** (from v1.26.2; Samuel W7STF asked). When
 you leave a band, the Min and Max on screen are stored for it; when you come back, they
 are restored, on the Tab5 and in the browser. A band you have not visited yet keeps the
 range you arrive with. Outside the amateur bands the range does not change.

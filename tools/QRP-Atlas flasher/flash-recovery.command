@@ -53,7 +53,7 @@ if [ ! -f "$SCRIPT_DIR/bootloader.bin" ]; then
     echo "ERROR: bootloader.bin not found"
     echo ""
     echo "You need the v0.18.5-hotfix recovery ZIP:"
-    echo "Download: https://github.com/SteffenLav/qmx-panadapter/releases/tag/v0.18.5-hotfix-RECOVERY"
+    echo "Download: https://github.com/SteffenLav/QRP-Atlas/releases/tag/v0.18.5-hotfix-RECOVERY"
     echo "Extract and run this script from inside the extracted folder"
     exit 1
 fi

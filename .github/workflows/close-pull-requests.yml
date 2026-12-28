@@ -33,10 +33,10 @@ jobs:
               "Your feedback is genuinely welcome, though. Please open a bug report or feature",
               "request via either:",
               "",
-              "- **GitHub Issues:** https://github.com/SteffenLav/qmx-panadapter/issues",
+              "- **GitHub Issues:** https://github.com/SteffenLav/QRP-Atlas/issues",
               "- **QRPLabs Groups.io thread:** https://groups.io/g/QRPLabs/topic/119565643",
               "",
-              "See [CONTRIBUTING.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/CONTRIBUTING.md)",
+              "See [CONTRIBUTING.md](https://github.com/SteffenLav/QRP-Atlas/blob/main/CONTRIBUTING.md)",
               "for the full policy. This PR is being closed automatically — thanks for understanding. 73",
             ].join("\n");
 

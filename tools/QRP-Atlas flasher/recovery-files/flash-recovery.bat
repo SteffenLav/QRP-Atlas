@@ -111,7 +111,7 @@ if not exist "%BOOTLOADER%" (
     echo ERROR: bootloader.bin not found in flasher directory
     echo.
     echo To recover, you need the v0.18.5-hotfix release files:
-    echo - Download from: https://github.com/SteffenLav/qmx-panadapter/releases/tag/v0.18.5-hotfix
+    echo - Download from: https://github.com/SteffenLav/QRP-Atlas/releases/tag/v0.18.5-hotfix
     echo - Extract QMX-Panadapter-v0.18.5-hotfix-flasher.zip
     echo - Run flash-recovery.bat from that folder
     pause

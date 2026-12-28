@@ -48,7 +48,7 @@ def on_page_markdown(markdown, page=None, config=None, files=None, **kwargs):
         return markdown
     return diagram_svg.substitute(markdown)
 
-REPO = "SteffenLav/qmx-panadapter"
+REPO = "SteffenLav/QRP-Atlas"
 
 
 def _copy_md_tree(docs_dir, out_dir):

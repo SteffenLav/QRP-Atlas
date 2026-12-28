@@ -470,4 +470,4 @@ This feature is still under active development. Your feedback shapes the next it
 - What other audio features would you like to see?
 - Did you hit the resource limits?
 
-Send feedback to the [discussions page](https://github.com/SteffenLav/qmx-panadapter/discussions) or [open an issue](https://github.com/SteffenLav/qmx-panadapter/issues).
+Send feedback to the [discussions page](https://github.com/SteffenLav/QRP-Atlas/discussions) or [open an issue](https://github.com/SteffenLav/QRP-Atlas/issues).

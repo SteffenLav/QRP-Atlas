@@ -23,7 +23,7 @@ do right now:
 
 Please send these to either:
 
-- **GitHub Issues:** https://github.com/SteffenLav/qmx-panadapter/issues
+- **GitHub Issues:** https://github.com/SteffenLav/QRP-Atlas/issues
 - **QRPLabs Groups.io thread:** https://groups.io/g/QRPLabs/topic/119565643
 
 A good bug report includes your Tab5 model, radio (QMX, QMX+ or QDX) and its firmware version, app

@@ -95,7 +95,7 @@ so the firmware has nowhere to store anything. Re-installing the same way
 reproduces it every time.
 
 **The cure:** download the flasher zip from the
-[Releases page](https://github.com/SteffenLav/qmx-panadapter/releases), unpack
+[Releases page](https://github.com/SteffenLav/QRP-Atlas/releases), unpack
 it on your computer, run `flash.bat` (or `flash.command`) and type **E** at the
 flash-type prompt. That rewrites the partition table along with the firmware.
 You will re-enter your callsign, grid and WiFi afterwards.
@@ -477,7 +477,7 @@ The diagnostic log is **always on** — nothing to enable.
 1. Reproduce the issue (let it sit for 30 seconds)
 2. In the web UI bottom bar, open the **Files** menu and click **Diagnostic download ↓** — it downloads both the live session log and the copy persisted from before the last reboot (useful if the device crashed or was power-cycled), in one `.zip` file. Chrome may say "Insecure download blocked", because the Tab5 page is plain http: choose **Keep**
 3. Alternatively, if a microSD card is inserted, pull `/qmx-panadapter/qmx-log.txt` from the card. With WiFi on it is written every 30 seconds, and those writes wait while a browser is watching the spectrum (never longer than three minutes) — so the card copy can lag by a few minutes. The web download above is always the complete one
-4. Post the `.zip` file on [GitHub Issues](https://github.com/SteffenLav/qmx-panadapter/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)
+4. Post the `.zip` file on [GitHub Issues](https://github.com/SteffenLav/QRP-Atlas/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)
 
 ### From Serial Console (Offline)
 
@@ -486,7 +486,7 @@ If WiFi isn't working:
 1. Plug Tab5 into your computer with a **USB-C data cable**
 2. Run: `tools/capture_serial_log.ps1` (Windows) or equivalent
 3. Let it capture for 30 seconds while you reproduce the issue
-4. Post the log file on [GitHub Issues](https://github.com/SteffenLav/qmx-panadapter/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)
+4. Post the log file on [GitHub Issues](https://github.com/SteffenLav/QRP-Atlas/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)
 
 The log includes your firmware version, radio firmware, callsign, grid, hardware revision, and all serial output from the system.
 
@@ -495,7 +495,7 @@ The log includes your firmware version, radio firmware, callsign, grid, hardware
 1. **Check the [Quick Start](../quick-start.md)** — most issues are covered there
 2. **Read [Settings](../guide/settings.md)** — verify your configuration
 3. **Download the diagnostic log** (always on) — it often reveals the root cause
-4. **Post on [GitHub Issues](https://github.com/SteffenLav/qmx-panadapter/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)** — include:
+4. **Post on [GitHub Issues](https://github.com/SteffenLav/QRP-Atlas/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643)** — include:
    - Your symptoms (what you saw, what you expected)
    - Your hardware (Tab5 model, QMX/QMX+/QDX, antenna)
    - Your firmware versions (read from the About screen)

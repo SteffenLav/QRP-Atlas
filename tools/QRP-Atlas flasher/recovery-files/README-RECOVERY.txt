@@ -52,5 +52,5 @@ bootloader.
 
 QUESTIONS?
 ==========
-GitHub: https://github.com/SteffenLav/qmx-panadapter/issues
+GitHub: https://github.com/SteffenLav/QRP-Atlas/issues
 

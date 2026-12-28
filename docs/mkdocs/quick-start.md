@@ -23,7 +23,7 @@ Get your QRP-Atlas™ on air in 10 minutes.
 
 ## Step 2: Flash the Tab5
 
-Download the latest flasher from the [Releases page](https://github.com/SteffenLav/qmx-panadapter/releases):
+Download the latest flasher from the [Releases page](https://github.com/SteffenLav/QRP-Atlas/releases):
 
 !!! warning "Use this flasher, not the M5Stack launcher"
     Install the panadapter with the flasher below, unpacked onto your computer
@@ -299,7 +299,7 @@ off and on again afterwards — the screen will tell you if so.
 **Still stuck?**
 - **Ask the Tab5 first.** Open the settings drawer (swipe in from the right edge) and tap **Need guidance?** — pick the symptom in plain words and it opens the manual at the answer. Anything the device can see for itself is highlighted at the top of that list. See [Getting Help](getting-help.md)
 - The **diagnostic log is always on** — nothing to enable. Download it via the web UI: open the **Files** menu in the web page's bottom bar and click **Diagnostic download ↓** (downloads both the live log and the saved pre-reboot copy), or pull `qmx-log.txt` from an inserted microSD card
-- Report the issue on [GitHub Issues](https://github.com/SteffenLav/qmx-panadapter/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643) and attach the log
+- Report the issue on [GitHub Issues](https://github.com/SteffenLav/QRP-Atlas/issues) or the [QRPLabs Groups.io thread](https://groups.io/g/QRPLabs/topic/119565643) and attach the log
 
 ---
 

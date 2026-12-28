@@ -29,7 +29,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGET = os.path.join(ROOT, "tools", "check_release_assets.py")
 
 OTA = "qmx_panadapter.bin"
-OTA_SIZE = 5319072          # v1.20.4; only needs to match build/ when that exists
+# Must match build/ when that exists, or the checker rightly says MISMATCH.
+_LOCAL = os.path.join(ROOT, "build", OTA)
+OTA_SIZE = os.path.getsize(_LOCAL) if os.path.isfile(_LOCAL) else 5319072
 
 
 def asset(name, size, state="uploaded", digest=""):

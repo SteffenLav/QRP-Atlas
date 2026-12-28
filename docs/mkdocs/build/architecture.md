@@ -243,4 +243,4 @@ If samples run short before the boundary, DSP zero-pads the rest. This keeps the
 
 ---
 
-**Next:** Read [CLAUDE.md](https://github.com/SteffenLav/qmx-panadapter/blob/main/CLAUDE.md) for the detailed quirks and critical knowledge, or contribute via [Contributing](contributing.md).
+**Next:** Read [CLAUDE.md](https://github.com/SteffenLav/QRP-Atlas/blob/main/CLAUDE.md) for the detailed quirks and critical knowledge, or contribute via [Contributing](contributing.md).

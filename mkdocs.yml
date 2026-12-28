@@ -1,6 +1,6 @@
 site_name: QRP-Atlas™
 site_url: https://tab5.lav.dk/
-repo_url: https://github.com/SteffenLav/qmx-panadapter
+repo_url: https://github.com/SteffenLav/QRP-Atlas
 repo_name: QRP-Atlas™
 docs_dir: docs/mkdocs
 site_dir: site
