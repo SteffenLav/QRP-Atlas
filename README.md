@@ -1329,6 +1329,13 @@ The radio's +12 kHz IF injection varies slightly between units. If signals appea
 - **USB data cable** between the Tab5 USB-A host port and the radio: USB-A → USB-C for a QMX or QMX+, USB-A → USB-B for a QDX (full data, not charge-only)
 - **USB-C power supply** for the Tab5 (5 V / 2 A or better, or internal battery)
 
+**Where to buy**
+
+- **M5Stack Tab5**, with battery (K145) or without (C145): [M5Stack](https://shop.m5stack.com/products/m5stack-tab5-iot-development-kit-esp32-p4), [DigiKey](https://www.digikey.com/en/products/detail/m5stack-technology-co-ltd/K145/26740594), [Mouser](https://www.mouser.com/new/m5stack/m5stack-c145-k145-kits/) or [The Pi Hut (UK)](https://thepihut.com/products/m5stack-tab5)
+- **QMX and QDX**, from QRP Labs: [shop.qrp-labs.com](https://shop.qrp-labs.com)
+
+I have no affiliation with these shops.
+
 ```
 ┌──────────────┐   USB-A → USB-C (data cable)   ┌─────────────┐
 │  M5Stack     │ ──────────────────────────────► │ QMX/QMX+/QDX│
