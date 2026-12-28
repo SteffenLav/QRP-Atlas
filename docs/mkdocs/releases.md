@@ -760,8 +760,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 
 ⚠ Still unfixed: audio breaks up while a web page is open; with WiFi on, SD writes stop within about 30 seconds of boot.
 
-## Previous Releases
-
 **v1.16.4** — 2026-09-25
 
 **Four faults operators found in their own shacks, headphones behaving as everyone expected, and the measurement that finally explains the SD card.**
@@ -777,8 +775,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 > ⭐ **The SD card was never the problem.** The recurring *"SD dot goes yellow and writes stop"* is root-caused: the card driver is **refused a memory buffer**, so the write never reaches a card that is mounted and perfectly healthy. This is why reformatting, reseating and replacing cards has never helped anybody. Every diagnostic log now opens with a start-up memory ledger showing where that memory went — the audio output stage alone accounts for 46.5 KB of it. The same shortage is what silently stops **Bluetooth** starting when the symbol reads grey with the box still ticked. Diagnosed and documented; **not yet reduced**, because the remedy trades against audio quality and deserves proper testing first.
 
 > Audio and binaural CW remain a **beta**, and audio still breaks up while a web page is open — close it while you listen.
-
-## Previous Releases
 
 **v1.16.3** — 2026-09-23
 
@@ -797,8 +793,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 
 > ⚠ **With WiFi on, writes to the microSD card stop about 30 seconds after start-up** on at least one bench unit — the memory the card driver needs is taken by WiFi and never comes back. Your start-up backup always lands; nothing after it does. Known, measured, not yet fixed.
 
-## Previous Releases
-
 **v1.16.2** — 2026-09-22
 
 **Audio you can listen to for an hour, and a microSD card that stops being thrown away.**
@@ -813,8 +807,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **KM and AGE no longer collide** on the decode list *(Gyula HA3HZ)*.
 
 > Audio and binaural CW remain a **beta**. Audio still stutters while a browser has the panadapter open — that is the Tab5's first processor running out of room, it is measured, and it is next. Close the web page while you listen.
-
-## Previous Releases
 
 **v1.16.1** — 2026-09-22
 
@@ -904,8 +896,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **A missing SD card says so**: the indicator is crossed out in grey, and tapping it explains what a card is for. A tap anywhere on the bottom bar used to open the updater.
 - **The WSPR transmit schedule is two plain counts** — transmit cycles and receive cycles in a repeating group — with the result written out in words as you change it. "1 in 5" meant different things to different people.
 
-## Previous Releases
-
 **v1.14.4** — 2026-09-18
 
 **The reboots are fixed, countries are spelled out, and 79 callsign prefixes named the wrong country.**
@@ -915,8 +905,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **Countries spelled out** on the FT8 and WSPR lists, **79 prefixes** corrected (Taiwan as China, Ukraine as Russia, sixteen UK prefixes as England), and stations with no grid now show an approximate distance.
 - **WSPR bursts per transmission** *(John W5JSS)*, **Antenna Tune shows SWR, watts and seconds left** *(Randy N4OPI)*, **Calibrate Power stops at your own Max PA voltage** *(Bruce N9JCV)*, and **a Flush button in the SelfSpotter header** *(Uwe DL8UG)*.
 
-## Previous Releases
-
 **v1.14.3** — 2026-09-17
 
 **Fixed a v1.14.2 crash: picking a new TX tone from the web UI while a QSO or CQ run was armed could reboot the Tab5.**
@@ -924,8 +912,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **Reproduced 100% on two benches** *(Randy N4OPI)* - it never happened while actually transmitting, only while armed and waiting. Same underlying bug as the v1.14.0 crash - a whole settings structure copied onto a task's stack just to read one value - reached this time from the web server's own task instead of the display or CAT tasks. Fixed the same way: read one setting at a time. Reproduced and confirmed fixed on the bench before release.
 - **The TX Hold checkbox not applying**, reported in the same message, was very likely the same crash: tone and hold travel in one web request, and the device rebooted while handling the tone half, before hold was ever reached. Confirmed applying and reading back correctly now.
 - **Output power stuck at WSPR's level after a reboot.** Max. PA voltage lives in the radio and a Tab5 restart does not reset it - so if WSPR had turned it down for its declared power (as low as 2.3 V, about 200 mW) and the Tab5 was then restarted straight into FT8, everything went out at that level while the Output power slider showed the figure it was *meant* to be at. Handing the power back only ever happened when you left the WSPR page live, and a reboot has no such moment. The radio is now told the correct level again whenever the CAT link comes up.
-
-## Previous Releases
 
 **v1.14.2** — 2026-09-17
 
@@ -938,15 +924,11 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **Colour cleanup**: the map, the Live Spots lane and the network drawer's spot checkboxes now share one colour scheme instead of three that had drifted apart.
 - **Waterfall scroll speed** is now a real setting (1x–4x) instead of a fixed rate.
 
-## Previous Releases
-
 **v1.14.1** — 2026-09-16
 
 **A fix for a v1.14.0 crash on tuning or QMX power-on.**
 
 - **Fixed a crash reported by Martin Howard and Rick Trommer W5NR - thanks to both for the quick reports.** `spots_any_source_enabled()` copied the whole settings struct onto a task stack as small as 4096 bytes — the render task, and independently the CAT poll task, either of which runs on nearly every frequency change — overflowing it on almost any tuning motion, or the frequency update an immediate QMX reconnect sends. Fixed by Uwe DL8UG: four narrow getters reading one bool each, instead of the whole struct. If you are running v1.14.0, please update.
-
-## Previous Releases
 
 **v1.14.0** — 2026-09-16
 
@@ -959,8 +941,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **SelfSpotter's callsign-to-country table rebuilt from an authoritative source** *(Uwe DL8UG)*: ~580 hand-curated prefixes replaced by ~4,100 generated from a cty.dat-style reference, plus a new sortable **ISO** country-code column on the map's LIST tab.
 - Every drawer dropdown now unfolds its full option list with no scrollbar.
 
-## Previous Releases
-
 **v1.13.0** — 2026-09-14
 
 **SelfSpotter ships to users for the first time, and a release-night audit of its own documentation.**
@@ -969,8 +949,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **A deterministic "Power-cycle QMX" sequence** *(Randy N4OPI)*, for the web UI's remote relay: pulse off, wait, pulse on, wait, then confirm over CAT and report whether the radio actually came back. A single pulse toggles the radio with no way to know which state it left it in — this one does.
 - **Diagnostic log volume cut** from roughly 300 lines a minute to under 50 on a quiet bench. Several sources were logging every second, or every message-window, with nothing new to say each time.
 - **The "Need guidance?" panel and the manual caught up with what the firmware actually does.** Seven real features — Radio Menus, Still Spectrum, FT8 Simulation Mode, SWR protection, Antenna Tune, RIT, and "Release radio" — had no way in from the guidance panel at all; they do now. Two guidance bugs are fixed: the WSPR page was showing the panadapter's own trouble rows, and the SelfSpotter map (an overlay, not its own screen) was leaking whichever page it was opened from. And the manual's own description of how to reach the spot map — a swipe gesture and an opt-in setting, both removed a while back — is corrected throughout.
-
-## Previous Releases
 
 **v1.12.4** — 2026-09-10
 
@@ -982,8 +960,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 
     ⚠ **Only reachable above ×1 zoom**, since at ×1 the view is the whole capture window and there is nothing to publish. The still display is a ×2-and-up feature and the fault also needs a jump whose passband still fits, which is how it survived from v1.10.6 through v1.12.3 unnoticed. Found and fixed from the Waveshare port branch, then verified on the Tab5 and independently on a second board.
 
-## Previous Releases
-
 **v1.12.3** — 2026-09-10
 
 **Everything reported in the first day of v1.12.2, and one of them was making the web page look broken.**
@@ -994,8 +970,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **Coming back to the WSPR page no longer looks like a dead page** *(Gyula HA3HZ)*. A capture can only start on an even minute, so arriving part-way through a cycle means up to about 110 seconds with the previous cycle's picture still on screen. The waterfall now dims and says "waiting for the next cycle — N s".
 - **The settings drawer sits above the decoded-CW line** *(Michael K Johnson KZ4LY)*, instead of the CW line drawing over the drawer.
 - **The QSO log opens showing contacts** *(Gyula HA3HZ)*, rather than two counts over an empty list. The button is a straight Today / All toggle.
-
-## Previous Releases
 
 **v1.12.2** — 2026-09-10
 
@@ -1009,8 +983,6 @@ With WiFi on, SD card writes no longer stop about 30 seconds after boot *(Gyula 
 - **The Tab5 wakes up on the page it was left on**, instead of always returning to the panadapter.
 - **The manual reads properly again**, in the printable guide and on the device. Notes and warnings were coming out as literal `!!! note` markup in the PDF and as unlabelled boxes on the Tab5, a bullet split across two lines became a bullet plus a stray sentence, and a sub-heading could read as part of the paragraph above it. The Reader also drew the page underneath itself when opened from the WSPR page.
 - **The remote power-switch schematic is corrected** *(Randy N4OPI, who spotted his own error and sent a new drawing)*. The jack on the interface module is a plain 3.5 mm stereo audio jack; it was written up with a 2.5 mm part number. The jack that goes **inside the radio** is still 2.5 mm, and the lead between them is unchanged.
-
-## Previous Releases
 
 **v1.12.1** — 2026-09-09
 
