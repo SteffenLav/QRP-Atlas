@@ -123,6 +123,12 @@ PATCHES = [
      "only the first - up to 10 % of received packets lost without a log line, "
      "web requests that wait 1 s or 3 s for a TCP retry (bench1, 2026-12-28)"),
 
+    ("apply_esp_hosted_sdio_rx_wait.ps1", "repo",
+     "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
+     "QMX_SDIO_RX_WAIT",
+     "the SDIO read task throws a block away, and leaks its 1536 B buffer, "
+     "when the copy task is still busy (4 in 5.2 h on bench1, 2026-12-28)"),
+
     ("apply_esp_hosted_sdio_rxcopy_psram.ps1", "repo",
      "managed_components/espressif__esp_hosted/host/drivers/transport/sdio/sdio_drv.c",
      "QMX_SDIO_RXCOPY_PSRAM",
