@@ -182,7 +182,7 @@ static int fold_seq(const char *s, const char **rep)
         case 0x21D2: *rep = "=>";  return len;
         case 0x00A9: *rep = "(c)"; return len;
         case 0x00AE: *rep = "(r)"; return len;
-        case 0x2122: *rep = "(tm)";return len;
+        case 0x2122: *rep = "(TM)";return len;
         case 0x00D7: *rep = "x";   return len;   // multiplication
         case 0x00F7: *rep = "/";   return len;   // division
         case 0x00B1: *rep = "+/-"; return len;

@@ -53,6 +53,7 @@ if (-not $edge) {
 }
 
 $emdash = [char]0x2014
+$tm     = [char]0x2122
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 # --- extract firmware version from README ----
@@ -343,7 +344,7 @@ $userGuidePart = $userGuidePart.Substring(0, $contentsIdx) + "## Contents`n`n$to
 
 # --- title page + appendix divider ----
 $titleBlock = @"
-# QRP-Atlas $emdash User Guide ($fwVersion)
+# QRP-Atlas$tm $emdash User Guide ($fwVersion)
 
 *By Steffen Lav (OZ1LAV). Generated from the project README $emdash for the live page, issues, and releases see https://github.com/SteffenLav/qmx-panadapter*
 
@@ -402,7 +403,7 @@ a { color: #0a5ba8; text-decoration: none; }
 
 function Build-Pdf([string]$markdownText, [string]$outputPdfPath) {
     [System.IO.File]::WriteAllText($mdSlice, $markdownText, $utf8NoBom)
-    & pandoc $mdSlice -f gfm -t html5 --standalone --metadata pagetitle="QRP-Atlas User Guide $fwVersion" --css "$([System.IO.Path]::GetFileName($cssFile))" -o $htmlOut
+    & pandoc $mdSlice -f gfm -t html5 --standalone --metadata pagetitle="QRP-Atlas$tm User Guide $fwVersion" --css "$([System.IO.Path]::GetFileName($cssFile))" -o $htmlOut
     if ($LASTEXITCODE -ne 0) { Write-Error "pandoc conversion failed" }
 
     $htmlContent = Get-Content -Raw -Encoding UTF8 $htmlOut
@@ -473,8 +474,13 @@ function Build-Pdf([string]$markdownText, [string]$outputPdfPath) {
 }
 
 function Get-HeadingPages([string]$pdfPath, $entries) {
-    $raw = & pdftotext -layout $pdfPath - 2>$null
-    $joined = [string]::Join("`n", $raw)
+    # Through a UTF-8 file, never the pipe: the pipe decodes with the console code page,
+    # the dash in "Appendix A -- ..." did not match, and all five appendices were
+    # listed on the page of the last chapter (found 2026-12-28).
+    $txt = "$pdfPath.txt"
+    & pdftotext -enc UTF-8 -layout $pdfPath $txt 2>$null
+    $joined = [System.IO.File]::ReadAllText($txt, [System.Text.Encoding]::UTF8)
+    Remove-Item $txt -ErrorAction SilentlyContinue
     $pages = $joined -split "`f"
     $contentsPage = 0
     for ($i = 0; $i -lt $pages.Count; $i++) {
@@ -488,6 +494,8 @@ function Get-HeadingPages([string]$pdfPath, $entries) {
         for ($i = $cursor; $i -lt $pages.Count; $i++) {
             if ($pages[$i] -match $needle) { $found = $i; break }
         }
+        # A wrong page number in the contents looks right, so stop instead (chapters and appendices)
+        if ($found -lt 0 -and $e.ContainsKey("Title")) { Write-Error "PDF builder: heading not found in the PDF: $($e.Numbered)" }
         if ($found -lt 0) { $found = $cursor }
         $map[$e.Id] = $found + 1
         $cursor = $found

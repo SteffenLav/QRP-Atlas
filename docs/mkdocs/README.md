@@ -1,4 +1,4 @@
-# QRP-Atlas Documentation (MkDocs)
+# QRP-Atlas™ Documentation (MkDocs)
 
 This is the source for the official documentation site at **tab5.lav.dk**.
 

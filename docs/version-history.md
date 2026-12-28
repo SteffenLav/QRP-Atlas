@@ -545,7 +545,7 @@ Also new: the per-slot robust FT8 timing average (previously only applied via a 
 
 ### Shipped in v0.19.1 — 2026-06-28 UTC
 
-**New project homepage: [tab5.lav.dk](https://tab5.lav.dk).** There is now a dedicated website for QRP-Atlas. It carries the full user guide, a quick-start, the hardware and troubleshooting reference, and a releases page — all as ordinary web pages you can read in a browser. If you'd rather not navigate a code-hosting site, this is the friendlier way in: open [tab5.lav.dk](https://tab5.lav.dk), read the guide, and follow the links to the download you need. GitHub remains the home of the source code and the actual release files (firmware and the one-click flasher); the website simply presents the same documentation in a more approachable form and points you to those downloads. Nothing about how you install or update the firmware changes — the site is purely a more comfortable front door.
+**New project homepage: [tab5.lav.dk](https://tab5.lav.dk).** There is now a dedicated website for QRP-Atlas™. It carries the full user guide, a quick-start, the hardware and troubleshooting reference, and a releases page — all as ordinary web pages you can read in a browser. If you'd rather not navigate a code-hosting site, this is the friendlier way in: open [tab5.lav.dk](https://tab5.lav.dk), read the guide, and follow the links to the download you need. GitHub remains the home of the source code and the actual release files (firmware and the one-click flasher); the website simply presents the same documentation in a more approachable form and points you to those downloads. Nothing about how you install or update the firmware changes — the site is purely a more comfortable front door.
 
 **WiFi/upload robustness under full load.** Uploading a logbook (QRZ or eQSL) from the web UI while the panadapter was actively receiving FT8 could previously reboot the device or drop its WiFi. Two independent causes were found and fixed:
 
@@ -754,7 +754,7 @@ Nothing else changed from v0.20.0.
 
 ## v1.0.0 — 2026-07-16 — The 1.0: a complete standalone FT8 station
 
-**The beta label is gone.** Every v1.0 release gate is met: QRP-Atlas is now a
+**The beta label is gone.** Every v1.0 release gate is met: QRP-Atlas™ is now a
 complete, self-contained FT8/FT4 station — receive, transmit, auto-QSO, logging, and
 upload to **all three major logbooks (QRZ, eQSL, and now LoTW)** — with no PC in the loop.
 33 commits since v0.21.0.

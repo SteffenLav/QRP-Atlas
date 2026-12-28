@@ -1,5 +1,5 @@
 ============================================================
- QRP-Atlas - flashing the firmware onto an M5Stack Tab5
+ QRP-Atlas™ - flashing the firmware onto an M5Stack Tab5
 ============================================================
 
 This is a one-click flasher/updater. THE FIRMWARE IS ALREADY IN

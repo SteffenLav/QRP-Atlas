@@ -1,6 +1,6 @@
 # Contributing & Feedback
 
-Thank you for your interest in QRP-Atlas!
+Thank you for your interest in QRP-Atlas™!
 
 ## A Note on Code Contributions
 

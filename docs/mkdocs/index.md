@@ -1,4 +1,4 @@
-# QRP-Atlas
+# QRP-Atlas™
 
 A standalone real-time panadapter — spectrum analyser and waterfall — for the [QRP Labs QMX, QMX+](https://www.qrp-labs.com/qmxp.html) and QDX HF transceivers.
 

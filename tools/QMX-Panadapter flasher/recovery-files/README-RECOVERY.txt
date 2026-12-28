@@ -1,5 +1,5 @@
 ﻿╔════════════════════════════════════════════════════════════════╗
-║  QRP-ATLAS - BOOTLOADER RECOVERY                              ║
+║  QRP-ATLAS™ - BOOTLOADER RECOVERY                             ║
 ║  For Tab5s flashed with faulty v0.18.5-hotfix                 ║
 ╚════════════════════════════════════════════════════════════════╝
 

@@ -1,4 +1,4 @@
-# Project Statistics — QRP-Atlas
+# Project Statistics — QRP-Atlas™
 
 Snapshot taken **2026-10-15**, at commit `d002dc60`, release **v1.19.0**.
 

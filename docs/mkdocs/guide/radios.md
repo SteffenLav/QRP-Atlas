@@ -1,6 +1,6 @@
 # Supported radios
 
-QRP-Atlas works with three QRP Labs transceivers: the **QMX**, the **QMX+** and the **QDX**. The Tab5 recognises the radio when you connect it. The status bar, the prompts and the settings drawer then use that radio's name.
+QRP-Atlas™ works with three QRP Labs transceivers: the **QMX**, the **QMX+** and the **QDX**. The Tab5 recognises the radio when you connect it. The status bar, the prompts and the settings drawer then use that radio's name.
 
 Connect one radio at a time.
 

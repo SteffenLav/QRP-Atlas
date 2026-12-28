@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in QRP-Atlas.
+Thanks for your interest in QRP-Atlas™.
 
 ## Code contributions are not being accepted right now
 

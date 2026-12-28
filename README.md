@@ -1,4 +1,4 @@
-# QRP-Atlas
+# QRP-Atlas™
 
 *By Steffen Lav (OZ1LAV).*
 
@@ -8,7 +8,7 @@ The radio sends I/Q audio over USB UAC and takes CAT control over USB CDC-ACM. T
 
 **Documentation:** [tab5.lav.dk](https://tab5.lav.dk) — the user guide, quick-start, and reference as plain web pages. A more approachable read than this page if you just want to set the device up; the source code and release downloads stay here on GitHub.
 
-![QRP-Atlas on an M5Stack Tab5: 20 m CW at 14.021.500 MHz with decoded CW text on the waterfall](docs/mkdocs/img/panadapter-20m-cw.png)
+![QRP-Atlas™ on an M5Stack Tab5: 20 m CW at 14.021.500 MHz with decoded CW text on the waterfall](docs/mkdocs/img/panadapter-20m-cw.png)
 
 *20 m CW at zoom x2, with the decoded text on the waterfall. Top bar: band, mode, bandwidth, frequency, S-meter, zoom. Bottom bar: battery, SD card, firmware version, UTC clock, Bluetooth and WiFi. The same view runs in any browser on the LAN - see [Web UI](#web-ui).*
 
@@ -254,7 +254,7 @@ If a chapter does not answer your question, that is a documentation bug worth re
 
 ## Supported radios
 
-QRP-Atlas works with the QRP Labs **QMX**, **QMX+** and **QDX**. The Tab5 recognises the radio when you connect it. Connect one radio at a time.
+QRP-Atlas™ works with the QRP Labs **QMX**, **QMX+** and **QDX**. The Tab5 recognises the radio when you connect it. Connect one radio at a time.
 
 | | QMX / QMX+ | QDX |
 |---|---|---|
