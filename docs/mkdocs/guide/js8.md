@@ -143,6 +143,7 @@ Stated plainly:
 - Receiving. Real stations decoded off air, including other people's free text arriving intact.
 - Sending free text. A real JS8Call at the other end reassembled a three-frame message and displayed it complete, with the end-of-message marker it draws for a finished transmission.
 - Calling CQ. A CQ from the Tab5 was decoded by a second station.
+- Sending a heartbeat. One heartbeat from the Tab5 on 20 m at 3 W was received in the Canary Islands at -22 dB.
 - **Compound callsigns.** `G0ABC/P`, `W1ABC/4` and special-event calls used to be discarded without trace — the frame that carries them needs a different codec, and before v1.18.0 the Tab5 refused that frame rather than risk putting somebody else's callsign on your screen. `SV2BBO/A` was decoded twice on 20 m and appeared in the station list under its full callsign, slash and all.
 
 **Not proven:**
