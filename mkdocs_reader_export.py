@@ -48,7 +48,7 @@ def on_page_markdown(markdown, page=None, config=None, files=None, **kwargs):
     # parse a picture inside a link: it would print "![..." and the address.
     markdown = markdown.replace(
         "![Introduction video](img/intro-video.jpg)",
-        "[![Introduction video](img/intro-video.jpg)](https://youtu.be/v8FQo8zD6Pw)")
+        "[![Introduction video](img/intro-video.jpg)](https://youtu.be/-MQmr9t9JR8)")
     if diagram_svg is None or "```qmxdiagram" not in markdown:
         return markdown
     return diagram_svg.substitute(markdown)
