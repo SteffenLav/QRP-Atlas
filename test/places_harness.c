@@ -1,7 +1,9 @@
-// gcc -Wall -I../main/feat places_harness.c ../main/feat/places_core.c
+// gcc -Wall -I../main -I../main/feat -I../main/util places_harness.c ../main/feat/places_core.c ../main/util/maidenhead.c -lm
 #include <stdio.h>
 #include <string.h>
 #include "places_core.h"
+#include "maidenhead.h"
+#include <math.h>
 static int fails;
 static int seen; static char last[64];
 static void obj(const char *o, void *arg) { (void)arg; seen++; snprintf(last, sizeof last, "%s", o); }
@@ -51,6 +53,26 @@ int main(void)
     json_split_init(&sp, buf, sizeof buf, obj, NULL);
     json_split_feed(&sp, "[{\"a\":1},{\"a\"", 14);
     CHECK(!json_split_done(&sp));
+    // HA3HZ: list fetched for JN96, own grid then set to six characters.
+    double la0, lo0, la1, lo1;
+    CHECK(maidenhead_to_latlon("JN96", &la0, &lo0) && maidenhead_to_latlon("JN96xx", &la1, &lo1));
+    double pos[3][2] = { { la1 + 0.02, lo1 + 0.02 }, { la0 + 0.01, lo0 }, { 46.1, 18.3 } };
+    place_t r[3]; int rn = 0;
+    for (int i = 0; i < 3; i++) {
+        place_t p = {0};
+        p.ref[0] = (char)('a' + i);
+        p.km  = (float)haversine_km(la0, lo0, pos[i][0], pos[i][1]);
+        p.deg = (float)(round(bearing_deg(la0, lo0, pos[i][0], pos[i][1]) * 100) / 100);   // as in the file
+        places_insert(r, &rn, 3, &p);
+    }
+    CHECK(r[0].ref[0] == 'b');                         // nearest to the centre of the square
+    places_remeasure(r, 3, la0, lo0, la1, lo1);
+    CHECK(r[0].ref[0] == 'a' && r[0].km < 3.5f);       // nearest to the operator
+    for (int i = 0; i < 3; i++) {
+        int k = r[i].ref[0] - 'a';
+        CHECK(fabs(r[i].km - haversine_km(la1, lo1, pos[k][0], pos[k][1])) < 0.1);
+        CHECK(i == 0 || r[i].km >= r[i - 1].km);
+    }
     printf("%s\n", fails ? "FAILED" : "all passed");
     return fails != 0;
 }
