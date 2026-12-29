@@ -604,6 +604,9 @@ typedef struct {
     // F36: paddle speed + 1 while the radio is at the send speed, else 0. Not
     // exported: it is the state of one radio, not a preference.
     uint8_t  cw_ks_restore;
+    // T254: which radio we switched to Practice mode and must switch back, as
+    // cat.c's radio tag; 0 = none. Not exported, same reason as the line above.
+    uint32_t cw_prac_owed;
     // SWR protection during transmit, in units of 0.1 (25 = 2.5:1). 0 = off.
     // The QMX reports SWR over CAT (SW;) while keyed, so a burst can be cut
     // short and latched off rather than driving a mismatched load for the
@@ -1329,6 +1332,8 @@ void    settings_set_cw_send_wpm(uint8_t wpm);      /* 0 = same as the paddle */
 uint8_t settings_get_cw_send_wpm(void);
 void    settings_set_cw_ks_restore(uint8_t wpm_p1); /* cat.c only */
 uint8_t settings_get_cw_ks_restore(void);
+void     settings_set_cw_prac_owed(uint32_t radio_tag);  /* cat.c only */
+uint32_t settings_get_cw_prac_owed(void);
 /* Scalar read of the same value. Exists so cat.c's poll task can check it every
  * 50 ms WITHOUT putting a ~500-byte qmx_settings_t on its 4 KB stack - the same
  * reason settings_wifi_known_count() exists (see CLAUDE.md, "Task stacks on

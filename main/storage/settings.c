@@ -130,6 +130,7 @@ static const char *TAG = "settings";
 #define KEY_CW_TX_OFF    "cw_tx_off"
 #define KEY_CW_SEND_WPM  "cw_send_wpm"
 #define KEY_CW_KS_REST   "cw_ks_rest"
+#define KEY_CW_PRAC_OWED "cw_prac_owed"
 #define KEY_CQ_LISTEN    "cq_listen"
 #define KEY_SWR_LIMIT    "swr_lim"
 #define KEY_JS8_SUBMODE  "js8_sub"
@@ -311,7 +312,7 @@ static const char *TAG = "settings";
  * taken every one of them while the comment still said 62. Bumped to 5 words
  * rather than land the next person on a full bitmap behind a wrong number.
  * Cost is 4 bytes. Recount before trusting this figure again. */
-#define DIRTY_WORDS      6                        /* 192 bits; highest used 175, 16 spare */
+#define DIRTY_WORDS      6                        /* 192 bits; highest used 176, 15 spare */
 #define DIRTY_BITS_MAX   (DIRTY_WORDS * 32)
 
 typedef struct { uint32_t w[DIRTY_WORDS]; } dirty_t;
@@ -543,6 +544,7 @@ static inline bool dirty_test_any(const dirty_t *d, const uint8_t *bits, size_t 
 #define DIRTY_QDX_BW          173  /* QDX Tab5 widths (SSB, CW), ONE bit - written together */
 #define DIRTY_RXA_AGCHANG     174  /* Hang AGC on CW */
 #define DIRTY_QDX_MODEL       175  /* QDX band set - limits QDX transmit to its filters */
+#define DIRTY_CW_PRAC_OWED    176  /* T254 */
 #define DIRTY_MY_STATE        144  /* US state, for the directed-CQ filter */
 #define DIRTY_SPEC_PEAK       145  /* spectrum peak-hold window (A4) */
 #define DIRTY_CW_PEAK         146  /* CW audio peak filter width (A4) */
@@ -904,6 +906,7 @@ static void flush_task(void *arg)
         if (dirty_test(&dirty_local, DIRTY_QMX_VOL))     nvs_set_u8(s_nvs, KEY_QMX_VOL,   snap->qmx_vol_db);
         if (dirty_test(&dirty_local, DIRTY_CW_TX_OFFSET)) nvs_set_i16(s_nvs, KEY_CW_TX_OFF, snap->cw_tx_offset_hz);
         if (dirty_test(&dirty_local, DIRTY_CW_SEND_WPM)) nvs_set_u8(s_nvs, KEY_CW_SEND_WPM, snap->cw_send_wpm);
+        if (dirty_test(&dirty_local, DIRTY_CW_PRAC_OWED)) nvs_set_u32(s_nvs, KEY_CW_PRAC_OWED, snap->cw_prac_owed);
         if (dirty_test(&dirty_local, DIRTY_CW_KS_REST)) nvs_set_u8(s_nvs, KEY_CW_KS_REST, snap->cw_ks_restore);
         if (dirty_test(&dirty_local, DIRTY_SWR_LIMIT))    nvs_set_u8(s_nvs, KEY_SWR_LIMIT, snap->swr_limit_x10);
         if (dirty_test(&dirty_local, DIRTY_JS8_SUBMODE)) nvs_set_u8(s_nvs, KEY_JS8_SUBMODE, snap->js8_submode);
@@ -1643,6 +1646,7 @@ static void load_from_nvs(qmx_settings_t *out)
     }
     if (nvs_get_u8(s_nvs, KEY_CW_SEND_WPM, &u8v) == ESP_OK) out->cw_send_wpm = (u8v >= 5 && u8v <= 40) ? u8v : 0;
     if (nvs_get_u8(s_nvs, KEY_CW_KS_REST, &u8v) == ESP_OK) out->cw_ks_restore = u8v;
+    { uint32_t po = 0; if (nvs_get_u32(s_nvs, KEY_CW_PRAC_OWED, &po) == ESP_OK) out->cw_prac_owed = po; }
     if (nvs_get_u8(s_nvs, KEY_BP_REGION, &u8v) == ESP_OK) out->bandplan_region = (u8v <= 3) ? u8v : 0;
     if (nvs_get_u8(s_nvs, KEY_DISTANCE_MILES, &u8v) == ESP_OK) out->distance_in_miles = (u8v != 0);
     /* Anything other than the two known styles falls back to the historical
@@ -3444,6 +3448,25 @@ uint8_t settings_get_cw_send_wpm(void)
     if (!s_ready) return 0;
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     uint8_t v = s_pending.cw_send_wpm;
+    xSemaphoreGive(s_mutex);
+    return v;
+}
+
+void settings_set_cw_prac_owed(uint32_t radio_tag)
+{
+    if (!s_ready) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.cw_prac_owed == radio_tag) { xSemaphoreGive(s_mutex); return; }
+    s_pending.cw_prac_owed = radio_tag;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_CW_PRAC_OWED);
+}
+
+uint32_t settings_get_cw_prac_owed(void)
+{
+    if (!s_ready) return 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t v = s_pending.cw_prac_owed;
     xSemaphoreGive(s_mutex);
     return v;
 }

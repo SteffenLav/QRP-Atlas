@@ -10662,7 +10662,9 @@ static void pinch_poll_cb(lv_timer_t *t)
                 if (m_3f == UI_MODE_CW) {
                     bool want = !settings_get_cw_sim_en();
                     settings_set_cw_sim_en(want);
-                    ui_toast(want ? "Simulation ON - the radio is not keyed"
+                    /* T254: typed-ahead text must not go out after this. */
+                    if (want) cw_screen_view_cancel_send();
+                    ui_toast(want ? "Simulation ON - the Tab5 does not send"
                                   : "Simulation off");
                     ESP_LOGI(TAG, "three-finger hold: CW simulation %s",
                              want ? "ON (radio not keyed)" : "off");
@@ -16964,6 +16966,7 @@ static void drawer_check_cw_sim_cb(lv_event_t *e)
     lv_obj_t *cb = lv_event_get_target(e);
     s_cw_sim_en = lv_obj_has_state(cb, LV_STATE_CHECKED);
     settings_set_cw_sim_en(s_cw_sim_en);
+    if (s_cw_sim_en) cw_screen_view_cancel_send();   /* T254: drop typed-ahead text */
     ui_refresh_sim_mode_indicator();
     // Leaving practice: wipe the phantom's copy, hint, station card and
     // ladder, so a simulated QSO never lingers looking like real decode

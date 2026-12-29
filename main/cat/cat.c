@@ -333,6 +333,8 @@ static volatile int s_rf_gain = -1;
 static volatile int s_split_readback = -1;
 static char   s_q9_resp[16] = {0};  // last Q9 (IQ mode) response, e.g. "Q91;"
 static size_t s_q9_resp_len = 0;
+static char   s_lc_resp[48] = {0};  // last LC (radio display) response, T254
+static volatile size_t s_lc_resp_len = 0;
 static volatile bool s_iq_mode_confirmed = false;  // true once Q9; readback confirms IQ mode ON
 static volatile uint32_t s_vn_answers = 0;         // VN; replies seen - link-up waits on it
 // A failed handshake is re-checked before the banner goes up - see iq_recheck().
@@ -2090,6 +2092,14 @@ static void process_cat_message(const char *msg, size_t len)
         s_q9_resp[s_q9_resp_len] = '\0';
         return;
     }
+    /* LC response: "LC" + the 32 characters on the radio's display. */
+    if (len >= 3 && msg[0] == 'L' && msg[1] == 'C') {
+        size_t n = len < sizeof(s_lc_resp) ? len : sizeof(s_lc_resp) - 1;
+        memcpy(s_lc_resp, msg, n);
+        s_lc_resp[n] = '\0';
+        s_lc_resp_len = n;
+        return;
+    }
     // Q3 response: "Q3n;" — VOX enable state, queried at link-up to confirm
     // VOX was disabled for the session (same write-echo caveat as Q9 above).
     if (len >= 3 && msg[0] == 'Q' && msg[1] == '3') {
@@ -2647,6 +2657,152 @@ static bool qsk_apply_pending(void)
                  mode_rq[0] ? mode_rq : "(unchanged)", delay_rq,
                  s_qsk_mode[0] ? s_qsk_mode : "(unknown)", s_qsk_delay);
     }
+    return true;
+}
+
+/* ---- T254: CW Simulation Mode also uses the RADIO's own Practice mode ------
+ *
+ * GitHub issue 41: RF out of a QMX+ with CW Simulation Mode on. The simulation
+ * stops what the Tab5 sends, but a paddle or key is plugged into the radio and
+ * the radio keys itself. Only its own Practice mode stops that ("never sends
+ * any RF power to the antenna", operation manual, CW Keyer menu).
+ *
+ * Measured on a QMX 1_04_004, 2026-12-29: "MM...Practice mode=ON;" reads back
+ * MMON; at once, but the display shows no P until MU;. OFF is the same: the P
+ * stays until MU;. So the read-back proves the STORED value only, and the P
+ * from LC; is what is checked here.
+ *
+ * On only while the CW page is shown: Practice mode would also silence a
+ * transmission from the other pages, where no red border explains it.
+ *
+ * ⛔ Practice mode is stored in the radio. A radio left in it transmits nothing
+ * and the operator would not know why, so what we switch on is noted in the
+ * settings (saved to NVS moments later) before the radio is touched, tagged with the radio's unique id, and is
+ * switched back at the next link if the Tab5 or the cable went away. A radio
+ * the operator put in Practice mode himself is never switched off. */
+#define MM_PRACTICE "MMCW|CW Keyer|Practice mode"
+#define PRAC_RETRY_US 10000000LL
+
+typedef enum { PRAC_IDLE, PRAC_ON, PRAC_FAILED } prac_state_t;
+static prac_state_t s_prac = PRAC_IDLE;
+static int64_t      s_prac_retry_us = 0;
+static bool         s_prac_release_warned = false;
+
+static uint32_t prac_radio_tag(void)
+{
+    uint32_t h = 2166136261u;                       /* FNV-1a */
+    for (const char *p = s_qmx_uid; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+    return h | 1u;                                  /* never 0 = "none owed" */
+}
+
+/* 1 ON, 0 OFF, -1 no usable answer (another MM reply can arrive first). */
+static int practice_read(void)
+{
+    for (int i = 0; i < 3; i++) {
+        s_mm_resp_len = 0;
+        if (cat_tx(MM_PRACTICE ";", strlen(MM_PRACTICE ";"), 200) == ESP_OK && mm_answer_wait(30)) {
+            if (strncmp(s_mm_resp + 2, "ON", 2) == 0)  return 1;
+            if (strncmp(s_mm_resp + 2, "OFF", 3) == 0) return 0;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+    return -1;
+}
+
+/* What the radio really does: the P right after the frequency on its display.
+ * "LCA14,071,00P   ..." - 1 shown, 0 not shown, -1 no answer or the display
+ * is not showing a frequency (the radio is in its menu, whose text has Ps). */
+static int practice_shown(void)
+{
+    s_lc_resp_len = 0;
+    if (cat_tx("LC;", 3, 200) != ESP_OK) return -1;
+    for (int i = 0; i < 30 && s_lc_resp_len == 0; i++) vTaskDelay(pdMS_TO_TICKS(10));
+    if (s_lc_resp_len < 18 || (s_lc_resp[2] != 'A' && s_lc_resp[2] != 'B')) return -1;
+    int i = 3, digits = 0;
+    while (i < 18 && s_lc_resp[i] == ' ') i++;
+    for (; i < 18 && (isdigit((unsigned char)s_lc_resp[i]) ||
+                      s_lc_resp[i] == ',' || s_lc_resp[i] == '.'); i++)
+        if (isdigit((unsigned char)s_lc_resp[i])) digits++;
+    if (digits < 5) return -1;
+    return s_lc_resp[i] == 'P' ? 1 : 0;
+}
+
+static bool practice_write(bool on)
+{
+    for (int attempt = 1; attempt <= 3; attempt++) {
+        const char *cmd = on ? MM_PRACTICE "=ON;" : MM_PRACTICE "=OFF;";
+        cat_tx(cmd, strlen(cmd), 200);
+        vTaskDelay(pdMS_TO_TICKS(150));
+        cat_tx("MU;", 3, 200);
+        vTaskDelay(pdMS_TO_TICKS(250));
+        int stored = practice_read(), shown = practice_shown();
+        ESP_LOGI(TAG, "Practice mode -> %s: stored %d, shown %d (attempt %d/3)",
+                 on ? "ON" : "OFF", stored, shown, attempt);
+        /* ON needs the P: it is a promise that the paddle is silent. OFF may
+         * go by the stored value when the display shows a menu. */
+        if (stored == (int)on && (shown == (int)on || (!on && shown < 0))) {
+            iq_mode_handshake(4);                   /* MU; can drop IQ mode */
+            return true;
+        }
+    }
+    iq_mode_handshake(4);
+    return false;
+}
+
+/* On the poll task. Returns true if it used the pipe this cycle. */
+static bool practice_service(void)
+{
+    bool want = s_cw_poll_active && settings_get_cw_sim_en();
+    bool owed = settings_get_cw_prac_owed() == prac_radio_tag();
+
+    if (want ? s_prac != PRAC_IDLE : !owed) {
+        if (!want) s_prac = PRAC_IDLE;
+        return false;
+    }
+    /* A message the radio already holds runs to its end; no menu reload into
+     * the middle of it. */
+    portENTER_CRITICAL(&s_cw_send_mux);
+    bool busy = cw_txq_busy(&s_cw_txq);
+    portEXIT_CRITICAL(&s_cw_send_mux);
+    if (busy) return false;
+    if (!want && esp_timer_get_time() < s_prac_retry_us) return false;
+
+    if (want) {
+        /* Already on, and not by us: the operator's own setting. Use it and
+         * leave it as it is afterwards. */
+        int stored = practice_read();
+        if (stored < 0) {
+            /* No such menu item, or no answer. Nothing was changed, so nothing
+             * is owed. */
+            ESP_LOGW(TAG, "Practice mode: the radio did not answer - not set");
+            s_prac = PRAC_FAILED;
+        } else if (stored == 1 && practice_shown() == 1) {
+            s_prac = PRAC_ON;
+            ESP_LOGI(TAG, "Practice mode already on (%s)", owed ? "ours" : "set on the radio");
+        } else {
+            if (stored == 0) settings_set_cw_prac_owed(prac_radio_tag());
+            s_prac = practice_write(true) ? PRAC_ON : PRAC_FAILED;
+        }
+        s_prac_release_warned = false;
+        s_prac_retry_us = 0;
+        ui_toast(s_prac == PRAC_ON
+                 ? "QMX is in Practice mode - its paddle sends no RF"
+                 : "QMX Practice mode NOT set - its paddle can still transmit");
+        return true;
+    }
+
+    if (practice_write(false)) {
+        settings_set_cw_prac_owed(0);
+        if (s_prac_release_warned) ui_toast("QMX Practice mode is off again");
+        s_prac_release_warned = false;
+        s_prac_retry_us = 0;
+    } else {
+        s_prac_retry_us = esp_timer_get_time() + PRAC_RETRY_US;
+        if (!s_prac_release_warned)
+            ui_toast("QMX may still be in Practice mode (P) - see its CW Keyer menu");
+        s_prac_release_warned = true;
+    }
+    s_prac = PRAC_IDLE;
     return true;
 }
 
@@ -3240,6 +3396,9 @@ static void poll_task(void *arg)
     int64_t last_wd_check = esp_timer_get_time();
     s_silent_handed_off = false;           /* a new link: the host has not been asked yet */
 
+    s_prac = PRAC_IDLE;                    /* T254: a new link may be another radio */
+    s_prac_retry_us = 0;
+
     int phase = 0;
     int poll_fail = 0;   // consecutive poll-TX failures; one transient timeout must not kill the poll
     while (s_cdc_dev != NULL) {
@@ -3602,6 +3761,10 @@ static void poll_task(void *arg)
         if (s_qsk_query_pending) {
             s_qsk_query_pending = false;
             qsk_read();
+            vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
+            continue;
+        }
+        if (practice_service()) {
             vTaskDelay(pdMS_TO_TICKS(CAT_POLL_INTERVAL_MS));
             continue;
         }
