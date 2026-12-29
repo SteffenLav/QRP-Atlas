@@ -6252,7 +6252,7 @@ static esp_err_t adif_delete_handler(httpd_req_t *req)
     bool ok = adif_log_delete_record(idx);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, ok ? "{\"ok\":true}"
-                                      : "{\"ok\":false,\"error\":\"delete failed\"}");
+                                      : "{\"ok\":false,\"error\":\"the Tab5 could not write its log (storage full?) - log unchanged\"}");
 }
 
 // POST /api/adif/edit?idx=<n>&call=<CALL>&field=<F>&value=<V> - correct ONE
@@ -6499,7 +6499,7 @@ static esp_err_t adif_edit_handler(httpd_req_t *req)
     }
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_sendstr(req, ok ? "{\"ok\":true}"
-                                      : "{\"ok\":false,\"error\":\"edit failed\"}");
+                                      : "{\"ok\":false,\"error\":\"the Tab5 could not write its log (storage full?) - log unchanged\"}");
 }
 
 static const httpd_uri_t uri_adif_edit = {

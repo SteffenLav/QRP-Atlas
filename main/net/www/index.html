@@ -4516,15 +4516,26 @@ function adifImportMessage(j) {
   /* Write one field without reloading the list or alerting - the panel saves
      several at once, so it needs to know which failed and to reload once at the
      end. postEdit() below stays as it is for the single-cell path. */
+  /* "" = done, else why not. The Tab5 answers HTTP 200 with {"ok":false} when
+     it could not write its log, so the status alone is not the result: an edit
+     refused that way vanished without a word (Gyula HA3HZ, 2026-12-29). */
+  async function adifResult(resp) {
+    const t = await resp.text();
+    let j = null;
+    try { j = JSON.parse(t); } catch (err) { /* a plain-text refusal */ }
+    if (resp.ok && j && j.ok) return "";
+    return (j && j.error) || t || ("HTTP " + resp.status);
+  }
+
   async function putField(r, field, val) {
     try {
       const resp = await fetch("/api/adif/edit?idx=" + r._idx +
                                "&call=" + encodeURIComponent(r.CALL) +
                                "&field=" + field +
                                "&value=" + encodeURIComponent(val), { method: "POST" });
-      return resp.ok;
+      return await adifResult(resp);
     } catch (err) {
-      return false;
+      return err.message || "no answer from the Tab5";
     }
   }
 
@@ -4580,17 +4591,22 @@ function adifImportMessage(j) {
 
     const close = () => back.remove();
     back.querySelector("#qe-cancel").onclick = close;
-    back.addEventListener("click", (ev) => { if (ev.target === back) close(); });
+    /* A click outside does NOT close this one: it threw away what was typed, and
+       marking text in a field and letting go outside the box is such a click. */
 
-    back.querySelector("#qe-save").onclick = async () => {
-      let changed = 0, failed = 0;
-      for (const [k] of QSO_EDIT_FIELDS) {
+    back.querySelector("#qe-save").onclick = async (ev) => {
+      let changed = 0;
+      const failed = [];
+      ev.target.disabled = back.querySelector("#qe-cancel").disabled = true;
+      ev.target.textContent = "Saving\u2026";      /* one log rewrite per field */
+      for (const [k, label] of QSO_EDIT_FIELDS) {
         const el = back.querySelector("#qe-" + k);
         if (!el) continue;
         const v = el.value.trim();
         if (v === (r[k] || "")) continue;    /* untouched - do not rewrite it */
         changed++;
-        if (!(await putField(r, k, v))) failed++;
+        const why = await putField(r, k, v);
+        if (why) failed.push(label + ": " + why);
         /* The device checks idx+CALL: after a callsign change the fields that
            follow must send the NEW one, or every one of them is refused. */
         else if (k === "CALL") r.CALL = v;
@@ -4600,8 +4616,8 @@ function adifImportMessage(j) {
       /* Silent when nothing was typed. Loud when something was asked for and
          did not happen - the failure mode this whole thread is about is an edit
          that quietly does not stick. */
-      if (failed) alert(failed + " of " + changed + " change(s) could not be saved. " +
-                        "The log may have changed since this page loaded - reload and try again.");
+      if (failed.length) alert(failed.length + " of " + changed + " change(s) not saved.\n\n" +
+                               failed.join("\n"));
     };
   }
 
@@ -4616,9 +4632,9 @@ function adifImportMessage(j) {
                                "&value=" + encodeURIComponent(val), { method: "POST" });
       if (resp.status === 409)
         alert("The log changed since this page loaded — reloading the list, try again.");
-      else if (!resp.ok) {
-        const t = await resp.text();
-        throw new Error(t || ("HTTP " + resp.status));
+      else {
+        const why = await adifResult(resp);
+        if (why) throw new Error(why);
       }
     } catch (err) {
       alert("Edit failed: " + err.message);
@@ -4707,7 +4723,10 @@ function adifImportMessage(j) {
                                "&call=" + encodeURIComponent(r.CALL), { method: "POST" });
       if (resp.status === 409)
         alert("The log changed since this page loaded — reloading the list, try again.");
-      else if (!resp.ok) throw new Error("HTTP " + resp.status);
+      else {
+        const why = await adifResult(resp);
+        if (why) throw new Error(why);
+      }
     } catch (err) {
       alert("Delete failed: " + err.message);
     }
