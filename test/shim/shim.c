@@ -183,6 +183,10 @@ void settings_get_upload_cursors(uint32_t *qrz, uint32_t *eqsl, uint32_t *lotw,
     if (cloudlog) *cloudlog = s_set.cloudlog_uploaded_n;
 }
 void settings_set_cloudlog_uploaded_n(uint32_t n) { s_set.cloudlog_uploaded_n = n; }
+void settings_set_wsjtx_sent_n(uint32_t n) { s_set.wsjtx_sent_n = n; }
+uint32_t settings_get_wsjtx_sent_n(void) { return s_set.wsjtx_sent_n; }
+bool shim_sim_mode;
+bool settings_get_sim_mode_en(void) { return shim_sim_mode; }
 
 /* Same arithmetic as settings_shift_upload_cursors() in settings.c: a rotation
  * that drops d records moves every cursor back by d, floored at 0. */
@@ -197,6 +201,8 @@ void settings_shift_upload_cursors(uint32_t to_base)
         uint32_t *c[4] = { &s_set.qrz_uploaded_n, &s_set.eqsl_uploaded_n,
                            &s_set.lotw_uploaded_n, &s_set.cloudlog_uploaded_n };
         for (int i = 0; i < 4; i++) *c[i] = (*c[i] > d) ? *c[i] - d : 0;
+        uint32_t *w = &s_set.wsjtx_sent_n;
+        if (*w != UINT32_MAX) *w = (*w > d) ? *w - d : 0;
     }
     s_rot_base = to_base;   /* either way the base follows, as in settings.c */
 }
@@ -252,5 +258,5 @@ BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t h)
     return pdTRUE;
 }
 
-/* F01: adif_log.c sends each written QSO over UDP; the host has no network. */
-void wsjtx_udp_qso(const void *qso) { (void)qso; }
+/* F49: adif_log.c wakes the UDP sender; the host has no network. */
+void wsjtx_udp_contact_logged(void) { }

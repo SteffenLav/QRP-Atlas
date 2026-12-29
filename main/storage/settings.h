@@ -547,6 +547,8 @@ typedef struct {
     char     cloudlog_key[64];   // Cloudlog API key
     char     cloudlog_station[8];// station_profile_id, as text - it is an opaque id, not arithmetic
     uint32_t cloudlog_uploaded_n;// count of ADIF records already uploaded to Cloudlog
+    uint32_t wsjtx_sent_n;       // F49: records already sent to the WSJT-X UDP host; UINT32_MAX = never set
+    uint8_t  wsjtx_flags;        // F49: WSJTX_FLAG_* below
     bool     rx_audio_en;     // demodulated RX audio on Tab5 speaker/headphone, any supported mode (default false)
     /* The web-radio player needs the codec, and the codec can only be
      * opened at boot - so this decides at START-UP whether the player
@@ -1802,6 +1804,13 @@ void settings_set_cloudlog_url(const char *url);
 void settings_set_cloudlog_key(const char *key);
 void settings_set_cloudlog_station(const char *station_id);
 void settings_set_cloudlog_uploaded_n(uint32_t n);
+/* F49: the WSJT-X UDP sender (feat/wsjtx_udp.c). UINT32_MAX = never set. */
+#define WSJTX_FLAG_NO_PING   0x01   /* operator: send without a ping answer */
+#define WSJTX_FLAG_PING_SEEN 0x02   /* this host has answered a ping */
+void     settings_set_wsjtx_sent_n(uint32_t n);
+uint32_t settings_get_wsjtx_sent_n(void);
+void     settings_set_wsjtx_flags(uint8_t f);
+uint8_t  settings_get_wsjtx_flags(void);
 
 // LoTW station-location fields, set via the web UI's cert-import dialog
 // (debounced flush). DXCC is the entity number as a digit string; zones are

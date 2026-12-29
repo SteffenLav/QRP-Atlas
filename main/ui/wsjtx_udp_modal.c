@@ -12,8 +12,11 @@
 #define PAD_GAP 14
 #define KEY_H   76
 #define CONTENT (PAD_W - 2 * 12)
+#define SIDE_W  400                      /* F49: the contacts that wait */
 
 static lv_obj_t *s_modal, *s_host, *s_port, *s_active, *s_target;
+static lv_obj_t *s_sw_ping, *s_wait_lbl;
+static lv_timer_t *s_timer;
 
 void wsjtx_udp_modal_label(lv_obj_t *l)
 {
@@ -24,8 +27,19 @@ void wsjtx_udp_modal_label(lv_obj_t *l)
     else         lv_label_set_text(l, "Off");
 }
 
+static void wait_refresh(lv_timer_t *t)
+{
+    (void)t;
+    wsjtx_wait_t why;
+    int n = wsjtx_udp_waiting(&why);
+    if (why == WSJTX_WAIT_OFF) lv_label_set_text(s_wait_lbl, "No address saved");
+    else if (n == 0)           lv_label_set_text(s_wait_lbl, "None waiting");
+    else lv_label_set_text_fmt(s_wait_lbl, "%d waiting\n%s", n, wsjtx_udp_wait_text(why));
+}
+
 static void close_modal(void)
 {
+    lv_timer_pause(s_timer);
     lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     if (s_target) wsjtx_udp_modal_label(s_target);
 }
@@ -37,6 +51,7 @@ static void save_cb(lv_event_t *e)
         ui_toast("Not an IPv4 address and port");
         return;
     }
+    wsjtx_udp_set_ping_check(lv_obj_has_state(s_sw_ping, LV_STATE_CHECKED));
     close_modal();
 }
 
@@ -98,6 +113,18 @@ static lv_obj_t *key(lv_obj_t *p, const char *t, int x, int y, int w,
     return b;
 }
 
+static lv_obj_t *text(lv_obj_t *p, const char *t, int x, int y, int w, const lv_font_t *f, uint32_t col)
+{
+    lv_obj_t *l = lv_label_create(p);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, w);
+    lv_obj_set_pos(l, x, y);
+    lv_label_set_text(l, t);
+    lv_obj_set_style_text_font(l, f, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(col), 0);
+    return l;
+}
+
 static void modal_build(void)
 {
     if (s_modal) return;
@@ -118,7 +145,7 @@ static void modal_build(void)
     const int btn_y  = unit_y + KEY_H + PAD_GAP;
 
     lv_obj_t *panel = lv_obj_create(s_modal);
-    lv_obj_set_size(panel, PAD_W, btn_y + KEY_H + 2 * 12);
+    lv_obj_set_size(panel, PAD_W + SIDE_W, btn_y + KEY_H + 2 * 12);
     lv_obj_center(panel);
     lv_obj_set_style_bg_color(panel, lv_color_hex(0x3c444e), 0);
     lv_obj_set_style_bg_opa(panel, LV_OPA_COVER, 0);
@@ -132,7 +159,29 @@ static void modal_build(void)
     lv_label_set_text(title, "WSJT-X UDP: PC address and port");
     lv_obj_set_style_text_color(title, lv_color_hex(UI_COLOR_ACCENT_GOLD), 0);
     lv_obj_set_style_text_font(title, &lv_font_montserrat_32, 0);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_width(title, CONTENT);
+    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_pos(title, 0, 0);
+
+    /* F49: the right column. */
+    const int sx = CONTENT + 28, sw = SIDE_W - 28;
+    text(panel, "Logged contacts", sx, 0, sw, &lv_font_montserrat_32, UI_COLOR_ACCENT_GOLD);
+    s_wait_lbl = text(panel, "", sx, 56, sw, &lv_font_montserrat_28, 0xFFFFFF);
+    text(panel, "Contacts logged with no WiFi wait in the log. They are sent when it is back.",
+         sx, 156, sw, &lv_font_montserrat_24, 0xC8CED6);
+    text(panel, "Wait until the PC\nanswers ping", sx, 290, sw - 96 - 16, &lv_font_montserrat_28, 0xFFFFFF);
+    s_sw_ping = lv_switch_create(panel);        /* the Audio window's switch */
+    lv_obj_set_size(s_sw_ping, 96, 52);
+    lv_obj_set_pos(s_sw_ping, sx + sw - 96, 298);
+    lv_obj_set_style_bg_color(s_sw_ping, lv_color_hex(0x33475c), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_sw_ping, lv_color_hex(0x2e9e5b), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_ext_click_area(s_sw_ping, 14);
+    text(panel, "Used after the PC has answered once. Turn it off if the PC is on and contacts still wait.",
+         sx, 380, sw, &lv_font_montserrat_24, 0xC8CED6);
+    text(panel, "Send one contact again: hold its row in the log, then Send to PC.",
+         sx, 520, sw, &lv_font_montserrat_24, 0xC8CED6);
+    s_timer = lv_timer_create(wait_refresh, 1000, NULL);
+    lv_timer_pause(s_timer);
 
     s_host = field(panel, 0, 420, 15, "0123456789.", "PC address");
     s_port = field(panel, 420 + PAD_GAP, CONTENT - 420 - PAD_GAP, 5, "0123456789", "Port");
@@ -167,6 +216,10 @@ void wsjtx_udp_modal_show(lv_obj_t *target_label)
     lv_textarea_set_text(s_host, host);
     lv_textarea_set_text(s_port, port);
     select_field(s_host);
+    if (wsjtx_udp_ping_check()) lv_obj_add_state(s_sw_ping, LV_STATE_CHECKED);
+    else                        lv_obj_clear_state(s_sw_ping, LV_STATE_CHECKED);
+    wait_refresh(NULL);
+    lv_timer_resume(s_timer);
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
 }

@@ -105,6 +105,14 @@ bool adif_log_contains_call_on_band(const char *call, uint32_t freq_hz);
 typedef struct { char call[16]; char band[6]; char state[4]; char grid[5]; } adif_worked_pair_t;
 int adif_log_worked_snapshot(int start, adif_worked_pair_t *out, int max, uint32_t *epoch);
 
+// F49, for feat/wsjtx_udp.c: the log records that the WSJT-X UDP host has not
+// had yet, one at a time. take() moves the cursor past the record it gives, so
+// a record goes out once at most. False = nothing waits, or the log is moving.
+#define ADIF_SIM_FIELD "APP_QRPATLAS_SIM"   // on a contact of the FT8 simulation
+bool adif_log_udp_take(char *out, size_t out_sz);
+int  adif_log_udp_waiting(void);
+bool adif_log_is_practice(const char *raw);  // simulated, or logged with no radio
+
 // Erase all logged QSOs and reset the worked-call cache.
 void adif_log_clear(void);
 

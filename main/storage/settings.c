@@ -113,6 +113,8 @@ static const char *TAG = "settings";
 #define KEY_CL_KEY       "cl_key"
 #define KEY_CL_STATION   "cl_stn"
 #define KEY_CL_UPLOADED  "cl_upl_n"
+#define KEY_WSJ_SENT     "wsj_sent_n"
+#define KEY_WSJ_FLAGS    "wsj_flags"
 #define KEY_RX_AUD_EN    "rx_aud_en"
 #define KEY_BINAURAL     "binaural_en"
 #define KEY_WEBRADIO_EN  "webradio_en"
@@ -312,7 +314,7 @@ static const char *TAG = "settings";
  * taken every one of them while the comment still said 62. Bumped to 5 words
  * rather than land the next person on a full bitmap behind a wrong number.
  * Cost is 4 bytes. Recount before trusting this figure again. */
-#define DIRTY_WORDS      6                        /* 192 bits; highest used 176, 15 spare */
+#define DIRTY_WORDS      6                        /* 192 bits; highest used 178, 13 spare */
 #define DIRTY_BITS_MAX   (DIRTY_WORDS * 32)
 
 typedef struct { uint32_t w[DIRTY_WORDS]; } dirty_t;
@@ -545,6 +547,8 @@ static inline bool dirty_test_any(const dirty_t *d, const uint8_t *bits, size_t 
 #define DIRTY_RXA_AGCHANG     174  /* Hang AGC on CW */
 #define DIRTY_QDX_MODEL       175  /* QDX band set - limits QDX transmit to its filters */
 #define DIRTY_CW_PRAC_OWED    176  /* T254 */
+#define DIRTY_WSJ_SENT        177  /* F49 */
+#define DIRTY_WSJ_FLAGS       178  /* F49 */
 #define DIRTY_MY_STATE        144  /* US state, for the directed-CQ filter */
 #define DIRTY_SPEC_PEAK       145  /* spectrum peak-hold window (A4) */
 #define DIRTY_CW_PEAK         146  /* CW audio peak filter width (A4) */
@@ -891,6 +895,8 @@ static void flush_task(void *arg)
         if (dirty_test(&dirty_local, DIRTY_CL_KEY))      nvs_set_str(s_nvs, KEY_CL_KEY, snap->cloudlog_key);
         if (dirty_test(&dirty_local, DIRTY_CL_STATION))  nvs_set_str(s_nvs, KEY_CL_STATION, snap->cloudlog_station);
         if (dirty_test(&dirty_local, DIRTY_CL_UPLOADED)) nvs_set_u32(s_nvs, KEY_CL_UPLOADED, snap->cloudlog_uploaded_n);
+        if (dirty_test(&dirty_local, DIRTY_WSJ_SENT))    nvs_set_u32(s_nvs, KEY_WSJ_SENT, snap->wsjtx_sent_n);
+        if (dirty_test(&dirty_local, DIRTY_WSJ_FLAGS))   nvs_set_u8(s_nvs, KEY_WSJ_FLAGS, snap->wsjtx_flags);
         if (dirty_test(&dirty_local, DIRTY_RX_AUD_EN))  nvs_set_u8(s_nvs, KEY_RX_AUD_EN,  snap->rx_audio_en ? 1 : 0);
         if (dirty_test(&dirty_local, DIRTY_BINAURAL))   nvs_set_u8(s_nvs, KEY_BINAURAL,   snap->binaural_en ? 1 : 0);
         if (dirty_test(&dirty_local, DIRTY_WEBRADIO_EN)) nvs_set_u8(s_nvs, KEY_WEBRADIO_EN, snap->webradio_en ? 1 : 0);
@@ -1286,6 +1292,8 @@ static void load_from_nvs(qmx_settings_t *out)
     out->cloudlog_key[0] = '\0';
     out->cloudlog_station[0] = '\0';
     out->cloudlog_uploaded_n = 0;
+    out->wsjtx_sent_n = UINT32_MAX;   /* F49: never set */
+    out->wsjtx_flags  = 0;
     out->rx_audio_en  = DEF_RX_AUD_EN;
     out->binaural_en  = DEF_BINAURAL;
     out->webradio_en  = DEF_WEBRADIO_EN;
@@ -1599,6 +1607,8 @@ static void load_from_nvs(qmx_settings_t *out)
     sz = sizeof(out->cloudlog_station);
     nvs_get_str(s_nvs, KEY_CL_STATION, out->cloudlog_station, &sz);
     nvs_get_u32(s_nvs, KEY_CL_UPLOADED, &out->cloudlog_uploaded_n);
+    nvs_get_u32(s_nvs, KEY_WSJ_SENT, &out->wsjtx_sent_n);
+    nvs_get_u8(s_nvs, KEY_WSJ_FLAGS, &out->wsjtx_flags);
 
     if (nvs_get_u8(s_nvs, KEY_RX_AUD_EN, &u8v) == ESP_OK) out->rx_audio_en = (u8v != 0);
     if (nvs_get_u8(s_nvs, KEY_BINAURAL, &u8v) == ESP_OK) out->binaural_en = (u8v != 0);
@@ -3268,6 +3278,46 @@ void settings_set_cloudlog_uploaded_n(uint32_t n)
     s_pending.cloudlog_uploaded_n = n;
     xSemaphoreGive(s_mutex);
     mark_dirty(DIRTY_CL_UPLOADED);
+}
+
+/* F49: how many records of the log were sent to the WSJT-X UDP host.
+ * UINT32_MAX = never set (an update from a version without it). */
+void settings_set_wsjtx_sent_n(uint32_t n)
+{
+    if (!s_ready) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.wsjtx_sent_n == n) { xSemaphoreGive(s_mutex); return; }
+    s_pending.wsjtx_sent_n = n;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_WSJ_SENT);
+}
+
+uint32_t settings_get_wsjtx_sent_n(void)
+{
+    if (!s_ready) return UINT32_MAX;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint32_t n = s_pending.wsjtx_sent_n;
+    xSemaphoreGive(s_mutex);
+    return n;
+}
+
+void settings_set_wsjtx_flags(uint8_t f)
+{
+    if (!s_ready) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.wsjtx_flags == f) { xSemaphoreGive(s_mutex); return; }
+    s_pending.wsjtx_flags = f;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_WSJ_FLAGS);
+}
+
+uint8_t settings_get_wsjtx_flags(void)
+{
+    if (!s_ready) return 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t f = s_pending.wsjtx_flags;
+    xSemaphoreGive(s_mutex);
+    return f;
 }
 
 void settings_set_wf_black_db(float db)
@@ -5366,17 +5416,22 @@ void settings_shift_upload_cursors(uint32_t to_base)
         for (int i = 0; i < 4; i++) *c[i] = (*c[i] > d) ? *c[i] - d : 0;
         uint32_t q = s_pending.qrz_uploaded_n, e = s_pending.eqsl_uploaded_n,
                  l = s_pending.lotw_uploaded_n, cl = s_pending.cloudlog_uploaded_n;
+        /* F49. "Never set" is not a count: it stays as it is. */
+        uint32_t w = s_pending.wsjtx_sent_n;
+        if (w != UINT32_MAX) w = s_pending.wsjtx_sent_n = (w > d) ? w - d : 0;
         xSemaphoreGive(s_mutex);
         nvs_set_u32(s_nvs, KEY_QRZ_UPLOADED, q);
         nvs_set_u32(s_nvs, KEY_EQSL_UPLOADED, e);
         nvs_set_u32(s_nvs, KEY_LOTW_UPLOADED, l);
         nvs_set_u32(s_nvs, KEY_CL_UPLOADED, cl);
+        if (w != UINT32_MAX) nvs_set_u32(s_nvs, KEY_WSJ_SENT, w);
         esp_err_t err = nvs_commit(s_nvs);
         if (err != ESP_OK) { ESP_LOGW(TAG, "nvs_commit (upload cursors) failed: 0x%x - base left at %lu", err, (unsigned long)base); return; }
         mark_dirty(DIRTY_QRZ_UPLOADED);
         mark_dirty(DIRTY_EQSL_UPLOADED);
         mark_dirty(DIRTY_LOTW_UPLOADED);
         mark_dirty(DIRTY_CL_UPLOADED);
+        if (w != UINT32_MAX) mark_dirty(DIRTY_WSJ_SENT);
         ESP_LOGI(TAG, "upload cursors shifted down %lu (log base %lu -> %lu): qrz %lu eqsl %lu lotw %lu cloudlog %lu",
                  (unsigned long)d, (unsigned long)base, (unsigned long)to_base,
                  (unsigned long)q, (unsigned long)e, (unsigned long)l, (unsigned long)cl);

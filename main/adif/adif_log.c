@@ -72,6 +72,17 @@ static bool     s_log_lost  = false;
 static bool     s_repair_from_card = false;
 static bool     s_cursors_zeroed = false;
 static uint32_t s_lost_cursors[4];   // qrz, eqsl, lotw, cloudlog before the loss
+static uint32_t s_lost_wsjtx = UINT32_MAX;   // F49: and the WSJT-X UDP one
+// F49: a rotation gives the storage guard back before it shifts the cursors.
+// While this is set a cursor and the file do not belong together.
+static volatile bool s_rotating;
+
+// F49. "Never set" (UINT32_MAX) is not a count, so nothing here may change it:
+// wsjtx_udp_init() turns it into the length of the log.
+static void wsjtx_cursor_set(uint32_t n)
+{
+    if (settings_get_wsjtx_sent_n() != UINT32_MAX) settings_set_wsjtx_sent_n(n);
+}
 // Held by the web upload task for a whole batch. Rotation shifts every record
 // index, so it never runs while an upload is between reading its cursor and
 // writing it back.
@@ -658,6 +669,8 @@ void adif_log_init(void)
         settings_set_eqsl_uploaded_n(0);
         settings_set_lotw_uploaded_n(0);
         settings_set_cloudlog_uploaded_n(0);
+        s_lost_wsjtx = settings_get_wsjtx_sent_n();
+        wsjtx_cursor_set(0);
         ESP_LOGE(TAG, "%s is GONE on a unit that had a log (storage damage at a "
                       "power cut?) - a new log is started and the card's copy will "
                       "be restored if a card is in", FILE_PATH);
@@ -812,6 +825,15 @@ static void write_record(FILE *f, const adif_qso_t *qso)
     if (qso->their_sig_info && qso->their_sig_info[0]) {
         write_field(f, "SIG",      qso->their_sig ? qso->their_sig : "POTA");
         write_field(f, "SIG_INFO", qso->their_sig_info);
+    }
+    // F49: a simulated FT8 contact has a real FREQ when a radio is connected,
+    // so nothing else tells it from a real one after the simulation is off.
+    // The UDP sender skips a record with this field.
+    {
+        const char *m = qso->mode ? qso->mode : "FT8";
+        if (settings_get_sim_mode_en() &&
+            (!strcasecmp(m, "FT8") || !strcasecmp(m, "FT4") || !strcasecmp(m, "JS8")))
+            write_field(f, ADIF_SIM_FIELD, "Y");
     }
     // Free text last: nothing after it depends on what the operator typed.
     // The caller caps and cleans it (ADIF_NAME_MAX and friends in the header).
@@ -1028,7 +1050,7 @@ bool adif_log_record(const adif_qso_t *qso)
              qso->rst_rcvd ? qso->rst_rcvd : "?");
 
     log_changed();  // re-mirror the ADIF file to SD if a card is in
-    wsjtx_udp_qso(qso);            // F01: only a QSO that was really written
+    wsjtx_udp_contact_logged();    // F49: sends from the log, so only a QSO that was really written
     return true;
 }
 
@@ -1122,6 +1144,39 @@ bool adif_log_get_record(int idx, char *out, size_t out_sz)
 
     fclose(f);
     return found;
+}
+
+bool adif_log_is_practice(const char *raw)
+{
+    char v[16];
+    if (adif_log_extract_field(raw, ADIF_SIM_FIELD, v, sizeof v)) return true;
+    // No radio: cat_get_frequency() was 0. No FREQ at all is not practice, an
+    // imported record may lack it.
+    return adif_log_extract_field(raw, "FREQ", v, sizeof v) && atof(v) < 0.001;
+}
+
+int adif_log_udp_waiting(void)
+{
+    uint32_t c = settings_get_wsjtx_sent_n();
+    int n = adif_log_count();
+    return c < (uint32_t)n ? n - (int)c : 0;
+}
+
+// The record at the WSJT-X UDP cursor, and the cursor moves past it. The guard
+// is held by every rewrite of the log until its cursors are right again; only a
+// rotation shifts them later, hence s_rotating.
+bool adif_log_udp_take(char *out, size_t out_sz)
+{
+    bool got = false;
+    spiffs_guard_take();
+    uint32_t c = settings_get_wsjtx_sent_n();
+    if (!s_rotating && c < (uint32_t)adif_log_count() &&
+        adif_log_get_record((int)c, out, out_sz)) {
+        settings_set_wsjtx_sent_n(c + 1);
+        got = true;
+    }
+    spiffs_guard_give();
+    return got;
 }
 
 // A station worked twice during one activation counts ONCE toward POTA's
@@ -1522,13 +1577,14 @@ static int delete_matching_admitted(bool (*want_gone)(int idx, const char *raw, 
     // Cursors must follow every deletion that sits BELOW them - same rule as
     // the single delete, counted as we go rather than applied per record.
     int  removed_below_qrz = 0, removed_below_eqsl = 0, removed_below_lotw = 0;
-    int  removed_below_cl = 0;
+    int  removed_below_cl = 0, removed_below_wsj = 0;
     // ⛔ NOT settings_load_all() - that is a multi-kilobyte struct on the
     // stack and this runs on a small worker task. Doing it the obvious way
     // crashed adif_delt with a Stack protection fault (2026-09-06); see the
     // task-stack section in CLAUDE.md, which this is now another instance of.
     uint32_t cur_qrz = 0, cur_eqsl = 0, cur_lotw = 0, cur_cl = 0;
     settings_get_upload_cursors(&cur_qrz, &cur_eqsl, &cur_lotw, &cur_cl);
+    const uint32_t cur_wsj = settings_get_wsjtx_sent_n();
 
     while (fgets(line, sizeof(line), in)) {
         if (rec < 0) { fputs(line, out); rec = 0; continue; }   // keep header
@@ -1538,6 +1594,7 @@ static int delete_matching_admitted(bool (*want_gone)(int idx, const char *raw, 
             if ((uint32_t)rec < cur_eqsl) removed_below_eqsl++;
             if ((uint32_t)rec < cur_lotw) removed_below_lotw++;
             if ((uint32_t)rec < cur_cl)   removed_below_cl++;
+            if ((uint32_t)rec < cur_wsj)  removed_below_wsj++;
         } else {
             fputs(line, out);
         }
@@ -1571,6 +1628,7 @@ static int delete_matching_admitted(bool (*want_gone)(int idx, const char *raw, 
     // here, so a delete below its cursor made it skip a record that had not
     // been sent. Same class as the three above.
     if (removed_below_cl)   settings_set_cloudlog_uploaded_n(cur_cl - removed_below_cl);
+    if (removed_below_wsj)  wsjtx_cursor_set(cur_wsj - removed_below_wsj);
 
     if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
     s_count        = 0;
@@ -1688,6 +1746,8 @@ static bool delete_record_admitted(int idx)
     if ((uint32_t)idx < ce) settings_set_eqsl_uploaded_n(ce - 1);
     if ((uint32_t)idx < cl) settings_set_lotw_uploaded_n(cl - 1);
     if ((uint32_t)idx < cc) settings_set_cloudlog_uploaded_n(cc - 1);
+    uint32_t cw = settings_get_wsjtx_sent_n();
+    if ((uint32_t)idx < cw) wsjtx_cursor_set(cw - 1);
 
     // Rebuild count + worked cache from the rewritten file (the deleted
     // record may have been the only QSO with that call/band).
@@ -1733,6 +1793,7 @@ void adif_log_clear(void)
     settings_set_eqsl_uploaded_n(0);
     settings_set_lotw_uploaded_n(0);
     settings_set_cloudlog_uploaded_n(0);   // #171 - was missing here
+    wsjtx_cursor_set(0);
     ESP_LOGI(TAG, "ADIF log cleared");
 }
 
@@ -1928,9 +1989,13 @@ static int import_ex_admitted(const char *adif_text, adif_import_result_t *res)
     }
 
     if (added > 0) {
+        // F49: imported contacts are not new ones for the WSJT-X UDP host. With
+        // contacts still waiting they cannot be told apart and go out with them.
+        bool none_waiting = settings_get_wsjtx_sent_n() == (uint32_t)s_count;
         if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
         s_count += added;
         if (s_lock) xSemaphoreGive(s_lock);
+        if (none_waiting) wsjtx_cursor_set((uint32_t)s_count);
         log_changed();
     }
     ESP_LOGI(TAG, "ADIF import: %d found, %d added, %d duplicate, %d unreadable; log now has %d",
@@ -2390,6 +2455,9 @@ int adif_log_rotate(const char *arc_path)
         ESP_LOGW(TAG, "rotation: an upload is running - left for the next boot");
         return 0;
     }
+    s_rotating = true;
+    // F49: the WSJT-X UDP cursor does not hold a record back here. A PC that is
+    // away for good must not stop the log from moving to the card.
     uint32_t maxr = lowest_sent_cursor();
     char *buf = heap_caps_malloc(4096, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     rot_result_t r;
@@ -2454,6 +2522,7 @@ int adif_log_rotate(const char *arc_path)
         log_changed();
         moved = (int)r.rotated;
     }
+    s_rotating = false;
     if (s_upload_mx) xSemaphoreGive(s_upload_mx);
     return moved;
 }
@@ -2818,6 +2887,7 @@ void adif_log_restore_lost_from_sd(void)
         settings_set_eqsl_uploaded_n(s_lost_cursors[1] < n ? s_lost_cursors[1] : n);
         settings_set_lotw_uploaded_n(s_lost_cursors[2] < n ? s_lost_cursors[2] : n);
         settings_set_cloudlog_uploaded_n(s_lost_cursors[3] < n ? s_lost_cursors[3] : n);
+        wsjtx_cursor_set(s_lost_wsjtx < n ? s_lost_wsjtx : n);
         settings_flush();
     }
     ESP_LOGW(TAG, "%s: %d QSOs restored from the card, %d already present (%d on the card's archive)",

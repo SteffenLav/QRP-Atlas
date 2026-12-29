@@ -26,6 +26,8 @@
 #include <time.h>
 
 #include "adif_log.h"
+#include "settings.h"
+#include "wsjtx_adif.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
@@ -411,6 +413,123 @@ static void test_long_record(void)
     expect("gone", strstr(line, "NOTES") == NULL, 1);
 }
 
+/* F49: the WSJT-X UDP cursor. Whatever happens to the log, a contact goes to the
+ * PC once and none is passed over. */
+static bool want_even(int idx, const char *raw, void *ctx)
+{
+    (void)raw; (void)ctx;
+    return idx % 2 == 0;
+}
+
+static int taken_is(int rec_no)     /* the next one is the record make_call(rec_no) */
+{
+    char line[1024], call[24] = "", want[16];
+    if (!adif_log_udp_take(line, sizeof line)) return 0;
+    adif_log_extract_field(line, "CALL", call, sizeof call);
+    make_call(want, rec_no);
+    return strcmp(call, want) == 0;
+}
+
+static void test_udp_cursor(void)
+{
+    printf("the WSJT-X UDP cursor\n");
+    char line[1024], adif[512];
+
+    fresh(10);
+    settings_set_wsjtx_sent_n(UINT32_MAX);
+    expect("never set: nothing waits", adif_log_udp_waiting(), 0);
+    expect("and nothing is taken", adif_log_udp_take(line, sizeof line), 0);
+    adif_log_delete_record(0);
+    expect("a delete leaves it never set", settings_get_wsjtx_sent_n() == UINT32_MAX, 1);
+
+    fresh(10);
+    settings_set_wsjtx_sent_n(6);
+    expect("four wait", adif_log_udp_waiting(), 4);
+    adif_log_delete_record(2);
+    expect("delete a sent one", (int)settings_get_wsjtx_sent_n(), 5);
+    adif_log_delete_record(6);                       /* record 7 of the start */
+    expect("delete a waiting one", (int)settings_get_wsjtx_sent_n(), 5);
+    expect("6 is next", taken_is(6), 1);
+    expect("then 8", taken_is(8), 1);
+    expect("then 9", taken_is(9), 1);
+    expect("then none", adif_log_udp_take(line, sizeof line), 0);
+
+    fresh(10);
+    settings_set_wsjtx_sent_n(5);
+    adif_log_delete_matching(want_even, NULL);       /* 0 2 4 6 8 */
+    expect("batch delete", (int)settings_get_wsjtx_sent_n(), 2);
+    expect("5 is next", taken_is(5), 1);
+    expect("then 7", taken_is(7), 1);
+
+    adif_log_clear();
+    expect("clear", (int)settings_get_wsjtx_sent_n(), 0);
+
+    /* A new contact. */
+    adif_qso_t q = { .their_call = "K1ABC", .my_call = "OZ1LAV", .my_grid = "JO65", .their_grid = "FN42",
+                     .freq_hz = 14074000, .mode = "FT8", .rst_sent = "-07", .rst_rcvd = "+03",
+                     .qso_time = 1798545600 };
+    fresh(3);
+    settings_set_wsjtx_sent_n(3);
+    adif_log_record(&q);
+    expect("a new contact waits", adif_log_udp_waiting(), 1);
+    expect("it is taken", adif_log_udp_take(line, sizeof line), 1);
+    expect("it is not practice", adif_log_is_practice(line), 0);
+    size_t n = wsjtx_adif_short(adif, sizeof adif, line);
+    expect("the short record has its length", (int)n, (int)strlen(adif));
+    expect("CALL first", strncmp(adif, "<CALL:5>K1ABC<GRIDSQUARE:4>FN42<MODE:3>FT8<BAND:3>20", 52), 0);
+    expect("ends with EOR", strcmp(adif + n - 6, "<EOR>\n"), 0);
+    expect("does not fit = nothing", (int)wsjtx_adif_short(adif, 40, line), 0);
+    expect("no CALL = nothing", (int)wsjtx_adif_short(adif, sizeof adif, "<BAND:3>20M <EOR>"), 0);
+
+    /* Practice. */
+    shim_sim_mode = true;
+    q.their_call = "K2ABC";
+    adif_log_record(&q);
+    adif_log_udp_take(line, sizeof line);
+    expect("a simulated FT8 contact is practice", adif_log_is_practice(line), 1);
+    q.their_call = "K3ABC"; q.mode = "CW";
+    adif_log_record(&q);
+    adif_log_udp_take(line, sizeof line);
+    expect("a CW contact at that time is real", adif_log_is_practice(line), 0);
+    shim_sim_mode = false;
+    q.their_call = "K4ABC"; q.mode = "FT8"; q.freq_hz = 0;
+    adif_log_record(&q);
+    adif_log_udp_take(line, sizeof line);
+    expect("a contact with no radio is practice", adif_log_is_practice(line), 1);
+    expect("an imported record without FREQ is not", adif_log_is_practice("<CALL:5>K1ABC <EOR>"), 0);
+
+    /* Import: not new contacts, except when some wait already. */
+    static const char *imp = "<CALL:5>W1AAA <BAND:3>20M <MODE:3>FT8 <QSO_DATE:8>20261229 <TIME_ON:6>120000 <EOR>\n";
+    fresh(4);
+    settings_set_wsjtx_sent_n(4);
+    expect("import", adif_log_import(imp), 1);
+    expect("an imported contact does not wait", adif_log_udp_waiting(), 0);
+    fresh(4);
+    settings_set_wsjtx_sent_n(2);
+    adif_log_import(imp);
+    expect("the waiting ones still wait", (int)settings_get_wsjtx_sent_n(), 2);
+
+    /* Rotation to the card. */
+    static const char *arc = "build_host/udp_arc.adi";
+    remove(arc);
+    fresh(4000);
+    settings_set_qrz_uploaded_n(4000); settings_set_eqsl_uploaded_n(4000);
+    settings_set_lotw_uploaded_n(4000); settings_set_cloudlog_uploaded_n(4000);
+    settings_set_wsjtx_sent_n(3999);
+    int moved = adif_log_rotate(arc);
+    expect("the log was rotated", moved > 0, 1);
+    expect("one still waits", adif_log_udp_waiting(), 1);
+    expect("the right one", taken_is(3999), 1);
+    settings_set_wsjtx_sent_n(5);
+    settings_shift_upload_cursors(settings_get_rot_base() + 10);
+    expect("a shift past it gives 0", (int)settings_get_wsjtx_sent_n(), 0);
+    remove(arc);
+
+    fresh(0);
+    settings_set_qrz_uploaded_n(0); settings_set_eqsl_uploaded_n(0);
+    settings_set_lotw_uploaded_n(0); settings_set_cloudlog_uploaded_n(0);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s",
@@ -443,6 +562,7 @@ int main(int argc, char **argv)
     test_lock_balance();
     test_activation_count_cache();
     test_long_record();
+    test_udp_cursor();
 
     printf("\n%s\n", fails ? "FAILURES" : "all passed");
     return fails ? 1 : 0;

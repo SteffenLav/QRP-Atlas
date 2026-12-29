@@ -1138,7 +1138,7 @@ Full chapter: [tab5.lav.dk/guide/field-work](https://tab5.lav.dk/guide/field-wor
 
 ## WSJT-X UDP
 
-The Tab5 can send its FT8 and FT4 decodes and your logged contacts to a program on another computer in the WSJT-X UDP format. It is off until you give it an address.
+The Tab5 can send its FT8 and FT4 decodes and your logged contacts to a program on another computer in the WSJT-X UDP format. Contacts logged with no WiFi are sent when the WiFi is back. It is off until you give it an address.
 
 Full chapter: [tab5.lav.dk/guide/wsjtx-udp](https://tab5.lav.dk/guide/wsjtx-udp/)
 

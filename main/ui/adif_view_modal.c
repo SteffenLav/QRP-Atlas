@@ -14,6 +14,7 @@
 #include "ui_theme.h"
 #include "ui.h"
 #include "adif/adif_log.h"
+#include "wsjtx_udp.h"           // "Send to PC" on a selected contact (F49)
 #include "util/dxcc.h"
 #include "util/country.h"
 #include "storage/sd_archive.h"   // "Restore from SD" - card presence + the read
@@ -461,6 +462,24 @@ static void del_confirm_cb(lv_event_t *e)
             ESP_LOGW(TAG, "delete record #%d failed", s_sel_fidx);
     }
     sel_reset(true);
+}
+
+// F49: this contact to the WSJT-X UDP address again, sent before or not.
+static void del_send_cb(lv_event_t *e)
+{
+    (void)e;
+    static EXT_RAM_BSS_ATTR char line[1024];   // LVGL task only
+    char call[20] = "?", host[16], body[160];
+    int port;
+    if (s_sel_fidx < 0 || !adif_log_get_record(s_sel_fidx, line, sizeof(line))) return;
+    adif_log_extract_field(line, "CALL", call, sizeof(call));
+    wsjtx_udp_get(host, sizeof(host), &port);
+    const char *why = wsjtx_udp_send_record(line);
+    if (why) snprintf(body, sizeof(body), "%s: %s.", call, why);
+    else     snprintf(body, sizeof(body), "%s sent to %s:%d.\nThe PC program gives no receipt.",
+                      call, host, port);
+    sel_reset(true);
+    msg_show(why ? "Not sent" : "Sent to PC", body, !why);
 }
 
 static void del_cancel_cb(lv_event_t *e)
@@ -1646,6 +1665,20 @@ static void modal_build(void)
     lv_obj_set_style_text_color(ld, lv_color_hex(0xffffff), 0);
     lv_obj_set_style_text_font(ld, &lv_font_montserrat_24, 0);
     lv_obj_center(ld);
+
+    lv_obj_t *b_send = lv_btn_create(s_del_bar);
+    lv_obj_set_size(b_send, 190, 60);
+    lv_obj_align(b_send, LV_ALIGN_RIGHT_MID, -372, 0);
+    lv_obj_set_style_bg_color(b_send, lv_color_hex(0x2a3138), 0);
+    lv_obj_set_style_border_color(b_send, lv_color_hex(UI_COLOR_PRIMARY), 0);
+    lv_obj_set_style_border_width(b_send, 2, 0);
+    lv_obj_set_style_radius(b_send, 8, 0);
+    lv_obj_add_event_cb(b_send, del_send_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *ls = lv_label_create(b_send);
+    lv_label_set_text(ls, "Send to PC");
+    lv_obj_set_style_text_color(ls, lv_color_hex(0xffffff), 0);
+    lv_obj_set_style_text_font(ls, &lv_font_montserrat_24, 0);
+    lv_obj_center(ls);
 }
 
 void adif_view_modal_init(void)

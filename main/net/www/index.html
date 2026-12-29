@@ -2551,6 +2551,7 @@
         <button id="adifv-delall" class="bot-btn" style="cursor:pointer; float:left; border-color:#7a2020; color:#ff8080" title="Delete ALL logged QSOs from the Tab5 - no undo">Delete all</button>
         <!-- Gyula HA3HZ: "it would be nice if it was possible to select data rows and save them". With the search box above, ticking is how you turn a question into a file - one park, one day, one band. -->
         <button id="adifv-export" class="btn-neutral" style="float:left; margin-left:10px" disabled title="Save the ticked contacts as an ADIF file on this computer">Export selected</button>
+        <button id="adifv-udp" class="btn-neutral" style="float:left; margin-left:10px" disabled title="Send the ticked contacts to the WSJT-X UDP address again (GridTracker, JTAlert and others)">Send to PC</button>
         <!-- Don WB0LQW (#263): "I wish POTA and SOTA had a feature allowing you
              to test your file for syntax and completeness without submitting it
              for credit" - he made two trips to a park purely to get contacts to
@@ -4470,6 +4471,8 @@ function adifImportMessage(j) {
       btn.disabled = picked.size === 0;
       btn.textContent = picked.size ? "Export " + picked.size + " selected" : "Export selected";
     }
+    const udp = document.getElementById("adifv-udp");
+    if (udp && !udp.dataset.busy) udp.disabled = picked.size === 0;
     const all = document.getElementById("adifv-all");
     if (all && shown) {
       const on = shown.filter(r => picked.has(r._idx)).length;
@@ -4776,6 +4779,36 @@ function adifImportMessage(j) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  });
+
+  /* F49: one request for each contact. The pause is for the receiving program,
+     which writes and forwards each one. */
+  const UDP_BTN = document.getElementById("adifv-udp");
+  UDP_BTN.addEventListener("click", async () => {
+    const chosen = recs.filter(r => picked.has(r._idx));
+    if (!chosen.length) return;
+    UDP_BTN.dataset.busy = "1";
+    UDP_BTN.disabled = true;
+    let sent = 0;
+    const bad = [];
+    for (const r of chosen) {
+      let why;
+      try {
+        why = await adifResult(await fetch("/api/cmd", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "wsjtx_udp_send", idx: r._idx, call: r.CALL }) }));
+      } catch (err) { why = "no answer from the Tab5"; }
+      if (why) bad.push(r.CALL + ": " + why); else sent++;
+      UDP_BTN.textContent = "Sent " + sent + " of " + chosen.length;
+      /* These three are the same for every contact: do not repeat them. */
+      if (/no wifi|no address|simulation|no answer/i.test(why)) break;
+      await new Promise(ok => setTimeout(ok, 300));
+    }
+    delete UDP_BTN.dataset.busy;
+    UDP_BTN.textContent = "Send to PC";
+    UDP_BTN.disabled = picked.size === 0;
+    alert(sent + " of " + chosen.length + " contacts sent. The PC program gives no receipt." +
+          (bad.length ? "\n\nNot sent:\n" + bad.slice(0, 10).join("\n") : ""));
   });
 
   const search = document.getElementById("adifv-search");
@@ -13679,26 +13712,11 @@ document.getElementById("spot-alert-btn").addEventListener("click", async (e) =>
   }
 });
 
-/* F01 WSJT-X UDP: one target, held on the Tab5. */
-document.getElementById("wsjtx-udp-btn").addEventListener("click", async (e) => {
+/* F01, F49 WSJT-X UDP: one target, held on the Tab5. The dialog is at the end
+   of the page, with the voice one. */
+document.getElementById("wsjtx-udp-btn").addEventListener("click", (e) => {
   e.preventDefault();
-  const post = async (body) => {
-    const res = await fetch("/api/cmd", { method: "POST",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (!res.ok) throw new Error(await res.text());
-    return res.json();
-  };
-  try {
-    const cur = await post({ action: "wsjtx_udp" });
-    const next = prompt("Send WSJT-X UDP to this IPv4 address and port, e.g. 192.168.1.20:2237\nEmpty = off.",
-                        cur.host ? cur.host + ":" + cur.port : "");
-    if (next === null) return;
-    const [host, port] = next.trim().split(":");
-    await post({ action: "wsjtx_udp", host: host || "", port: parseInt(port, 10) || 2237 });
-    alert(host ? "Sending to " + host + ":" + (parseInt(port, 10) || 2237) : "WSJT-X UDP is off.");
-  } catch (err) {
-    alert("Not saved: " + err.message);
-  }
+  window.wsjtxUdpOpen();
 });
 
 /* Bottom-bar grouped menus (Log / Files / Reset). Each group button toggles
@@ -17718,6 +17736,62 @@ connectWs();
     window.addEventListener("pointercancel", endDrag);
     e.preventDefault();
   });
+})();
+</script>
+<dialog id="wsjtx-dlg" style="background:#161b21;color:#e8e8e8;border:2px solid #4a9fe0;border-radius:12px;padding:1rem;max-width:32rem;width:92vw;">
+  <h3 style="margin:0 0 .6rem;color:#f0b932;">WSJT-X UDP</h3>
+  <div style="display:flex;gap:.6rem;">
+    <label style="flex:3;">PC address<input id="wsjtx-host" inputmode="decimal" placeholder="192.168.1.20" autocomplete="off" style="width:100%;box-sizing:border-box;min-height:44px;"></label>
+    <label style="flex:1;">Port<input id="wsjtx-port" inputmode="numeric" placeholder="2237" autocomplete="off" style="width:100%;box-sizing:border-box;min-height:44px;"></label>
+  </div>
+  <label style="display:flex;gap:.6rem;align-items:center;min-height:44px;margin-top:.4rem;"><input type="checkbox" id="wsjtx-ping" style="width:22px;height:22px;"> Wait until the PC answers ping</label>
+  <p id="wsjtx-wait" style="margin:.2rem 0 0;"></p>
+  <p style="margin:.4rem 0 0;color:#9aa4ae;font-size:.85rem;">Contacts logged with no WiFi wait in the log. They are sent when it is back. The ping check is used after the PC has answered once: turn it off if the PC is on and contacts still wait. Empty address = off.</p>
+  <p id="wsjtx-msg" style="margin:.6rem 0 0;color:#ffc864;"></p>
+  <div style="display:flex;gap:.6rem;margin-top:.8rem;">
+    <button id="wsjtx-cancel" class="btn-danger" style="flex:1;min-height:44px;">Cancel</button>
+    <button id="wsjtx-save" class="btn-neutral" style="flex:1;min-height:44px;">Save</button>
+  </div>
+</dialog>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const dlg = $("wsjtx-dlg");
+  let timer = null;
+  const cmd = async (o) => {
+    const res = await fetch("/api/cmd", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ action: "wsjtx_udp" }, o)) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  };
+  const paint = (j) => {
+    $("wsjtx-wait").textContent = !j.host ? "No address saved."
+      : !j.waiting ? "No contacts wait."
+      : j.waiting + (j.waiting === 1 ? " contact waits: " : " contacts wait: ") + j.why + ".";
+  };
+  window.wsjtxUdpOpen = async () => {
+    $("wsjtx-msg").textContent = "";
+    dlg.showModal();
+    try {
+      const j = await cmd({});
+      $("wsjtx-host").value = j.host;
+      $("wsjtx-port").value = j.port;
+      $("wsjtx-ping").checked = j.ping;
+      paint(j);
+      clearInterval(timer);
+      timer = setInterval(() => cmd({}).then(paint).catch(() => {}), 2000);
+    } catch (err) { $("wsjtx-msg").textContent = "No answer from the Tab5."; }
+  };
+  $("wsjtx-save").addEventListener("click", async () => {
+    try {
+      await cmd({ host: $("wsjtx-host").value.trim(), ping: $("wsjtx-ping").checked,
+                  port: parseInt($("wsjtx-port").value, 10) || 2237 });
+      dlg.close();
+    } catch (err) { $("wsjtx-msg").textContent = "Not saved: " + err.message; }
+  });
+  $("wsjtx-cancel").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("close", () => clearInterval(timer));
 })();
 </script>
 <dialog id="voice-dlg" style="background:#161b21;color:#e8e8e8;border:2px solid #4a9fe0;border-radius:12px;padding:1rem;max-width:36rem;width:92vw;">

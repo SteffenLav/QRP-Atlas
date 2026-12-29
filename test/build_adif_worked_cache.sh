@@ -25,8 +25,10 @@ gcc $CFLAGS -c main/adif/adif_check.c -o "$OUT/adif_check.o"
 gcc $CFLAGS -c main/adif/adif_rotate.c -o "$OUT/adif_rotate.o"
 gcc $CFLAGS -include test/shim/shim_paths.h -c main/util/spiffs_guard.c -o "$OUT/spiffs_guard.o"
 
+gcc $CFLAGS -c main/feat/wsjtx_adif.c -o "$OUT/wsjtx_adif.o"
+
 gcc "$OUT/harness.o" "$OUT/shim.o" "$OUT/adif_log.o" "$OUT/adif_check.o" \
-    "$OUT/adif_rotate.o" "$OUT/spiffs_guard.o" \
+    "$OUT/adif_rotate.o" "$OUT/spiffs_guard.o" "$OUT/wsjtx_adif.o" \
     -o "$OUT/adif_worked_cache_harness"
 
 "$OUT/adif_worked_cache_harness" "$OUT/spiffs"

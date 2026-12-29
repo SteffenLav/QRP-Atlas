@@ -15,6 +15,7 @@ typedef struct {
     uint32_t eqsl_uploaded_n;
     uint32_t lotw_uploaded_n;
     uint32_t cloudlog_uploaded_n;
+    uint32_t wsjtx_sent_n;
     char     qrz_api_key[40];
     char     eqsl_user[16];
     char     eqsl_pswd[32];
@@ -26,6 +27,10 @@ void settings_load_all(qmx_settings_t *out);
 void settings_get_upload_cursors(uint32_t *qrz, uint32_t *eqsl, uint32_t *lotw,
                                  uint32_t *cloudlog);
 void settings_set_cloudlog_uploaded_n(uint32_t n);
+void settings_set_wsjtx_sent_n(uint32_t n);
+uint32_t settings_get_wsjtx_sent_n(void);
+extern bool shim_sim_mode;
+bool settings_get_sim_mode_en(void);
 void settings_shift_upload_cursors(uint32_t to_base);
 void settings_set_rot_base(uint32_t base);
 uint32_t settings_get_rot_base(void);

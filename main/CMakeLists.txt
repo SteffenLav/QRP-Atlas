@@ -205,6 +205,7 @@ idf_component_register(
         "net/pskreporter.c"
         "feat/wsjtx_msg.c"
         "feat/wsjtx_udp.c"
+        "feat/wsjtx_adif.c"
         "ui/wsjtx_udp_modal.c"
         "net/wsprnet.c"
         "feat/spot_match.c"

@@ -2100,12 +2100,21 @@ static esp_err_t cmd_handler(httpd_req_t *req)
     } else if (action && strcmp(action, "wsjtx_udp") == 0) {          /* F01 */
         const char *host = cJSON_GetStringValue(cJSON_GetObjectItem(root, "host"));
         cJSON *port = cJSON_GetObjectItem(root, "port");
+        cJSON *ping = cJSON_GetObjectItem(root, "ping");   /* F49: "wait for ping" */
+        if (cJSON_IsBool(ping)) wsjtx_udp_set_ping_check(cJSON_IsTrue(ping));
         if (!host) {                       /* no host: read back the target */
-            char cur[16], body[80];
+            char cur[16], body[200];
             int p;
+            wsjtx_wait_t why;
             wsjtx_udp_get(cur, sizeof cur, &p);
+            const int n = wsjtx_udp_waiting(&why);
             cJSON_Delete(root);
-            snprintf(body, sizeof body, "{\"ok\":true,\"host\":\"%s\",\"port\":%d}", cur, p);
+            snprintf(body, sizeof body,
+                     "{\"ok\":true,\"host\":\"%s\",\"port\":%d,\"ping\":%s,\"ping_seen\":%s,"
+                     "\"waiting\":%d,\"why\":\"%s\"}", cur, p,
+                     wsjtx_udp_ping_check() ? "true" : "false",
+                     settings_get_wsjtx_flags() & WSJTX_FLAG_PING_SEEN ? "true" : "false",
+                     n, wsjtx_udp_wait_text(why));
             httpd_resp_set_type(req, "application/json");
             return httpd_resp_sendstr(req, body);
         }
@@ -2114,6 +2123,27 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "host: an IPv4 address or \"\"");
             return ESP_FAIL;
         }
+    } else if (action && strcmp(action, "wsjtx_udp_send") == 0) {     /* F49 */
+        /* One log record again. idx AND call, as /api/adif/delete: the page's
+         * copy of the log can be old, and an index alone would send another. */
+        cJSON *idx = cJSON_GetObjectItem(root, "idx");
+        const char *call = cJSON_GetStringValue(cJSON_GetObjectItem(root, "call"));
+        static EXT_RAM_BSS_ATTR char line[1024];                /* httpd task only */
+        char rec_call[24] = "", body[96];
+        const char *why;
+        if (!cJSON_IsNumber(idx) || !call || idx->valueint < 0 ||
+            !adif_log_get_record(idx->valueint, line, sizeof line) ||
+            !adif_log_extract_field(line, "CALL", rec_call, sizeof rec_call) ||
+            strcmp(rec_call, call) != 0) {
+            httpd_resp_set_status(req, "409 Conflict");
+            why = "log changed - reload";
+        } else {
+            why = wsjtx_udp_send_record(line);
+        }
+        cJSON_Delete(root);
+        if (why) snprintf(body, sizeof body, "{\"ok\":false,\"error\":\"%s\"}", why);
+        httpd_resp_set_type(req, "application/json");
+        return httpd_resp_sendstr(req, why ? body : "{\"ok\":true}");
     } else if (action && (strcmp(action, "air_list") == 0 || strcmp(action, "places_list") == 0
                           || strcmp(action, "air_tune") == 0 || strcmp(action, "self_spot") == 0)) {
         /* A self-spot is public and goes out under the operator's callsign, so
@@ -4008,17 +4038,18 @@ static esp_err_t cmd_handler(httpd_req_t *req)
     } else if (action && strcmp(action, "upload_cursors") == 0) {
         /* Read, and optionally set, how many device-log records each upload
          * has sent: {"action":"upload_cursors"} reads; add any of "qrz",
-         * "eqsl", "lotw", "cloudlog" (a count, clamped to the log) to set.
+         * "eqsl", "lotw", "cloudlog", "wsjtx" (a count, clamped to the log) to set.
          * There was no way to see or put these back; the bench test of QSO
          * log rotation (2026-11-13) needed both, and so does support - lower
          * one and the next upload re-sends the records above it. Set values
          * are flushed before the reply. */
-        uint32_t c[4];
+        uint32_t c[5];
         settings_get_upload_cursors(&c[0], &c[1], &c[2], &c[3]);
-        static const char *const nm[4] = { "qrz", "eqsl", "lotw", "cloudlog" };
+        c[4] = settings_get_wsjtx_sent_n();                     /* F49 */
+        static const char *const nm[5] = { "qrz", "eqsl", "lotw", "cloudlog", "wsjtx" };
         uint32_t n = (uint32_t)adif_log_count();
         bool changed = false;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             cJSON *v = cJSON_GetObjectItem(root, nm[i]);
             if (!cJSON_IsNumber(v) || v->valuedouble < 0) continue;
             uint32_t want = (uint32_t)v->valuedouble;
@@ -4027,6 +4058,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             if (i == 1) settings_set_eqsl_uploaded_n(want);
             if (i == 2) settings_set_lotw_uploaded_n(want);
             if (i == 3) settings_set_cloudlog_uploaded_n(want);
+            if (i == 4) settings_set_wsjtx_sent_n(want);
             ESP_LOGW(TAG, "upload cursor %s set %lu -> %lu over the API", nm[i],
                      (unsigned long)c[i], (unsigned long)want);
             c[i] = want;
@@ -4036,9 +4068,9 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         cJSON_Delete(root);
         char body[200];
         snprintf(body, sizeof body,
-                 "{\"ok\":true,\"qso_count\":%lu,\"qso_archived\":%d,\"qrz\":%lu,\"eqsl\":%lu,\"lotw\":%lu,\"cloudlog\":%lu}",
+                 "{\"ok\":true,\"qso_count\":%lu,\"qso_archived\":%d,\"qrz\":%lu,\"eqsl\":%lu,\"lotw\":%lu,\"cloudlog\":%lu,\"wsjtx\":%lu}",
                  (unsigned long)n, adif_log_archived_count(), (unsigned long)c[0], (unsigned long)c[1],
-                 (unsigned long)c[2], (unsigned long)c[3]);
+                 (unsigned long)c[2], (unsigned long)c[3], (unsigned long)c[4]);
         httpd_resp_set_type(req, "application/json");
         httpd_resp_sendstr(req, body);
         return ESP_OK;
@@ -5989,6 +6021,7 @@ static void adif_import_mark_uploaded(void)
     settings_set_eqsl_uploaded_n(n);
     settings_set_lotw_uploaded_n(n);
     settings_set_cloudlog_uploaded_n(n);   // #171 - was missing: Cloudlog would re-send a restore
+    settings_set_wsjtx_sent_n(n);          // F49: nor send it to the WSJT-X UDP host
 }
 
 // POST /api/adif/import?mark_uploaded=1 — merge records from an uploaded

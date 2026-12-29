@@ -187,7 +187,8 @@ to the panadapter.
 | `cw_profile` | `idx` (profile number). The answer means "asked for"; it takes about a second. | Apply a stored CW profile to the radio |
 | `wspr_enable` | `on` | Switch the WSPR page on or off |
 | `rx_rec` | `on` (optional) | Start or stop the receive recorder (WAV, 12 kHz mono, on the SD card). Without `on` it returns the status: `on`, `seconds`, `bytes`, `dropped`. Keys nothing. |
-| `wsjtx_udp` | `host`, `port` (default 2237) | Set the target for [WSJT-X UDP](../guide/wsjtx-udp.md). An empty `host` turns it off. Without `host` it returns the stored target. |
+| `wsjtx_udp` | `host`, `port` (default 2237) | Set the target for [WSJT-X UDP](../guide/wsjtx-udp.md). An empty `host` turns it off. Without `host` it returns the stored target, `waiting` (logged contacts not sent yet) and `why` they wait. `ping`:true or false sets **Wait until the PC answers ping**. |
+| `wsjtx_udp_send` | `idx` (record number in the log), `call` | Send one logged contact to the WSJT-X UDP target again. 409 when the callsign does not match the record. |
 | `spot_alert` | `list` | Set the [spot alert](../guide/field-work.md) list. An empty list turns it off. Without `list` it returns the stored list. |
 | `air_list` | `filter`, `update` | The On air now list: `rows` with `hz`, `mode`, `call`, `sig`, `ref`, `age` |
 | `air_tune` | `hz`, `call`, `mode` (the `m` number of the row) | Tune to a row of On air now |
