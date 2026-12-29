@@ -73,9 +73,11 @@ The full documentation also lives online at **[tab5.lav.dk](https://tab5.lav.dk)
 
 **QDX:** the radio has no display. The Tab5 is tested with QDX firmware **1_10**. Go to Step 1.
 
-**QMX and QMX+:** Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter; on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
+**QMX and QMX+:** Power the QMX on by itself and read the firmware version off its own display at boot. You need **1.03.002 or newer**. If yours is older, update the QMX *before* connecting the Tab5 — everything that follows depends on it. This takes 10 seconds to verify and saves hours of debugging. Everything from **1.03.002** up to and including **1.04.010** works with the panadapter, and so does the stable **1.05.001**, with one limit (see below); on 1.04 the Tab5 additionally offers **AM mode** and an **Antenna Tune** button (SWR tune with a live power/SWR readout) — both stay hidden on 1.03.002, so there's no downside either way.
 
-**Do not use 1.04.011 (19-Sep-2026) yet.** One operator reports no transmit output when the radio is keyed over CAT from the Tab5, and others report the radio's own Tune SWR and Hardware Test screens freezing until power-cycled. All of it clears on 1.04.010. Reported to QRP Labs; this note will go when there is a fix.
+**Do not use 1.04.011:** it gives no transmit output when the Tab5 keys the radio over CAT.
+
+**1.05.001 (26-Dec-2026):** receive, FT8, WSPR, CW, PSK31 and RTTY work. After the update, run **PA Calibration** on the radio (into a dummy load), and then **Calibrate Power** on the Tab5. In our test on 1.05.001, the radio's own Tune mode gave no RF. **Antenna Tune** and the **SWR sweep** therefore show no power, and the SWR on the radio's display is not valid. If you need these two functions, stay on 1.04.010.
 
 ### Step 1 — Flash the Tab5 firmware
 
@@ -1325,7 +1327,7 @@ The radio's +12 kHz IF injection varies slightly between units. If signals appea
 ### Hardware
 
 - **M5Stack Tab5** — ESP32-P4 v1.3 (ECO2), ST7121 or ST7123 5" 720×1280 MIPI-DSI touch display, 32 MB PSRAM, ESP32-C6 co-processor for WiFi
-- **QRP Labs QMX or QMX+** — firmware 1.03.002 up to 1.04.010 (1.04 unlocks AM mode + Antenna Tune; 1.04.011 is not recommended yet), **or QRP Labs QDX / QDX-M** — tested on firmware 1_10
+- **QRP Labs QMX or QMX+** — firmware 1.03.002 up to 1.04.010, or 1.05.001 without Antenna Tune (1.04 unlocks AM mode + Antenna Tune; do not use 1.04.011), **or QRP Labs QDX / QDX-M** — tested on firmware 1_10
 - **USB data cable** between the Tab5 USB-A host port and the radio: USB-A → USB-C for a QMX or QMX+, USB-A → USB-B for a QDX (full data, not charge-only)
 - **USB-C power supply** for the Tab5 (5 V / 2 A or better, or internal battery)
 

@@ -72,7 +72,7 @@ All six need a version gate. `cat_qmx_fw_at_least()` already exists (it parses t
 **The dev bench is already on `1_04_004`**, so BD/BN/BU/UI/SR can be exercised today; GP
 wants 005 or later.
 
-### 2026-12-29: 1_05_001 (stable, 26-Dec-2026) - READ, NOT TESTED (T258)
+### 2026-12-29: 1_05_001 (stable, 26-Dec-2026) - TESTED ON BENCH1 (T258)
 
 - The CAT manual 1_05_000 adds one command to 1_04_004: `VS;` (supply voltage in
   hundredths of a volt). No command that we use is removed or changed.
@@ -89,8 +89,31 @@ wants 005 or later.
   CW passband 300, CW center 700, SSB Filter RX 3200, Band[0] 160 at 1838100.
   `MMSSB|Bandwidth;` answers `?;` there. Compare after the update.
 
-Test on 1_05_001 with a dummy load: menu paths above, Calibrate Power, FT8 power
-and SWR, WSPR power limit, Tune, CW `KY`, Practice mode, SSB, Radio Menus, IQ.
+Measured on the bench1 QMX with a dummy load, Tab5 firmware 8bc4aeb5, 20 m
+(WSPR on 40 m), after PA Calibration:
+
+| Function | Result |
+|---|---|
+| CAT link, IQ, settings | Good. Same settings as on 1_04_004, 48,000 pairs/s |
+| Calibrate Power | Good. 5.8 V 1.0 W, 8.5 V 2.2 W, 11.5 V 3.9 W, SWR 1.13-1.18 |
+| FT8 CQ | Good. 2.2 W, SWR 1.13-1.18, 12.7 s |
+| WSPR with the declared-power limit | Good. 2.3 V, 0.1 W, SWR 1.18, 110.6 s |
+| CW `KY` | Good. 2.2 W, SWR 1.1 |
+| Practice mode | Good. `P` on the display, 0.00 W, back to OFF |
+| PSK31 (USB audio, `TQ1`) | Good. 0.5 W steady, SWR 1.1-1.3 |
+| RTTY | Good. 1.9 W, SWR 1.15 |
+| SSB voice message | Keys and ends. Power not proven: 0.0-0.1 W samples of speech; the old firmware reads the same |
+| Radio Menus (second serial port) | Opens, shows the menu, closes; IQ stays on |
+| **Antenna Tune and SWR sweep (`MD8;`)** | **No RF** |
+
+Tune: `PC00;`, `SW;` without a value, the display shows SWR 2-5 on the dummy load,
+and the supply voltage does not drop (11.9 V; a 2.2 W transmission gives 11.6 V).
+On 1_04_004 the same command gave power and SWR 1.20 (main/swr_sweep.c).
+Ruled out: CAT polling (no CAT traffic from before key-down until 4 s into Tune),
+Tune % 30/50/100, Max. PA voltage 6.0/8.5/11.5, start from DiGi/CW/USB, IQ off,
+the SWR latch (`SR0;`). Not tested: Tune started on the radio itself; other bands.
+Issue 39 (1_04_017) shows the same `PC00;` and empty `SW;`.
+`TX;` + `TA1500;` gives a normal carrier, so it can replace `MD8;` for a tune.
 
 ### ⛔ 2026-09-20: WE SUPPORT UP TO 1_04_010. 1_04_011 IS NOT APPROVED.
 

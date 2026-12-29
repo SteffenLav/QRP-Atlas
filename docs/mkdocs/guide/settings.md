@@ -1151,7 +1151,8 @@ single reference, so you get that park's log rather than your entire file.
 ## SWR sweep
 
 An SWR sweep draws a graph of the SWR across a band. It shows where the antenna is resonant and
-how much of the band you can use. It needs a **QMX or QMX+ with firmware 1.04 or newer**. A QDX
+how much of the band you can use. It needs a **QMX or QMX+ with firmware 1.04 or newer**. It does
+not work on firmware 1.05.001, because the radio's Tune mode gives no RF there. A QDX
 does not measure SWR, so the button is greyed.
 
 !!! warning "The sweep transmits"
