@@ -1428,6 +1428,12 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
         } else {
             snprintf(newrec, sizeof(newrec), "%s<EOR>\n", rebuilt);
         }
+        /* Longer than any reader takes: it would come back as two broken pieces.
+         * Leave the record as it was; the edit then reports a failure. */
+        if (strlen(newrec) >= ADIF_RECORD_MAX_BYTES) {
+            ESP_LOGE(TAG, "edit refused - record %d would be over %d bytes", idx, ADIF_RECORD_MAX_BYTES);
+            fputs(line, out); rec++; continue;
+        }
         fputs(newrec, out);
         edited = true;
         rec++;
@@ -1824,7 +1830,9 @@ static int import_ex_admitted(const char *adif_text, adif_import_result_t *res)
     }
 
     int added = 0;
-    char norm[512];
+    // A whole record (T259): at 512 a longer one, also from our own log, could not
+    // be restored. Runs under the storage guard, so one user at a time.
+    static EXT_RAM_BSS_ATTR char norm[ADIF_RECORD_MAX_BYTES];
 
     while (cursor < end) {
         const char *eor = find_ci(cursor, end, "<eor>");
@@ -1996,7 +2004,9 @@ static int import_update_guarded(const char *adif_text, adif_import_result_t *re
     const char *eoh = find_ci(adif_text, end, "<eoh>");
     if (eoh) cursor = eoh + 5;
 
-    char norm[512];
+    // A whole record (T259): at 512 a longer one, also from our own log, could not
+    // be restored. Runs under the storage guard, so one user at a time.
+    static EXT_RAM_BSS_ATTR char norm[ADIF_RECORD_MAX_BYTES];
     while (cursor < end && ks.n < n_eor) {
         const char *eor = find_ci(cursor, end, "<eor>");
         if (!eor) break;

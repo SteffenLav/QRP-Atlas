@@ -380,7 +380,20 @@ static void test_long_record(void)
     expect("reads as worked", adif_log_contains_call_on_band("K1ABC", 14074000), 1);
     adif_import_result_t r;
     adif_log_import_ex(rec, &r);
-    expect("the same record is not imported again", adif_log_count(), 1);
+    /* ⛔ The reason, not only the count: "unreadable" leaves the count at 1 too,
+     * and that is how this test first passed over the import's own 512 limit. */
+    expect("known as a duplicate", r.duplicate, 1);
+    expect("not unreadable", r.unreadable, 0);
+    expect("not imported again", adif_log_count(), 1);
+    fresh(1);
+    adif_log_import_ex(rec, &r);
+    expect("imported into another log", r.added, 1);
+    adif_log_import_update(rec, &r);
+    expect("an update replaces it", r.replaced, 1);
+    expect("and does not add one", adif_log_count(), 2);
+    char big[600]; memset(big, 'z', 599); big[599] = 0;
+    expect("an edit past 1024 bytes is refused", adif_log_set_field(1, "QTH", big), 0);
+    expect("the log is unchanged", adif_log_count(), 2);
 
     fresh(3);
     make_call(call, 1);
