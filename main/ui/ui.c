@@ -5351,6 +5351,18 @@ void ui_set_sim_mode_indicator(bool active)
     }
 }
 
+// T257: say it in words, once each time FT8 simulation comes into force on the
+// page - switched on here, over the web, or still on after a restart. The red
+// border alone was not understood (Robbie M1ROK, 2026-12-29: erased and
+// re-flashed the Tab5 to get rid of it).
+static bool s_ft8_sim_told;
+static void ft8_sim_tell(void)
+{
+    s_ft8_sim_told = true;
+    ui_toast_alert_ms("Simulation is ON - nothing is transmitted.\n"
+                      "To turn it off, hold three fingers on this screen", 8000);
+}
+
 // Re-evaluate and apply the breathing border from BOTH of its sources: the
 // drawer's general "FT8 Simulation Mode" toggle (s_sim_mode_en) - which is now
 // its ONLY source.
@@ -5385,6 +5397,9 @@ void ui_refresh_sim_mode_indicator(void)
     ui_mode_t m = ui_mode_get();
     ui_set_sim_mode_indicator((s_sim_mode_en && m == UI_MODE_FT8) ||
                               (s_cw_sim_en   && m == UI_MODE_CW));
+    // No border yet = the boot build, before there is a page to show it on.
+    if (!s_sim_mode_en || m != UI_MODE_FT8) s_ft8_sim_told = false;
+    else if (s_sim_border && !s_ft8_sim_told) ft8_sim_tell();
     apply_sim_mode_lock();
 }
 
@@ -10671,8 +10686,8 @@ static void pinch_poll_cb(lv_timer_t *t)
                 } else {
                     bool want = !settings_get_sim_mode_en();
                     settings_set_sim_mode_en(want);
-                    ui_toast(want ? "Simulation ON - the radio is not keyed"
-                                  : "Simulation off");
+                    if (want) ft8_sim_tell();
+                    else      ui_toast("Simulation off");
                     ESP_LOGI(TAG, "three-finger hold: simulation %s",
                              want ? "ON (radio not keyed)" : "off");
                 }
