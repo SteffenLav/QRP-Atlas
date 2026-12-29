@@ -20,7 +20,7 @@ Get your QRP-Atlas™ on air in 10 minutes.
 
     **Do not use v1.04.011:** it gives no transmit output when the Tab5 keys the radio over CAT.
 
-    **v1.05.001** (26-Dec-2026): receive, FT8, WSPR, CW, PSK31 and RTTY work. After the update, run **PA Calibration** on the radio (into a dummy load), and then **Calibrate Power** on the Tab5. **Antenna Tune** and the **SWR sweep** need a Tab5 firmware newer than v2.5.0 there: v2.5.0 and older use the radio's own Tune mode, which gave no RF in our test on 1.05.001. The newer Tab5 firmware makes its own carrier of about 1 W, 1500 Hz above the dial, and then restores the mode and the output power.
+    **v1.05.001** (26-Dec-2026): receive, FT8, WSPR, CW, PSK31 and RTTY work. After the update, run **PA Calibration** on the radio (into a dummy load), and then **Calibrate Power** on the Tab5. **Antenna Tune** and the **SWR sweep** need Tab5 firmware v2.5.1 or newer there: v2.5.0 and older use the radio's own Tune mode, which gave no RF in our test on 1.05.001. From v2.5.1 the Tab5 makes its own carrier of about 1 W, 1500 Hz above the dial, and then restores the mode and the output power.
 
 
 ## Step 2: Flash the Tab5

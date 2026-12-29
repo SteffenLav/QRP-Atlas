@@ -24432,7 +24432,7 @@ static void left_drawer_close(void)
  * ⛔ The fade is the BACKLIGHT, not LVGL opacity: each opacity level redraws
  * the screen, and on the glass that was 3-4 visible steps. */
 #define SPLASH_INK        0x5A96DC
-#define UI_SPLASH_VERSION "2.5.0"   /* shown to the user: bump at each release */
+#define UI_SPLASH_VERSION "2.5.1"   /* shown to the user: bump at each release */
 #define SPLASH_HOLD_MS    2000
 #define SPLASH_FADE_STEPS 100       /* x 10 ms = 1 s */
 #define SPLASH_DARK_MS    500       /* the home page is drawn during this */

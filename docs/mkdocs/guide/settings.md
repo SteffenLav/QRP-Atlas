@@ -1152,7 +1152,7 @@ single reference, so you get that park's log rather than your entire file.
 
 An SWR sweep draws a graph of the SWR across a band. It shows where the antenna is resonant and
 how much of the band you can use. It needs a **QMX or QMX+ with firmware 1.04 or newer**. On
-firmware 1.05.001 it needs a Tab5 firmware newer than v2.5.0. A QDX
+firmware 1.05.001 it needs Tab5 firmware v2.5.1 or newer. A QDX
 does not measure SWR, so the button is greyed.
 
 !!! warning "The sweep transmits"
