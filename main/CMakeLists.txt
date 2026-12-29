@@ -51,6 +51,7 @@ idf_component_register(
         "ui/wifi_config.c"
         "ui/tune_modal.c"
         "swr_sweep.c"
+        "tune_carrier.c"
         "ui/swr_sweep_view.c"
         "ui/power_cal_modal.c"
         "ui/ota_modal.c"

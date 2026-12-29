@@ -37,6 +37,7 @@
 /* A burst closer than this owns the cycle, so do not open a 120 s capture in
  * front of it. Anything further away is a whole cycle we can still listen in. */
 #define WSPR_RX_TX_IMMINENT_S  10
+#include "tune_carrier.h"
 #include "cat/cat.h"   /* #290 PA-voltage guard */
 #include "wspr_spots.h"
 #include "net/pskreporter.h"
@@ -3915,7 +3916,8 @@ void wspr_pa_decl_restore_check(void)
 {
     uint16_t before, ours;
     if (!settings_get_wspr_decl_restore(&before, &ours)) return;   /* the normal case */
-    if (wspr_rx_owns_pa() || s_decl_hold || power_cal_sweep_active()) return;
+    if (wspr_rx_owns_pa() || s_decl_hold || power_cal_sweep_active()
+        || tune_carrier_active()) return;   /* a tune uses the same record */
     /* A write still in flight leaves the cache holding the value from before
      * it - right after WSPR's own write that reads as `before`, and this would
      * clear the record as "restored". Wait for the read-back.

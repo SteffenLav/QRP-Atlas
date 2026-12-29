@@ -86,6 +86,7 @@
 #include "adif/wavelog_radio.h"  // F43
 #include "util/net_guard.h"   // net_url_parse - save-time URL sanity only
 #include "swr_sweep.h"
+#include "tune_carrier.h"
 #include "tx_subnet.h"        // T206 TX interlock - off-subnet requests may not key
 #include "feat/voice_tx.h"     // F17b
 #include "web_activation.h"
@@ -771,7 +772,8 @@ static void web_tune_stop(bool restore)
     ESP_LOGW(TAG, "web tune: stopped (%s)", restore ? "mode restored" : "radio already out");
 }
 
-bool webserver_tune_active(void) { return s_web_tune_active; }
+/* Also a Tab5 tune with the DiGi carrier: only one tune at a time. */
+bool webserver_tune_active(void) { return s_web_tune_active || tune_carrier_tuning(); }
 
 static void web_tune_timeout_cb(void *arg)
 {
@@ -789,7 +791,7 @@ static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len
     if (tune_err && tune_err_len) tune_err[0] = 0;
     const bool qdx = cat_is_qdx();
     if (!qdx && !cat_qmx_fw_at_least(1, 4, 0)) return false;
-    if (s_web_tune_active || ft8_tx_qdx_tune_active()) return true;   // idempotent
+    if (webserver_tune_active() || ft8_tx_qdx_tune_active()) return true;   // idempotent
     if (swr_sweep_running()) {
         if (tune_err && tune_err_len) snprintf(tune_err, tune_err_len, "An SWR sweep is running");
         return false;
@@ -814,7 +816,7 @@ static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len
     }
     {
         char gerr[160];
-        uint32_t d = cat_get_frequency();
+        uint32_t d = cat_get_frequency() + (tune_carrier_needed() ? TUNE_CARRIER_TONE_HZ : 0);
         if (!tx_band_guard_allows(d, d, "Antenna Tune", gerr, sizeof gerr)) {
             ui_toast_alert_ms(gerr, 15000);
             ESP_LOGE(TAG, "web tune REFUSED: %s", gerr);
@@ -828,6 +830,16 @@ static bool web_tune_start(httpd_req_t *req, char *tune_err, size_t tune_err_len
         if (!ft8_tx_qdx_tune_start(tune_err, tune_err_len)) return false;
         ui_toast(LV_SYMBOL_WARNING " Antenna Tune started from the web UI");
         ESP_LOGW(TAG, "web tune: STARTED (QDX, 1500 Hz tone)");
+        return true;
+    }
+    /* Newer QMX firmware: MD8; gives no RF, so the carrier is made in DiGi. It
+     * times itself out and puts the mode and the power back. */
+    if (tune_carrier_needed()) {
+        if (!tune_carrier_start("Antenna Tune", cat_get_frequency(), true,
+                                (uint32_t)(WEB_TUNE_LIMIT_US / 1000), tune_err, tune_err_len))
+            return false;
+        ui_toast(LV_SYMBOL_WARNING " Antenna Tune started from the web UI");
+        ESP_LOGW(TAG, "web tune: STARTED (DiGi carrier)");
         return true;
     }
     const char *cur = cat_get_mode_str();
@@ -1742,7 +1754,7 @@ static esp_err_t status_handler(httpd_req_t *req)
     // (or the give-up) happens seconds later; without this the web never heard
     // it (Ralph DL1HR, 2026-11-10). See ui_tune_outcome().
     {
-        char tmsg[72];
+        char tmsg[160];
         uint32_t tseq = ui_tune_outcome(tmsg, sizeof(tmsg));
         if (tseq) {
             cJSON *to = cJSON_AddObjectToObject(root, "tune_out");
@@ -1766,6 +1778,16 @@ static esp_err_t status_handler(httpd_req_t *req)
         // can legitimately compute a negative.
         int64_t left_us = WEB_TUNE_LIMIT_US - (esp_timer_get_time() - s_web_tune_started_us);
         cJSON_AddNumberToObject(tn, "secs", left_us > 0 ? (int)((left_us + 999999) / 1000000) : 0);
+    }
+    else if (tune_carrier_tuning()) {
+        cJSON *tn = cJSON_AddObjectToObject(root, "tune");
+        const bool keyed = tune_carrier_state() == TUNE_CAR_KEYED;
+        float pw = 0, swr = 0;
+        if (keyed) cat_pwr_swr_async_read(&pw, &swr);
+        cJSON_AddNumberToObject(tn, "watts", pw > 0 ? pw : 0);
+        cJSON_AddNumberToObject(tn, "swr",   swr >= 1 ? swr : 0);
+        cJSON_AddNumberToObject(tn, "secs",  tune_carrier_left_s());
+        if (!keyed) cJSON_AddBoolToObject(tn, "prep", true);
     }
     /* No watts or swr: a QDX measures neither. */
     else if (ft8_tx_qdx_tune_active()) {
@@ -2409,7 +2431,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
                 cJSON_AddNumberToObject(out, "target_x100", cur);
             cJSON_AddBoolToObject(out, "busy",
                                   ft8_tx_get_status(NULL, 0, NULL) != FT8_TX_IDLE ||
-                                  wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE);
+                                  wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE ||
+                                  tune_carrier_active());
             cJSON_AddBoolToObject(out, "wspr_owns_pa", wspr_rx_owns_pa());
             char *txt = cJSON_PrintUnformatted(out);
             cJSON_Delete(out);
@@ -2435,7 +2458,9 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         else {
             settings_set_pwr_target_watts(band, w_x100[idx]);
             bool busy = ft8_tx_get_status(NULL, 0, NULL) != FT8_TX_IDLE ||
-                        wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE;
+                        wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE ||
+                        tune_carrier_active();
+            if (tune_carrier_active()) ui_output_power_after_tune();
             bool wspr = wspr_rx_owns_pa();
             if (!busy && !wspr) {
                 cat_request_pa_voltage_x10(v_x10[idx]);
@@ -3481,6 +3506,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         return ESP_OK;
     } else if (action && strcmp(action, "tune_stop") == 0) {
         if (ft8_tx_qdx_tune_active()) ft8_tx_qdx_tune_stop();
+        if (tune_carrier_tuning()) tune_carrier_stop();
         web_tune_stop(true);
     } else if (action && strcmp(action, "greylist_clear") == 0) {
         // Un-list the AUTO-timeout entries - band conditions change, and a

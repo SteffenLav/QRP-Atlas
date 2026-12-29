@@ -98,6 +98,8 @@ WEB_TX_CALLS = [
     (re.compile(r"\bft8_screen_view_request_override\s*\("),      "FT8 override request"),
     (re.compile(r"\bjs8_ftx_start\s*\("),                         "js8_ftx_start"),
     (re.compile(r'\bcat_request_mode\("TUNE"\)'),                  "SWR Tune (MD8) carrier"),
+    (re.compile(r"\btune_carrier_start\s*\("),                    "Tune DiGi carrier"),
+    (re.compile(r"\bswr_sweep_start\s*\("),                       "SWR sweep"),
     (re.compile(r"\bqmx_term_key_checked\s*\("),                  "QMX terminal keystroke"),
 ]
 

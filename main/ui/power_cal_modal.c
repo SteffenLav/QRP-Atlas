@@ -37,6 +37,7 @@
 // that CAT sequence, only waits for cat_get_pa_voltage_x10() to confirm it.
 
 #include "power_cal_modal.h"
+#include "tune_carrier.h"
 #include "ui_theme.h"
 #include "ui.h"
 #include "cat.h"
@@ -758,6 +759,9 @@ static void timer_cb(lv_timer_t *t)
 static void start_btn_cb(lv_event_t *e)
 {
     (void)e;
+    /* A tune holds Max. PA voltage low. The sweep would take that value as
+     * the one to restore. */
+    if (tune_carrier_active()) { ui_toast("Antenna Tune is running"); return; }
     if (s_state != PC_IDLE && s_state != PC_DONE) return;  // already running
 
     // No firmware-version gate here: TX;/RX;/CW have existed since 1_03.

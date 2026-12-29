@@ -59,6 +59,7 @@ LV_FONT_DECLARE(qmx_mono_25);   /* shared with the radio-menus screen */
 #include "wifi.h"
 #include "tune_modal.h"
 #include "swr_sweep_view.h"
+#include "tune_carrier.h"
 #include "cat/qdx_model.h"      /* the QDX model dropdown */
 #include "audio/qdx_usb_tx.h"   /* qdx_usb_tx_ready: QDX Tune and WSPR TX sections */
 #include "power_cal_modal.h"   // power_cal_voltage_for_dbm() - filters "Declared power" to achievable levels
@@ -3636,8 +3637,12 @@ static void outpwr_set_value_text(uint16_t w_x100)
 static bool outpwr_tx_busy(void)
 {
     return ft8_tx_get_status(NULL, 0, NULL) != FT8_TX_IDLE ||
-           wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE;
+           wspr_tx_get_status(NULL, 0, NULL) != WSPR_TX_IDLE ||
+           tune_carrier_active();   /* it owns Max. PA voltage until it ends */
 }
+
+static volatile bool s_outpwr_after_tune;
+void ui_output_power_after_tune(void) { s_outpwr_after_tune = true; }
 
 static void outpwr_relayout(void);   /* defined with its twin, wspr_dbm_relayout() */
 
@@ -3799,6 +3804,7 @@ static void output_power_area_refresh(void)
     // the register whether or not its loop is alive.
     if (have_target) {
         settings_set_pwr_target_watts(band, s_outpwr_w[idx]);
+        if (tune_carrier_active()) s_outpwr_after_tune = true;
         if (!outpwr_tx_busy() && !wspr_rx_owns_pa()) cat_request_pa_voltage_x10(s_outpwr_v[idx]);
     }
     outpwr_relayout();
@@ -3840,6 +3846,7 @@ static void drawer_slider_outpwr_commit_cb(lv_event_t *e)
     const char *band = adif_log_band_for_freq(cat_get_frequency());
     if (!band || !band[0]) return;
     settings_set_pwr_target_watts(band, s_outpwr_w[idx]);
+    if (tune_carrier_active()) s_outpwr_after_tune = true;
     if (!outpwr_tx_busy()) cat_request_pa_voltage_x10(s_outpwr_v[idx]);
 }
 
@@ -11507,6 +11514,11 @@ static void topbar_reconcile_cb(lv_timer_t *t)
      *
      * Change-detected, so this is one CAT write per link-up, not a 1 Hz poll -
      * MM writes are expensive and want spacing (see cat.c's MM notes). */
+    if (s_outpwr_after_tune && !tune_carrier_active()) {
+        s_outpwr_after_tune = false;
+        output_power_area_refresh();
+    }
+
     static bool s_outpwr_seeded_for_link = false;
     if (!cat_is_ready()) {
         s_outpwr_seeded_for_link = false;
@@ -12887,7 +12899,7 @@ ui_cw_tune_t ui_cw_tune_to_peak(int32_t *moved_hz)
  * from httpd: a spinlock around a short copy. */
 static portMUX_TYPE s_tune_out_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint32_t     s_tune_out_seq;
-static char         s_tune_out_msg[72];
+static char         s_tune_out_msg[160];
 
 static void tune_outcome(const char *msg)
 {
@@ -12896,6 +12908,15 @@ static void tune_outcome(const char *msg)
     s_tune_out_seq++;
     portEXIT_CRITICAL(&s_tune_out_mux);
     ui_toast_ms(msg, 2500);
+}
+
+void ui_tune_report(const char *msg)
+{
+    portENTER_CRITICAL(&s_tune_out_mux);
+    strlcpy(s_tune_out_msg, msg, sizeof(s_tune_out_msg));
+    s_tune_out_seq++;
+    portEXIT_CRITICAL(&s_tune_out_mux);
+    ui_toast_alert_ms(msg, 10000);
 }
 
 uint32_t ui_tune_outcome(char *buf, size_t n)

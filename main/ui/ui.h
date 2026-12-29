@@ -95,6 +95,10 @@ void ui_toast_ms(const char *msg, uint32_t ms);
 /* The same, for what must not be missed: opaque, red-framed, closed by any
  * press anywhere (the press still reaches what is under it). Any task. */
 void ui_toast_alert_ms(const char *msg, uint32_t ms);
+/* Why Antenna Tune ended by itself: red toast on the Tab5, toast in the browser. */
+void ui_tune_report(const char *msg);
+/* Output power was changed during a tune: apply it when the tune has ended. */
+void ui_output_power_after_tune(void);
 
 /* A notice the operator must dismiss with OK. Use this - not a toast - for
  * anything they have to ACT on: a toast leaves on its own whether or not it

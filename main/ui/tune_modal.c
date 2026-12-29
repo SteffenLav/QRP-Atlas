@@ -17,6 +17,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "tx_band_guard.h"   // T48: refuse to key outside the region's allocation
+#include "tune_carrier.h"    // newer QMX firmware: MD8; gives no RF
 #include "ft8_tx.h"          // QDX Tune: ft8_tx_qdx_tune_*
 
 static const char *TAG = "tune_modal";
@@ -38,6 +39,7 @@ static bool        s_active     = false; // ground truth for "are we in a Tune s
                                           // detached our UI from an actually-still-
                                           // transmitting radio. This flag is set/cleared
                                           // only by our own button/timeout/Cancel logic.
+static bool        s_carrier    = false; // this session is tune_carrier.c's, not MD8;
 static char        s_prior_mode[8] = "USB";  // mode to restore to on exit
 static uint32_t    s_enter_ms   = 0;         // esp_timer_get_time()/1000 at entry, for the timeout
 
@@ -81,6 +83,25 @@ static void status_timer_cb(lv_timer_t *t)
             snprintf(buf, sizeof(buf), "QDX Tune: 1500 Hz   %ds", ft8_tx_qdx_tune_left_s());
             lv_label_set_text(s_status_lbl, buf);
         }
+        return;
+    }
+    if (s_carrier) {
+        /* It times itself out, and reports why when it ends by itself. */
+        if (!tune_carrier_tuning()) { do_stop(NULL); return; }
+        if (!s_status_lbl) return;
+        if (tune_carrier_state() != TUNE_CAR_KEYED) {
+            lv_label_set_text(s_status_lbl, "Preparing...");
+            return;
+        }
+        float cpw = -1.0f, cswr = -1.0f;
+        cat_pwr_swr_async_read(&cpw, &cswr);
+        char buf[64];
+        if (cswr >= 1.0f)
+            snprintf(buf, sizeof(buf), "SWR %.2f   %.1f W   %ds", (double)cswr,
+                     (double)(cpw >= 0.0f ? cpw : 0.0f), tune_carrier_left_s());
+        else
+            snprintf(buf, sizeof(buf), "Tuning...   %ds", tune_carrier_left_s());
+        lv_label_set_text(s_status_lbl, buf);
         return;
     }
     // No radio-side auto-exit detection: the QMX's MD; Get never actually
@@ -142,7 +163,8 @@ static void action_btn_cb(lv_event_t *e)
         return;
     }
     if (s_active) {
-        cat_request_mode(s_prior_mode);
+        if (s_carrier) tune_carrier_stop();
+        else cat_request_mode(s_prior_mode);
         do_stop(NULL);  // status label + button already show the exit; no toast
         return;
     }
@@ -159,11 +181,26 @@ static void action_btn_cb(lv_event_t *e)
      * transmitting. */
     {
         char gerr[160];
-        uint32_t d = cat_get_frequency();
+        uint32_t d = cat_get_frequency() + (tune_carrier_needed() ? TUNE_CARRIER_TONE_HZ : 0);
         if (!tx_band_guard_allows(d, d, "Antenna Tune", gerr, sizeof gerr)) {
             ui_toast_alert_ms(gerr, 15000);
             return;
         }
+    }
+    s_carrier = tune_carrier_needed();
+    if (s_carrier) {
+        char cerr[160];
+        if (!tune_carrier_start("Antenna Tune", cat_get_frequency(), true, TUNE_TIMEOUT_MS,
+                                cerr, sizeof cerr)) {
+            ui_toast_alert_ms(cerr, 8000);
+            return;
+        }
+        s_active = true;
+        if (s_status_lbl) lv_label_set_text(s_status_lbl, "Preparing...");
+        if (s_action_lbl) lv_label_set_text(s_action_lbl, "Stop Tune");
+        if (s_action_btn) lv_obj_set_style_bg_color(s_action_btn, lv_color_hex(0xB03020), 0);
+        if (!s_timer) s_timer = lv_timer_create(status_timer_cb, 250, NULL);
+        return;
     }
     const char *cur = cat_get_mode_str();
     strncpy(s_prior_mode, (cur && cur[0]) ? cur : "USB", sizeof(s_prior_mode) - 1);
@@ -189,7 +226,8 @@ static void cancel_btn_cb(lv_event_t *e)
         ft8_tx_qdx_tune_stop();
         do_stop(NULL);
     } else if (s_active) {
-        cat_request_mode(s_prior_mode);
+        if (s_carrier) tune_carrier_stop();
+        else cat_request_mode(s_prior_mode);
         do_stop(NULL);  // no toast - the window is closing anyway
     }
     if (s_modal) lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);

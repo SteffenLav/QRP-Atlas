@@ -62,6 +62,8 @@ and called it "the automatic reply function", which is exactly what it is.
 
 **SWR sweep (F47, `main/swr_sweep.c`)** is not an arming call the checker matches, so it is recorded here. A person presses **Start sweep** (Tab5 or web, the web behind the TX interlock). It then keys a tune carrier once per point, at most 61 points, each at most 1.5 s (3 s safety timer), band-guarded before every key-down. **Stop**, closing the Tab5 window, or any other transmission being armed ends it. No automatic trigger.
 
+**Antenna Tune with the DiGi carrier (T251, `main/tune_carrier.c`)**, used on QMX firmware 1_04_011 and newer, where the radio's own Tune gives no RF. A person presses **Start Tune** (Tab5 or web, the web behind the TX interlock). It keys one 1500 Hz carrier at about 1 W, band-guarded before every key-down, for at most 60 s. If the radio's SWR protection stops the RF, it keys again inside the same 60 s. **Stop**, a moved dial, or any other transmission being armed ends it. The SWR sweep uses the same carrier on that firmware. No automatic trigger.
+
 ## Reading this honestly
 
 - ⛔ **DO NOT WRITE THE TOTALS HERE.** This line read "Six of eleven sites"

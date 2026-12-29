@@ -4,6 +4,8 @@
 //  - FA is ignored while the radio is in Tune. So every point is: set the dial
 //    in receive, read it back, key, read, unkey.
 //  - the first PC;SW; answer after MD8 is junk (PC00); valid from ~150 ms.
+//  - on newer firmware MD8 gives no RF. tune_carrier.c makes the carrier there:
+//    one low-power session for the whole sweep, the dial 1500 Hz below the point.
 //  - SWR 1.20 on the load read 1.07..1.35 sample by sample. Take a median.
 
 #include "swr_sweep.h"
@@ -25,6 +27,7 @@
 #include "feat/sstv_tx.h"
 #include "wspr_tx.h"
 #include "storage/settings.h"
+#include "tune_carrier.h"
 #include "tx_band_guard.h"
 #include "ui/ui.h"
 #include "util/bandplan.h"
@@ -41,7 +44,7 @@ static const char *TAG = "swrsweep";
 #define MAX_EMPTY       3       /* points with no reading before giving up */
 #define SAFETY_US       3000000
 
-typedef enum { P_IDLE, P_SET, P_VERIFY, P_SAMPLE, P_UNKEY } phase_t;
+typedef enum { P_IDLE, P_PREP, P_SET, P_VERIFY, P_SAMPLE, P_UNKEY } phase_t;
 
 static portMUX_TYPE       s_mux = portMUX_INITIALIZER_UNLOCKED;
 static swr_sweep_t        s_pub;            /* what the screens read */
@@ -52,6 +55,7 @@ static float              s_smp[SAMPLES];
 static int                s_nsmp, s_empty;
 static bool               s_asked;          /* PC;SW; sent for this key-down */
 static uint32_t           s_orig_hz;
+static bool               s_carrier;        /* tune_carrier.c, not MD8; */
 static bool               s_was_muted;      /* speaker, before the sweep */
 static char               s_prior_mode[8] = "USB";
 static swr_sweep_state_t  s_end_state;
@@ -273,6 +277,10 @@ bool swr_sweep_start(uint32_t first_hz, uint32_t last_hz, uint32_t step_hz,
     }
     if (!tx_band_guard_allows(first_hz, last_hz, "SWR sweep", err, err_len))
         return false;
+    const bool carrier = tune_carrier_needed();
+    if (carrier && !tune_carrier_start("SWR sweep", first_hz, false, SAFETY_US / 1000, err, err_len))
+        return false;
+    s_carrier = carrier;
 
     portENTER_CRITICAL(&s_mux);
     const uint32_t seq = s_pub.seq + 1;
@@ -313,6 +321,12 @@ bool swr_sweep_tune_to(uint32_t freq_hz)
 
 static void unkey(void)
 {
+    if (s_carrier) {
+        tune_carrier_key(false);
+        esp_timer_stop(s_safety);
+        s_pub.keyed = false;
+        return;
+    }
     cat_request_mode(s_prior_mode);
     esp_timer_stop(s_safety);
     ui_update_mode(s_prior_mode);
@@ -324,7 +338,8 @@ static void safety_cb(void *arg)
 {
     (void)arg;
     ESP_LOGE(TAG, "safety timeout - unkeying");
-    cat_request_mode(s_prior_mode);
+    if (s_carrier) tune_carrier_stop();
+    else cat_request_mode(s_prior_mode);
     s_stop_req = true;
 }
 
@@ -368,7 +383,7 @@ static void tick(lv_timer_t *t)
         /* The receiver between two carriers is only bursts of noise. */
         s_was_muted = rx_audio_is_muted();
         rx_audio_set_muted(true);
-        enter(P_SET);
+        enter(s_carrier ? P_PREP : P_SET);
     }
     if (s_phase == P_IDLE) return;
 
@@ -381,6 +396,8 @@ static void tick(lv_timer_t *t)
             enter(P_SET);
             return;
         }
+        /* The mode and the PA voltage go back before the dial does. */
+        if (s_carrier && tune_carrier_active()) { tune_carrier_stop(); return; }
         if (s_orig_hz && cat_is_ready() && !cat_user_pause_active())
             cat_set_frequency_forced(s_orig_hz);
         rx_audio_set_muted(s_was_muted);
@@ -395,23 +412,35 @@ static void tick(lv_timer_t *t)
     if (s_stop_req) { finish(SWR_SWEEP_STOPPED, NULL); return; }
     const char *why = blocked_reason();
     if (why) { finish(SWR_SWEEP_FAILED, why); return; }
+    const tune_carrier_state_t car = tune_carrier_state();
+    if (s_carrier && (car == TUNE_CAR_OFF || car == TUNE_CAR_CLOSING)) {
+        const char *cerr = tune_carrier_error();
+        finish(SWR_SWEEP_FAILED, cerr[0] ? cerr : "The tune carrier stopped.");
+        return;
+    }
+    /* The carrier is on the point itself: MD8 on the dial, DiGi above it. */
+    const uint32_t offs = s_carrier ? TUNE_CARRIER_TONE_HZ : 0;
 
     switch (s_phase) {
+    case P_PREP:
+        if (car == TUNE_CAR_READY) enter(P_SET);
+        break;
+
     case P_SET:
-        cat_set_frequency_forced(f);
+        cat_set_frequency_forced(f - offs);
         enter(P_VERIFY);
         break;
 
     case P_VERIFY: {
         if (ms < QSY_WAIT_MS) break;
         const uint32_t d = cat_get_frequency();
-        if (d != f) {
+        if (d != f - offs) {
             if (ms > QSY_GIVE_UP_MS)
                 finish(SWR_SWEEP_FAILED, "The radio did not take the frequency.");
             break;
         }
         char gerr[sizeof s_pub.msg];
-        if (!tx_band_guard_allows(d, d, "SWR sweep", gerr, sizeof gerr)) {
+        if (!tx_band_guard_allows(d + offs, d + offs, "SWR sweep", gerr, sizeof gerr)) {
             finish(SWR_SWEEP_FAILED, gerr);
             break;
         }
@@ -419,8 +448,12 @@ static void tick(lv_timer_t *t)
         s_asked = false;
         s_pub.keyed = true;
         esp_timer_start_once(s_safety, SAFETY_US);
-        cat_request_mode("TUNE");
-        ui_update_mode("TUNE");
+        if (s_carrier) {
+            tune_carrier_key(true);
+        } else {
+            cat_request_mode("TUNE");
+            ui_update_mode("TUNE");
+        }
         enter(P_SAMPLE);
         break;
     }

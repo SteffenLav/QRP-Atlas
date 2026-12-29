@@ -9198,6 +9198,8 @@ function tuneAntSync(s) {
      drift out of step with /api/status - including when this page is opened
      while a tune started somewhere else is already running. */
   panel.hidden = !s.tune;
+  if (s.tune) document.getElementById("tune-panel-head").textContent =
+    s.tune.prep ? "ANTENNA TUNE \u2014 PREPARING" : "\u26A0 ANTENNA TUNE \u2014 TRANSMITTING";
 }
 /* Stopping from the panel is the SAME command the menu item sends - one path,
    so the two controls cannot end up disagreeing about how a tune is stopped.
