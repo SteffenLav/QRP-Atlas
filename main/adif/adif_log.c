@@ -2032,7 +2032,11 @@ static int import_update_guarded(const char *adif_text, adif_import_result_t *re
 static bool admit_rewrite(size_t need, const char *what)
 {
     spiffs_guard_take();
-    if (spiffs_guard_reserve(need)) return true;
+    // A file takes more flash than its bytes (page headers + index pages), and
+    // above about 175 KB that is more than the guard's margin: rewrites were admitted
+    // and then ran out part way (host replay 2026-12-29, 15 cases; the log
+    // itself is not touched by that). With 1/24 extra: none.
+    if (spiffs_guard_reserve(need + need / 24)) return true;
     spiffs_guard_give();
     ESP_LOGE(TAG, "%s refused - the log storage cannot take %u B now; log unchanged",
              what, (unsigned)need);
