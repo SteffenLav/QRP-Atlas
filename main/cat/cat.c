@@ -2785,9 +2785,12 @@ static bool practice_service(void)
         }
         s_prac_release_warned = false;
         s_prac_retry_us = 0;
-        ui_toast(s_prac == PRAC_ON
-                 ? "QMX is in Practice mode - its paddle sends no RF"
-                 : "QMX Practice mode NOT set - its paddle can still transmit");
+        /* Red frame and a long dwell (operator, 2026-12-29: the 1.5 s toast was
+         * gone too soon). Any press closes it. */
+        if (s_prac == PRAC_ON)
+            ui_toast_alert_ms("QMX is in Practice mode - its paddle sends no RF", 8000);
+        else
+            ui_toast_alert_ms("QMX Practice mode NOT set - its paddle can still transmit", 15000);
         return true;
     }
 
@@ -2799,7 +2802,7 @@ static bool practice_service(void)
     } else {
         s_prac_retry_us = esp_timer_get_time() + PRAC_RETRY_US;
         if (!s_prac_release_warned)
-            ui_toast("QMX may still be in Practice mode (P) - see its CW Keyer menu");
+            ui_toast_alert_ms("QMX may still be in Practice mode (P) - see its CW Keyer menu", 15000);
         s_prac_release_warned = true;
     }
     s_prac = PRAC_IDLE;
