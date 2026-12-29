@@ -72,6 +72,26 @@ All six need a version gate. `cat_qmx_fw_at_least()` already exists (it parses t
 **The dev bench is already on `1_04_004`**, so BD/BN/BU/UI/SR can be exercised today; GP
 wants 005 or later.
 
+### 2026-12-29: 1_05_001 (stable, 26-Dec-2026) - READ, NOT TESTED (T258)
+
+- The CAT manual 1_05_000 adds one command to 1_04_004: `VS;` (supply voltage in
+  hundredths of a volt). No command that we use is removed or changed.
+- 1_04_012 lists "DiGi mode always reported insufficient audio" as fixed. That fits
+  our 1_04_011 fault (no RF on FT8). That it is the same fault is a hypothesis.
+- 1_04_012 and 1_04_015 fix the frozen Tune SWR display and Tune SWR without RF.
+- Hans says the conflict between SWR over CAT and SWR on the LCD is NOT fixed (issue 39).
+- Our risk: the new "Power output" setting (default 5 W) and PA Calibration. We set
+  power with `MMProtection|Max. PA voltage`. The manual says that Max. PA voltage
+  still limits the power, and that PA Calibration must be run after the update.
+  Measure that our power calibration and the WSPR limit still work.
+- Baseline from the PC QMX+ on 1_04_010, read over CAT: Max. PA voltage 11.5,
+  USB serial ports 2, GPS source QMX+ Internal, Practice mode OFF, Semi QSK OFF,
+  CW passband 300, CW center 700, SSB Filter RX 3200, Band[0] 160 at 1838100.
+  `MMSSB|Bandwidth;` answers `?;` there. Compare after the update.
+
+Test on 1_05_001 with a dummy load: menu paths above, Calibrate Power, FT8 power
+and SWR, WSPR power limit, Tune, CW `KY`, Practice mode, SSB, Radio Menus, IQ.
+
 ### ⛔ 2026-09-20: WE SUPPORT UP TO 1_04_010. 1_04_011 IS NOT APPROVED.
 
 Operator's call, on the strength of the QRP Labs group thread the morning after
