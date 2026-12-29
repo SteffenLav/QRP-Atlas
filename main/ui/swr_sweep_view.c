@@ -7,6 +7,8 @@
 #include "lvgl.h"
 
 #include "cat/cat.h"
+#include "feat/olivia_mode.h"
+#include "ui_mode.h"
 #include "storage/settings.h"
 #include "swr_sweep.h"
 #include "ui.h"
@@ -275,6 +277,16 @@ static void follow_sweep(void)
     if (band >= 0) set_range(band, SWR_RANGE_CUSTOM, s_s.lo_hz, s_s.hi_hz);
 }
 
+/* The page the window was opened over. A sweep started from the web opens this
+ * window with nobody at the Tab5 to press Close, so a later page change (also
+ * from the web) must close it: it stayed on top of the new page (2026-12-29). */
+static int s_open_page = -1;
+
+static int page_now(void)
+{
+    return (int)ui_mode_get() * 16 + (int)rtty_variant();
+}
+
 static void timer_cb(lv_timer_t *t)
 {
     (void)t;
@@ -283,9 +295,14 @@ static void timer_cb(lv_timer_t *t)
         s_seen_seq = s_s.seq;
         s_sel = -1;
         follow_sweep();
+        s_open_page = page_now();
         lv_obj_clear_flag(s_root, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(s_root);
     }
+    /* Never while it sweeps: the window is where the Tab5 can stop it. */
+    if (!lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN) && !swr_sweep_running()
+        && page_now() != s_open_page)
+        lv_obj_add_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     if (!lv_obj_has_flag(s_root, LV_OBJ_FLAG_HIDDEN)) refresh();
 }
 
@@ -529,6 +546,7 @@ void swr_sweep_view_show(void)
     if (cur >= 0 && cur != s_band)
         set_range(cur, s_range == SWR_RANGE_CUSTOM ? SWR_RANGE_ALL : s_range, 0, 0);
     else if (s_band < 0) set_range(0, SWR_RANGE_ALL, 0, 0);
+    s_open_page = page_now();
     lv_obj_clear_flag(s_root, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_root);
     refresh();
