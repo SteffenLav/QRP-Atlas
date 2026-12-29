@@ -265,19 +265,25 @@ bool adif_log_extract_field(const char *line, const char *field,
     return true;
 }
 
+#define ADIF_RECORD_MAX_BYTES 1024   // longest record, with its newline
+
 // Scan the ADIF file and populate s_count + s_worked cache.
 static void load_from_file(void)
 {
     FILE *f = fopen(FILE_PATH, "r");
     if (!f) return;
 
-    char line[512];
+    // A whole record, up to the longest there is. At 512 a longer one was read in
+    // two pieces and its station never read as worked before (T259). On the heap:
+    // several tasks come through here and some have small stacks.
+    char *line = malloc(ADIF_RECORD_MAX_BYTES);   // must load even with PSRAM full
+    if (!line) { ESP_LOGE(TAG, "no memory to read the log"); fclose(f); return; }
     int  count = 0;
     bool first = true;
 
     // One record per line, terminated by <EOR>. Extract CALL + BAND together
     // and cache the pair (the header line has no <EOR> and is skipped).
-    while (fgets(line, sizeof(line), f)) {
+    while (fgets(line, ADIF_RECORD_MAX_BYTES, f)) {
         if (first) {
             // The header line says how much of this log is on the card.
             first = false;
@@ -297,6 +303,7 @@ static void load_from_file(void)
         }
     }
 
+    free(line);
     fclose(f);
     s_count = count;
     ESP_LOGI(TAG, "Loaded %d QSOs from ADIF log", s_count);
@@ -821,7 +828,6 @@ static void write_record(FILE *f, const adif_qso_t *qso)
 // and friends) and the rest are short fixed fields. Reserved as the bound,
 // not the actual length, because the record is formatted straight into the
 // stream.
-#define ADIF_RECORD_MAX_BYTES 1024
 
 // The size the log had before an append that FAILED after its reserve check
 // passed, or -1. While set, the file may end in a fragment of an unwritten
@@ -1377,11 +1383,14 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
         if (rec < 0) { fputs(line, out); rec = 0; continue; }   /* header */
         if (rec != idx) { fputs(line, out); rec++; continue; }
 
-        /* Rebuild this one record: copy it, dropping any existing instance of
-         * the field, then append the new one before <EOR>. Working on a copy
-         * keeps the parse simple and the original intact if anything fails. */
+        /* Rebuild this one record: the new value takes the old one's PLACE; a
+         * field the record did not have goes before <EOR>. It used to move every
+         * edited field to the end. Several readers hold a record in 512 bytes, so
+         * after a callsign edit in a long record they no longer found the CALL and
+         * refused every later edit (T259, found after Gyula HA3HZ's report). */
         char rebuilt[1024];
         size_t o = 0;
+        bool placed = !(value && value[0]);
         const char *p = line;
         while (*p) {
             if (*p == '<' && strncasecmp(p, open_tag, flen + 2) == 0) {
@@ -1392,6 +1401,13 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
                 if (!gt || vlen < 0) break;            /* malformed - bail out */
                 p = gt + 1 + vlen;
                 while (*p == ' ') p++;                 /* and its separator */
+                if (!placed) {
+                    int w = snprintf(rebuilt + o, sizeof(rebuilt) - o, "<%s:%u>%s ",
+                                     field, (unsigned)strlen(value), value);
+                    if (w < 0 || (size_t)w >= sizeof(rebuilt) - o) break;
+                    o += (size_t)w;
+                    placed = true;
+                }
                 continue;
             }
             if (o + 1 >= sizeof(rebuilt)) break;
@@ -1406,7 +1422,7 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
         *eor = '\0';
 
         char newrec[1200];
-        if (value && value[0]) {
+        if (!placed) {
             snprintf(newrec, sizeof(newrec), "%s<%s:%u>%s <EOR>\n",
                      rebuilt, field, (unsigned)strlen(value), value);
         } else {
@@ -1784,7 +1800,9 @@ static int import_ex_admitted(const char *adif_text, adif_import_result_t *res)
     if (existing) {
         FILE *rf = fopen(FILE_PATH, "r");
         if (rf) {
-            char line[512];
+            // Whole records: at 512 a longer one was not seen here, so importing
+            // the same file again logged it twice (T259). One import at a time.
+            static EXT_RAM_BSS_ATTR char line[ADIF_RECORD_MAX_BYTES];
             while (n_existing < cap && fgets(line, sizeof(line), rf)) {
                 if (!strstr(line, "<EOR>")) continue;
                 key_t *k = &existing[n_existing];

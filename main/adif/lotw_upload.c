@@ -3,6 +3,7 @@
 // cert/key storage on SPIFFS, mbedtls RSA-SHA1 signing, gzip container,
 // multipart POST, and the batch/cursor logic.
 
+#include "esp_attr.h"   // EXT_RAM_BSS_ATTR
 #include "file_commit.h"
 #include "spiffs_guard.h"
 #include "lotw_upload.h"
@@ -276,7 +277,7 @@ typedef struct {
 // past it instead of wedging the batch forever.
 static int fill_rec(int idx, lotw_rec_t *r)
 {
-    char line[512];
+    static EXT_RAM_BSS_ATTR char line[1024];   // upload task only; a whole record (T259)
     if (!adif_log_get_record(idx, line, sizeof line))
         return 0;
     char date[12] = "", tim[8] = "";

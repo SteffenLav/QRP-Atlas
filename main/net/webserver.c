@@ -6267,7 +6267,10 @@ static esp_err_t adif_delete_handler(httpd_req_t *req)
     call[o] = '\0';
 
     int idx = atoi(idx_s);
-    char line[512], rec_call[24] = "";
+    /* The longest record there is: at 512 a CALL further back was not found and
+     * the record could be neither edited nor deleted (T259). httpd task only. */
+    static EXT_RAM_BSS_ATTR char line[1024];
+    char rec_call[24] = "";
     if (idx < 0 || !adif_log_get_record(idx, line, sizeof(line)) ||
         !adif_log_extract_field(line, "CALL", rec_call, sizeof(rec_call)) ||
         strcmp(rec_call, call) != 0) {
@@ -6505,7 +6508,10 @@ static esp_err_t adif_edit_handler(httpd_req_t *req)
         }
     }
     int idx = atoi(idx_s);
-    char line[512], rec_call[24] = "";
+    /* The longest record there is: at 512 a CALL further back was not found and
+     * the record could be neither edited nor deleted (T259). httpd task only. */
+    static EXT_RAM_BSS_ATTR char line[1024];
+    char rec_call[24] = "";
     if (idx < 0 || !adif_log_get_record(idx, line, sizeof(line)) ||
         !adif_log_extract_field(line, "CALL", rec_call, sizeof(rec_call)) ||
         strcmp(rec_call, call) != 0) {

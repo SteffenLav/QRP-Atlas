@@ -12,6 +12,7 @@
 // (eqsl_uploaded_n) rather than per-record state, since adif_log.c only ever
 // appends - anything before that offset was uploaded by an earlier run.
 
+#include "esp_attr.h"   // EXT_RAM_BSS_ATTR
 #include "eqsl_upload.h"
 #include "adif_log.h"
 #include "settings.h"
@@ -200,7 +201,7 @@ bool eqsl_upload_pending(eqsl_upload_result_t *result)
         int batch_n = 0;
         uint32_t idx = n;
         for (; (int)idx < total && batch_n < EQSL_BATCH_MAX; idx++) {
-            char rec[512];
+            static EXT_RAM_BSS_ATTR char rec[1024];   // a whole record (T259)
             if (!adif_log_get_record((int)idx, rec, sizeof(rec))) break;
             int rec_len = (int)strlen(rec);
             if (blob_len + rec_len + 2 >= EQSL_RAW_CAP) break;  // batch full

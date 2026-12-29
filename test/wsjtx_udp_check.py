@@ -31,4 +31,12 @@ while pos < len(data):
     seen.append(kind)
     print(kind, fields)
 assert seen == [0, 1, 2, 12], seen
+# The tag lengths must be right: a reader that trusts them walked over <EOH>
+# after the rename, when "QRP-Atlas" still had the old name's length 14.
+import re
+text, at, tags = fields[0], 0, []
+while (m := re.compile(r"<(\w+)(?::(\d+))?>").search(text, at)):
+    tags.append(m[1])
+    at = m.end() + int(m[2] or 0)
+assert tags == ["adif_ver", "programid", "EOH", "CALL", "MODE", "EOR"], tags
 print("OK")

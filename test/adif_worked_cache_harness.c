@@ -361,6 +361,43 @@ static void test_activation_count_cache(void)
     expect("cleared log counts none",     adif_log_count_activation("US-0001"), 0);
 }
 
+/* T259: a record over 512 bytes. It must count once, read as worked before,
+ * stay editable after a callsign edit, and not be imported a second time. */
+static void test_long_record(void)
+{
+    printf("a record over 512 bytes\n");
+    char pad[401], rec[1024], line[1024], call[24];
+    memset(pad, 'x', 400); pad[400] = 0;
+    snprintf(rec, sizeof rec, "<NOTES:400>%s <COMMENT:60>%.60s <STATION_CALLSIGN:5>HA3HZ "
+             "<CALL:5>K1ABC <BAND:3>20M <MODE:3>FT8 <QSO_DATE:8>20261229 <TIME_ON:6>120000 <EOR>\n",
+             pad, pad);
+    FILE *f = fopen(s_log, "wb");
+    fprintf(f, "<ADIF_VER:5>3.1.4 <PROGRAMID:9>QRP-Atlas <EOH>\n%s", rec);
+    fclose(f);
+    adif_log_init();
+    expect("over 512 bytes", strlen(rec) > 512, 1);
+    expect("count", adif_log_count(), 1);
+    expect("reads as worked", adif_log_contains_call_on_band("K1ABC", 14074000), 1);
+    adif_import_result_t r;
+    adif_log_import_ex(rec, &r);
+    expect("the same record is not imported again", adif_log_count(), 1);
+
+    fresh(3);
+    make_call(call, 1);
+    adif_log_get_record(1, line, sizeof line);
+    char *before = strstr(line, "<BAND:");
+    expect("CALL is first before the edit", before > line, 1);
+    expect("edit the callsign", adif_log_set_field(1, "CALL", "DL1ABC"), 1);
+    adif_log_get_record(1, line, sizeof line);
+    expect("CALL keeps its place", strncmp(line, "<CALL:6>DL1ABC <BAND:", 21), 0);
+    expect("a new field is added", adif_log_set_field(1, "NOTES", "x"), 1);
+    adif_log_get_record(1, line, sizeof line);
+    expect("at the end", strstr(line, "<NOTES:1>x <EOR>") != NULL, 1);
+    expect("an empty value removes it", adif_log_set_field(1, "NOTES", ""), 1);
+    adif_log_get_record(1, line, sizeof line);
+    expect("gone", strstr(line, "NOTES") == NULL, 1);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s",
@@ -392,6 +429,7 @@ int main(int argc, char **argv)
     test_no_false_positives();
     test_lock_balance();
     test_activation_count_cache();
+    test_long_record();
 
     printf("\n%s\n", fails ? "FAILURES" : "all passed");
     return fails ? 1 : 0;
