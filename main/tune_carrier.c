@@ -46,12 +46,13 @@ static uint16_t      s_restore_x10;      /* 0 = the voltage was not changed */
 static portMUX_TYPE  s_mux = portMUX_INITIALIZER_UNLOCKED;
 
 /* MD8; is proven on 1_04_004 to 1_04_010 and stays in use there. It gives no
- * RF on 1_05_001 (measured) and on 1_04_017 (issue 39). 1_04_011 to 1_04_016
+ * RF on 1_05_001 (measured) and on 1_04_017 (issue 39). 1_04_012 to 1_04_016
  * are not tested; the radio's own change list has Tune faults in 012 and 015,
- * so they use this carrier too. */
+ * so they use this carrier too. Not 1_04_011: TX; + TA gives no RF there
+ * (measured 2026-09-20, docs/qmx-1_04-cat-comparison.md). */
 bool tune_carrier_needed(void)
 {
-    return !cat_is_qdx() && cat_qmx_fw_at_least(1, 4, 11);
+    return !cat_is_qdx() && cat_qmx_fw_at_least(1, 4, 12);
 }
 
 tune_carrier_state_t tune_carrier_state(void) { return s_state; }

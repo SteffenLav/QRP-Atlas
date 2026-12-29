@@ -36,7 +36,7 @@ The radio's own firmware must be **1.03.002 or newer**. Read the version on the 
 
 ![Cables between the Tab5 and a QMX+](../img/connect-qmx-plus.png)
 
-Do not use **1.04.011**. On **1.05.001**, Antenna Tune and the SWR sweep do not work. See [Quick Start](../quick-start.md).
+Do not use **1.04.011**. On **1.05.001**, Antenna Tune and the SWR sweep need a Tab5 firmware newer than v2.5.0. See [Quick Start](../quick-start.md).
 
 A QMX covers the bands it was built for. A QMX+ covers 160 m to 6 m.
 

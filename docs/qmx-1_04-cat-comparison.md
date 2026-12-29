@@ -115,6 +115,13 @@ the SWR latch (`SR0;`). Not tested: Tune started on the radio itself; other band
 Issue 39 (1_04_017) shows the same `PC00;` and empty `SW;`.
 `TX;` + `TA1500;` gives a normal carrier, so it can replace `MD8;` for a tune.
 
+**Fixed in our firmware (T251, `main/tune_carrier.c`), tested on bench1 with 9d7c2919**,
+1_05_001, 20 m, dummy load: Tune from the web, the Tab5 and the FT8 page 1.0 W, SWR 1.16;
+60 s limit; stop while preparing; sweep 15/15 points SWR 1.16-1.17 in 36 s. The mode and
+Max. PA voltage (8.0 V) came back each time. The radio ignores `FA` while it transmits.
+Used from 1_04_012: 1_04_011 gives no RF on `TX;`/`TA`. Versions 1_04_012 to 1_04_017
+are not tested here. A reset during a tune and a bad antenna are not tested either.
+
 ### ⛔ 2026-09-20: WE SUPPORT UP TO 1_04_010. 1_04_011 IS NOT APPROVED.
 
 Operator's call, on the strength of the QRP Labs group thread the morning after
