@@ -25,5 +25,9 @@ bool qmx_term_view_is_open(void);
 // so the caller can fall through to its normal handling.
 bool qmx_term_view_key(const char *token);
 
+// Mouse wheel clicks, positive = up, as arrow keys to the radio. Returns true
+// while this screen is up, whether or not a key was sent.
+bool qmx_term_view_wheel(int clicks);
+
 // DEV ONLY: show/hide the on-screen keyboard (see the .c for why).
 void qmx_term_view_set_keyboard(bool shown);

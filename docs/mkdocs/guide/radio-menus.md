@@ -81,6 +81,8 @@ the failure happens rather than in a message that disappears. *(Michael KZ4LY)*
 
     Or open it without touching the screen at all: **Ctrl+R**.
 
+    With a mouse, see [Mouse and touch](#mouse-and-touch).
+
 === "In the browser"
 
     **Radio ▸ Radio menus**
@@ -88,6 +90,19 @@ the failure happens rather than in a message that disappears. *(Michael KZ4LY)*
     The on-screen buttons work, and so does your actual keyboard — arrow keys,
     Enter, Esc, and typing. For entering a value into a menu field, the keyboard
     is much the faster route.
+
+#### Mouse and touch
+
+The same on the Tab5 and in the browser. The arrows and **Enter** work as before.
+
+- The **wheel** is **▲ ▼**: it moves the highlight.
+- **Click a line** to open it. The Tab5 moves the highlight to that line and presses
+  Enter there. A tap with a finger does the same.
+- **Click a setting** to select its value. Then type, or use **◀ ▶**.
+- **Click *Ctrl-Q: Quit*** at the bottom of a page to go back.
+- Lines that transmit or reset need **two clicks**: the first selects, the second starts.
+  These are *SWR sweep*, *LPF sweep*, *PA mod. test*, *SSB Calibration*, *Diagnostics*,
+  *Transmitter test*, *Factory reset* and *Update firmware*.
 
 The radio's menus **cascade**: opening a submenu draws a new box over the top of
 the one you came from, so you can see the path you took. The highlighted row is

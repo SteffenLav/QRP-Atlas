@@ -9655,6 +9655,9 @@ static void mouse_timer_cb(lv_timer_t *t)
     int clicks = hid_cursor_take_wheel();
     if (!clicks) return;
 
+    // Radio menus cover the whole screen, and there the wheel is the arrow keys.
+    if (qmx_term_view_wheel(clicks)) return;
+
     // Over the panadapter, the wheel is a tuning knob (Roy KI0ER, John Dusek).
     // Tried before the scroll search on purpose: the spectrum and waterfall are
     // not scrollable, so scrolling would find some ancestor and move the page

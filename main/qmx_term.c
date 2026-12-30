@@ -990,6 +990,274 @@ bool qmx_term_select(const char *label)
     return ok;
 }
 
+/* ---- point at a line (operator, 2026-12-30: "mouse wheel up and down and
+ * point for Enter") ----
+ *
+ * The radio's menus know nothing but keys. So a click on a line is: read the
+ * screen, step the highlight to that line one key at a time, and press Enter
+ * only when the highlight is seen on the line that was clicked. Whenever the
+ * screen does not do what is expected, it stops and presses nothing. */
+
+typedef struct {
+    int  r, c0, c1;            /* the highlight: its row and columns [c0, c1) */
+    int  top, bottom, l, rt;   /* inside of the open box, borders not included */
+    int  title_r;              /* the box's title row, -1 = the QDX main menu */
+    bool table;                /* Band configuration: one column per band */
+} menu_sel_t;
+
+static bool cell_rev(int r, int c)
+{
+    return s_scr->cell[r][c].reverse && s_scr->cell[r][c].ch != ' ';
+}
+
+/* The text of row r, columns [a, b), without the blanks around it. Lock held. */
+static void cell_text(int r, int a, int b, char *out, size_t n)
+{
+    size_t o = 0;
+    while (a < b && s_scr->cell[r][a].ch == ' ') a++;
+    while (b > a && s_scr->cell[r][b - 1].ch == ' ') b--;
+    for (int c = a; c < b && o + 1 < n; c++) out[o++] = s_scr->cell[r][c].ch;
+    out[o] = '\0';
+}
+
+/* The highlight of the box that is open NOW. find_selected_row() takes the first
+ * reversed row on the screen, and that is not enough here: a QDX keeps its main
+ * menu row reversed beside the Configuration box, so it can be the parent's. */
+static bool read_menu(menu_sel_t *m)
+{
+    if (!s_scr || xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return false;
+    char txt[ANSI_COLS + 1];
+    int  tc = -1;
+    memset(m, 0, sizeof(*m));
+    m->r = m->title_r = -1;
+
+    /* The deepest box has the lowest title. "Ctrl-Q = Quit" sits reversed in a
+     * bottom border and is not a title. */
+    for (int r = 0; r < ANSI_ROWS; r++) {
+        if (!row_is_box_border(r)) continue;
+        for (int c = 0; c < ANSI_COLS; c++) {
+            if (!cell_rev(r, c)) continue;
+            int e = c;
+            while (e < ANSI_COLS && s_scr->cell[r][e].reverse) e++;
+            cell_text(r, c, e, txt, sizeof(txt));
+            if (strncmp(txt, "Ctrl-Q", 6)) {
+                m->title_r = r;
+                tc = c;
+                m->table = strstr(txt, "Band conf") != NULL;
+            }
+            c = e;
+        }
+    }
+
+    if (m->title_r >= 0) {
+        int a = tc - 1, b = tc;
+        while (a > 0 && (s_scr->cell[m->title_r][a].ch == '-' ||
+                         s_scr->cell[m->title_r][a].ch == ' ')) a--;
+        while (b < ANSI_COLS && s_scr->cell[m->title_r][b].reverse) b++;
+        while (b < ANSI_COLS && s_scr->cell[m->title_r][b].ch == '-') b++;
+        m->l = a + 1;
+        m->rt = b;
+        m->top = m->title_r + 1;
+        m->bottom = m->top;
+        /* A row outside the box has something other than its left wall there. */
+        while (m->bottom < ANSI_ROWS && s_scr->cell[m->bottom][a].ch == '|') m->bottom++;
+    } else if (s_qdx) {
+        /* The QDX main menu has no box: it is the block of lines that ends with
+         * "Exit terminal". Without that line this is no menu. */
+        int last = -1;
+        for (int r = 0; r < ANSI_ROWS; r++) {
+            cell_text(r, 0, ANSI_COLS, txt, sizeof(txt));
+            if (!strcmp(txt, "Exit terminal")) last = r;
+        }
+        if (last < 0) { xSemaphoreGive(s_scr_lock); return false; }
+        m->bottom = last + 1;
+        m->top = last;
+        while (m->top > 0) {
+            cell_text(m->top - 1, 0, ANSI_COLS, txt, sizeof(txt));
+            if (!txt[0]) break;
+            m->top--;
+        }
+        m->l = 0;
+        m->rt = ANSI_COLS;
+    } else {
+        xSemaphoreGive(s_scr_lock);
+        return false;
+    }
+
+    for (int r = m->top; r < m->bottom && m->r < 0; r++)
+        for (int c = m->l; c < m->rt; c++)
+            if (cell_rev(r, c)) {
+                m->r = r;
+                m->c0 = c;
+                while (c < m->rt && s_scr->cell[r][c].reverse) c++;
+                m->c1 = c;
+                break;
+            }
+    xSemaphoreGive(s_scr_lock);
+    return m->r >= 0;
+}
+
+/* Send one arrow and wait until the highlight of the same box is seen somewhere
+ * else. False when it did not move. Faster than key_settle(), which waits 300 ms
+ * of quiet after each key: too slow for a walk of a dozen rows. */
+static bool step_menu(const char *arrow, menu_sel_t *m)
+{
+    const menu_sel_t was = *m;
+    if (!tx(arrow, 3)) return false;
+    int64_t end = esp_timer_get_time() + 1200000;
+    while (esp_timer_get_time() < end) {
+        vTaskDelay(pdMS_TO_TICKS(15));
+        menu_sel_t now;
+        if (!read_menu(&now) || now.title_r != was.title_r || now.l != was.l) continue;
+        if (now.r != was.r || now.c0 != was.c0) { *m = now; return true; }
+    }
+    return false;
+}
+
+static bool sel_is_number(const menu_sel_t *m)
+{
+    if (!s_scr || xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return false;
+    bool num = true;
+    for (int c = m->c0; c < m->c1 && num; c++) {
+        char ch = s_scr->cell[m->r][c].ch;
+        num = ch == ' ' || (ch >= '0' && ch <= '9');
+    }
+    xSemaphoreGive(s_scr_lock);
+    return num;
+}
+
+/* In the band table, step to the column under `col`. Only from a number: on
+ * ENABLED/DISABLED the same arrow CHANGES the value (Stan Dye KC7XE). */
+static void walk_column(menu_sel_t *m, int col)
+{
+    if (!m->table) return;
+    for (int i = 0; i < 16; i++) {
+        /* A value belongs to the column that starts at or left of it. */
+        if (!sel_is_number(m)) return;
+        if (col >= m->c0 && col < m->c0 + 8) return;
+        const int  was = m->c0, r = m->r;
+        const bool right = col > m->c0;
+        if (!step_menu(right ? "\x1b[C" : "\x1b[D", m)) return;
+        if (m->r != r || (right ? m->c0 <= was : m->c0 >= was)) return;
+    }
+}
+
+uint32_t qmx_term_row_hash(const char *text)
+{
+    size_t n = text ? strlen(text) : 0;
+    while (n && text[n - 1] == ' ') n--;
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ (uint8_t)text[i]) * 16777619u;
+    return h;
+}
+
+/* Lines where Enter transmits at once or cannot be undone. The first click only
+ * moves the highlight there; a click on the highlighted line presses Enter. A
+ * slip of the hand must not key a transmitter. The Enter key itself is as
+ * before: the operator had its refusal removed 2026-12-16. */
+static bool wants_second_click(const char *label)
+{
+    static const char *const T[] = {
+        "SWR sweep", "LPF sweep", "PA mod", "SSB Cal", "Diagnostics",
+        "Transmitter test", "Factory reset", "Update firmware",
+    };
+    for (size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++)
+        if (strcasestr(label, T[i])) return true;
+    return false;
+}
+
+static bool click_locked(int row, int col, uint32_t seen, char *err, size_t err_len)
+{
+    char line[ANSI_COLS + 1], label[ANSI_COLS + 1], now_label[ANSI_COLS + 1];
+    if (!s_scr || xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return false;
+    ansi_term_row_text(s_scr, row, line);
+    const bool on_rev = s_scr->cell[row][col].reverse;
+    xSemaphoreGive(s_scr_lock);
+
+    /* The click was aimed at the screen the operator saw. If the radio has drawn
+     * another one since (second half of a double click), it is not for this one. */
+    if (qmx_term_row_hash(line) != seen) {
+        ESP_LOGI(TAG, "click: row %d has changed since it was drawn - ignored", row);
+        return true;
+    }
+
+    /* "Ctrl-Q: Quit" at the bottom of a test page, or in a box's border. */
+    const char *q = strstr(line, "Ctrl-Q");
+    if (q && on_rev && col >= q - line && col < q - line + 13) {
+        key_settle("\x11", 1, 600);
+        return true;
+    }
+
+    menu_sel_t m;
+    if (!read_menu(&m)) return true;             /* no menu here: nothing to choose */
+    if (row < m.top || row >= m.bottom || col < m.l || col >= m.rt) {
+        snprintf(err, err_len, "That line is not in the open menu. Use Back to leave this one first.");
+        return false;
+    }
+    if (xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return false;
+    cell_text(row, m.l, m.rt, label, sizeof(label));
+    xSemaphoreGive(s_scr_lock);
+    if (!label[0]) return true;                  /* an empty line */
+
+    const bool was_here = m.r == row && (!m.table || (col >= m.c0 && col < m.c0 + 8));
+    walk_column(&m, col);
+    while (m.r != row) {
+        const int  from = m.r;
+        const bool down = row > from;
+        /* Stop when it does not come closer: a list that wraps, or a line the
+         * highlight cannot stop on (a heading). */
+        if (!step_menu(down ? "\x1b[B" : "\x1b[A", &m) ||
+            (down ? (m.r <= from || m.r > row) : (m.r >= from || m.r < row))) {
+            ESP_LOGI(TAG, "click: the highlight does not go to '%s' - no Enter", label);
+            return true;
+        }
+    }
+    walk_column(&m, col);
+
+    /* Let the radio finish, then look once more before the Enter. */
+    for (int i = 0; i < 50 && esp_timer_get_time() - s_last_rx_us < 120000; i++)
+        vTaskDelay(pdMS_TO_TICKS(20));
+    if (!read_menu(&m) || m.r != row ||
+        xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return true;
+    cell_text(row, m.l, m.rt, now_label, sizeof(now_label));
+    int first = m.l;
+    while (first < m.rt && s_scr->cell[row][first].ch == ' ') first++;
+    xSemaphoreGive(s_scr_lock);
+    if (strcmp(label, now_label)) {
+        ESP_LOGI(TAG, "click: '%s' became '%s' - no Enter", label, now_label);
+        return true;
+    }
+
+    /* A setting has its name on the left and the highlight on the value. There
+     * the click selects, and the operator types or uses the arrows; Enter is
+     * for a click on the value that is highlighted already. */
+    const bool setting = m.c0 > first + 1;
+    if (!was_here && setting) return true;
+    if (!was_here && wants_second_click(label)) {
+        snprintf(err, err_len, "%.40s: click the line again to start it.", label);
+        return false;
+    }
+    ESP_LOGI(TAG, "click: Enter on '%s'", label);
+    key_settle("\r", 1, 800);
+    return true;
+}
+
+bool qmx_term_click(int row, int col, uint32_t seen, char *err, size_t err_len)
+{
+    char none[4];
+    if (!err || !err_len) { err = none; err_len = sizeof(none); }
+    err[0] = '\0';
+    if (row < 0 || row >= ANSI_ROWS || col < 0 || col >= ANSI_COLS) return true;
+    if (!s_lock || xSemaphoreTake(s_lock, pdMS_TO_TICKS(3000)) != pdTRUE) return false;
+    bool ok = false;
+    if (s_open) {
+        s_last_activity_us = esp_timer_get_time();
+        ok = click_locked(row, col, seen, err, err_len);
+    }
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
 bool qmx_term_key_checked(const char *name, char *err, size_t err_len)
 {
     if (err && err_len) err[0] = '\0';

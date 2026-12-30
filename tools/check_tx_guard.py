@@ -101,6 +101,7 @@ WEB_TX_CALLS = [
     (re.compile(r"\btune_carrier_start\s*\("),                    "Tune DiGi carrier"),
     (re.compile(r"\bswr_sweep_start\s*\("),                       "SWR sweep"),
     (re.compile(r"\bqmx_term_key_checked\s*\("),                  "QMX terminal keystroke"),
+    (re.compile(r"\bqmx_term_click\s*\("),                        "QMX terminal click"),
 ]
 
 # Files that take input from off the device. Same set as EXTERNAL_INPUT_DIRS -

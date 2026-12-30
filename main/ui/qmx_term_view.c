@@ -89,8 +89,15 @@ static uint32_t   s_seen_seq;
  *
  * So: the UI posts a command and returns immediately. This worker owns all
  * port I/O, and the poll timer picks the result up from the screen model. */
-typedef enum { CMD_OPEN, CMD_CLOSE, CMD_KEY, CMD_GOTO_GPS } term_cmd_kind_t;
-typedef struct { term_cmd_kind_t kind; char key[12]; } term_cmd_t;
+typedef enum { CMD_OPEN, CMD_CLOSE, CMD_KEY, CMD_CLICK, CMD_GOTO_GPS } term_cmd_kind_t;
+typedef struct { term_cmd_kind_t kind; char key[12]; int8_t row, col; uint32_t seen; } term_cmd_t;
+
+/* What each row held when it was last drawn, so a click can say what it was
+ * aimed at - see qmx_term_click(). LVGL task only. */
+static uint32_t s_row_hash[ANSI_ROWS];
+/* A click is walking the menu. Further clicks and wheel steps are dropped until
+ * it is done: they were aimed at a screen that is on its way out. */
+static volatile bool s_click_busy;
 
 static QueueHandle_t s_cmdq;
 static TaskHandle_t  s_worker;
@@ -126,6 +133,13 @@ static void worker_task(void *arg)
             if (!qmx_term_key_checked(c.key, why, sizeof(why)) && why[0]) {
                 ui_toast_ms(why, 6000);
             }
+            break;
+        }
+        case CMD_CLICK: {
+            char why[128];
+            if (!qmx_term_click(c.row, c.col, c.seen, why, sizeof(why)) && why[0])
+                ui_toast_ms(why, 4000);
+            s_click_busy = false;
             break;
         }
         case CMD_GOTO_GPS:
@@ -238,6 +252,7 @@ static void repaint(void)
 
     for (int r = 0; r < ANSI_ROWS; r++) {
         ansi_term_row_text(t, r, line);
+        s_row_hash[r] = qmx_term_row_hash(line);   /* before the colours are taken out */
 
         /* Coloured cells, taken out BEFORE the row text is trimmed so the column
          * indices still line up with the cell grid. Each colour's cells go in one
@@ -633,6 +648,44 @@ bool qmx_term_view_key(const char *token)
     return true;
 }
 
+/* A click or a tap on the menu text. On release, and only when it was not a
+ * drag: a finger that slides over the screen chose nothing. */
+static void grid_cb(lv_event_t *e)
+{
+    static lv_point_t down;
+    lv_indev_t *indev = lv_event_get_indev(e);
+    if (!indev) return;
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    if (lv_event_get_code(e) == LV_EVENT_PRESSED) { down = p; return; }
+    if (LV_ABS(p.x - down.x) > ROW_H || LV_ABS(p.y - down.y) > ROW_H / 2) return;
+    if (s_status != ST_CONNECTED || s_click_busy || !s_cmdq) return;
+
+    lv_area_t a;
+    lv_obj_get_coords(s_grid, &a);
+    int row = (down.y - a.y1 + s_scroll_px) / ROW_H;
+    int col = (down.x - a.x1) / CELL_W;
+    if (row < 0 || row >= ANSI_ROWS || col < 0 || col >= ANSI_COLS) return;
+    term_cmd_t c = { .kind = CMD_CLICK, .row = (int8_t)row, .col = (int8_t)col,
+                     .seen = s_row_hash[row] };
+    s_click_busy = true;
+    if (xQueueSend(s_cmdq, &c, 0) != pdTRUE) s_click_busy = false;
+}
+
+/* The mouse wheel is the up and down arrow. Called from ui.c's wheel timer,
+ * because LVGL's pointer has no wheel. True = this screen is up and took it,
+ * so nothing behind it scrolls or tunes. */
+bool qmx_term_view_wheel(int clicks)
+{
+    if (!s_open) return false;
+    if (s_status != ST_CONNECTED || s_click_busy) return true;
+    int n = LV_ABS(clicks);
+    if (n > 3) n = 3;            /* a fast spin must not run on after the hand stops */
+    while (n-- > 0 && s_cmdq && uxQueueMessagesWaiting(s_cmdq) < 4)
+        post(CMD_KEY, clicks > 0 ? "up" : "down");
+    return true;
+}
+
 static void close_cb(lv_event_t *e) { (void)e; qmx_term_view_close(); }
 
 static lv_obj_t *make_key(lv_obj_t *parent, const char *label, const char *key,
@@ -740,6 +793,9 @@ static void build(void)
     lv_obj_set_size(s_grid, GRID_W, GRID_H);
     lv_obj_set_pos(s_grid, (LV_HOR_RES - GRID_W) / 2, HEADER_H + 4);
     lv_obj_clear_flag(s_grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(s_grid, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(s_grid, grid_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(s_grid, grid_cb, LV_EVENT_CLICKED, NULL);
 
     for (int r = 0; r < ANSI_ROWS; r++) {
         s_rows[r] = lv_label_create(s_grid);

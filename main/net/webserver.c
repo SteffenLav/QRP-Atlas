@@ -11164,7 +11164,8 @@ static esp_err_t term_get_handler(httpd_req_t *req)
     return e;
 }
 
-// POST /api/term  {"action":"open"|"close"|"key"|"text", "key":"down", "text":"12"}
+// POST /api/term  {"action":"open"|"close"|"key"|"text"|"click", "key":"down", "text":"12"}
+//   click: {"row":r,"col":c,"seen":"the row as the page shows it"}
 static esp_err_t term_post_handler(httpd_req_t *req)
 {
     char buf[256];
@@ -11200,7 +11201,7 @@ static esp_err_t term_post_handler(httpd_req_t *req)
         ok = !qmx_term_left_in_menus();
         if (!ok) err = "The radio is still in its menus, so CAT may not work. "
                        "Open and close Radio menus again, or power-cycle the radio.";
-    } else if (!strcmp(action, "key")) {
+    } else if (!strcmp(action, "key") || !strcmp(action, "click")) {
         /* ⛔ T65: a refused key is NOT "no session". Saying so would send the
          * operator power-cycling the radio over a guard doing its job. */
         /* T206: the terminal door refuses the menu rows it KNOWS transmit, by
@@ -11224,9 +11225,18 @@ static esp_err_t term_post_handler(httpd_req_t *req)
             if (rs) free(rs);
             return ESP_OK;
         }
-        const cJSON *jk = cJSON_GetObjectItem(root, "key");
-        ok = cJSON_IsString(jk) &&
-             qmx_term_key_checked(jk->valuestring, term_err, sizeof(term_err));
+        if (!strcmp(action, "click")) {
+            const cJSON *jr = cJSON_GetObjectItem(root, "row");
+            const cJSON *jc = cJSON_GetObjectItem(root, "col");
+            const cJSON *js = cJSON_GetObjectItem(root, "seen");
+            ok = cJSON_IsNumber(jr) && cJSON_IsNumber(jc) && cJSON_IsString(js) &&
+                 qmx_term_click(jr->valueint, jc->valueint,
+                                qmx_term_row_hash(js->valuestring), term_err, sizeof(term_err));
+        } else {
+            const cJSON *jk = cJSON_GetObjectItem(root, "key");
+            ok = cJSON_IsString(jk) &&
+                 qmx_term_key_checked(jk->valuestring, term_err, sizeof(term_err));
+        }
         if (!ok) err = term_err[0] ? term_err : "no session";
     } else if (!strcmp(action, "text")) {
         // Typing a value into a menu field. One character at a time through the

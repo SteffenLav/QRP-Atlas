@@ -78,6 +78,19 @@ bool qmx_term_left_in_menus(void);
  * err/err_len: optional, cleared. Returns false when there is no session. */
 bool qmx_term_key_checked(const char *name, char *err, size_t err_len);
 
+/* A click on the 80x24 screen at row/col. On a menu line it moves the highlight
+ * there, key by key with the screen read in between, and presses Enter. On a
+ * setting it selects the value; on "Ctrl-Q: Quit" it goes back. A line that
+ * transmits or resets needs a second click. `seen` is qmx_term_row_hash() of
+ * the row as the user saw it: if the radio has drawn something else there
+ * since, the click does nothing.
+ *
+ * Returns true when the click was used or had nothing to do. False with words
+ * in err when the user must know something, false without words when there is no
+ * session. Blocks up to some seconds: never call it from the LVGL task. */
+bool qmx_term_click(int row, int col, uint32_t seen, char *err, size_t err_len);
+uint32_t qmx_term_row_hash(const char *text);
+
 /* Walk to a menu item by its TEXT and select it.
  *
  * Screen-driven, exactly like the exit walk: find the row containing `label`,

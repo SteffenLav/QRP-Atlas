@@ -2577,7 +2577,7 @@
         <button id="term-close" class="btn-neutral">Close</button>
       </div>
       <div id="term-err" style="display:none; background:#2a1a1a; border:1px solid #7a2020; border-radius:6px; padding:10px 12px; margin-bottom:10px; color:#ffb0b0; line-height:1.5;"></div>
-      <pre id="term-screen" style="background:#000; border:1px solid #333; border-radius:6px; padding:10px 12px; margin:0; overflow-x:auto; color:#d8d8d8; font-family:'Consolas','DejaVu Sans Mono',monospace; font-size:15px; line-height:1.15; white-space:pre;"></pre>
+      <pre id="term-screen" style="background:#000; border:1px solid #333; border-radius:6px; padding:10px 12px; margin:0; overflow-x:auto; color:#d8d8d8; font-family:'Consolas','DejaVu Sans Mono',monospace; font-size:15px; line-height:1.15; white-space:pre; cursor:pointer;"></pre>
       <div style="margin-top:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
         <button class="bot-btn term-key" data-key="up">&#9650;</button>
         <button class="bot-btn term-key" data-key="down">&#9660;</button>
@@ -2586,7 +2586,7 @@
         <button class="bot-btn term-key" data-key="enter">Enter</button>
         <button class="bot-btn term-key" data-key="ctrl-q" title="Back out of a menu (the radio's own Ctrl-Q)">Back</button>
         <button class="bot-btn term-key" data-key="bksp" title="Backspace (0x08). In a numeric field the cursor sits on the rightmost digit - backspace leftward, then type the value you want">BS</button>
-        <span style="color:#888; font-size:12px; margin-left:8px;">Your keyboard works too &mdash; arrows, Enter, Esc, and typing.</span>
+        <span style="color:#888; font-size:12px; margin-left:8px;">Mouse: wheel moves, click a line to open it. Your keyboard works too &mdash; arrows, Enter, Esc, and typing.</span>
       </div>
     </div>
   </div>
@@ -15717,7 +15717,10 @@ function termRowHtml(text, revRuns, colRuns) {
   return out;
 }
 
+let termRows = [];     // the rows as shown: a click says what it was aimed at
+
 function termRender(j) {
+  termRows = j.rows || [];
   const revByRow = {}, colByRow = {};
   for (const [r, c, len] of (j.rev || [])) (revByRow[r] = revByRow[r] || []).push([c, len]);
   for (const [r, c, len, f] of (j.col || [])) (colByRow[r] = colByRow[r] || []).push([c, len, f]);
@@ -16160,6 +16163,35 @@ document.querySelectorAll(".term-key").forEach((b) => {
     setTimeout(termPoll, 120);   // the radio repaints, then we look
   });
 });
+
+/* Mouse: the wheel is the up and down arrow, a click on a line is Enter on it.
+   The firmware walks the highlight to the line and presses Enter only when it is
+   there. One request at a time: what arrives in between was aimed at a screen
+   that is on its way out. */
+let termBusy = false, termWheel = 0;
+async function termMouse(action, extra) {
+  if (!termOpen || termBusy) return;
+  termBusy = true;
+  try { termKeyResult(await termSend(action, extra)); await termPoll(); }
+  finally { termBusy = false; }
+}
+document.getElementById("term-screen").addEventListener("click", (e) => {
+  const pre = e.currentTarget, m = fit80("term-screen");
+  if (!m || String(getSelection())) return;      // marking text to copy is not a click
+  const b = pre.getBoundingClientRect();
+  const row = Math.floor((e.clientY - b.top - pre.clientTop - m.padT) / m.lineH);
+  const col = Math.floor((e.clientX - b.left - pre.clientLeft + pre.scrollLeft - m.padL) / m.cellW);
+  if (row < 0 || row >= termRows.length || col < 0 || col > 79) return;
+  termMouse("click", { row: row, col: col, seen: termRows[row] });
+});
+document.getElementById("term-modal").addEventListener("wheel", (e) => {
+  e.preventDefault();                            // the page behind must not scroll
+  termWheel += e.deltaY * (e.deltaMode ? 33 : 1);
+  if (Math.abs(termWheel) < 50) return;          // a touchpad sends many small steps
+  const key = termWheel < 0 ? "up" : "down";
+  termWheel = 0;
+  termMouse("key", { key: key });
+}, { passive: false });
 
 /* Physical keyboard, only while the modal is up. Menus are much faster to drive
    from the keys than from the on-screen buttons, and typing is the only way to
