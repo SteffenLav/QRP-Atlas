@@ -1433,7 +1433,7 @@ err = cdc_acm_host_install(NULL);
         link_task, "cat_link", 5120, NULL, 5, NULL, 1);
     if (ok != pdPASS) return ESP_FAIL;
 
-    ESP_LOGI(TAG, "CAT link task started, waiting for QMX (VID=0x%04X PID=0x%04X)",
+    ESP_LOGI(TAG, "CAT link task started, waiting for a radio (VID=0x%04X PID=0x%04X)",
              QMX_VID, QMX_PID);
     s_cat_host_up = true;
     return ESP_OK;
@@ -1467,7 +1467,7 @@ static void handle_cdc_event(const cdc_acm_host_dev_event_data_t *event, void *u
                       "watchdog still armed", event->data.error);
         break;
     case CDC_ACM_HOST_DEVICE_DISCONNECTED:
-        ESP_LOGW(TAG, "QMX disconnected");
+        ESP_LOGW(TAG, "radio disconnected");
         xEventGroupSetBits(s_evt_group, EVT_DEV_GONE);
         break;
     case CDC_ACM_HOST_SERIAL_STATE:
@@ -1985,7 +1985,7 @@ static void process_cat_message(const char *msg, size_t len)
     if (len == 2 && msg[0] == '?' && msg[1] == ';') {
         static bool warned = false;
         if (!warned) {
-            ESP_LOGW(TAG, "QMX returned ?; (one or more poll commands unsupported)");
+            ESP_LOGW(TAG, "radio returned ?; (one or more poll commands unsupported)");
             warned = true;
         }
         return;
@@ -2277,7 +2277,7 @@ static esp_err_t try_open_qmx(void)
     esp_err_t err = cdc_acm_host_open(QMX_VID, QMX_PID, 0, &cfg, &s_cdc_dev);
     if (err != ESP_OK) return err;
 
-    ESP_LOGI(TAG, "QMX CDC opened");
+    ESP_LOGI(TAG, "radio CDC opened");
 
     const cdc_acm_line_coding_t lc = {
         .dwDTERate = CAT_BAUD_RATE,
@@ -2304,13 +2304,13 @@ static esp_err_t try_open_qmx(void)
     }
 
     cdc_acm_host_set_control_line_state(s_cdc_dev, true, true);
-    ESP_LOGI(TAG, "QMX configured: %d baud, 8N1", CAT_BAUD_RATE);
+    ESP_LOGI(TAG, "radio port configured: %d baud, 8N1", CAT_BAUD_RATE);
 
     cat_tx("ID;", 3, 500);
 
     // Phase 3.1 — dump audio descriptors ONCE per session
     if (!s_audio_dumped) {
-        ESP_LOGI(TAG, "=== Dumping QMX descriptors ===");
+        ESP_LOGI(TAG, "=== Dumping radio USB descriptors ===");
         cdc_acm_host_desc_print(s_cdc_dev);
         ESP_LOGI(TAG, "=== End descriptor dump ===");
         s_audio_dumped = true;
@@ -3212,10 +3212,10 @@ static bool iq_mode_handshake(int max_attempts)
         const char *iq_on = "Q9 1;";
         esp_err_t terr = cat_tx(iq_on, 5, 200);
         if (terr == ESP_OK) {
-            ESP_LOGI(TAG, "QMX IQ mode enabled (Q9 1;) attempt %d/%d",
+            ESP_LOGI(TAG, "IQ mode enabled (Q9 1;) attempt %d/%d",
                      attempt, max_attempts);
         } else {
-            ESP_LOGW(TAG, "Failed to enable QMX IQ mode (attempt %d/%d): 0x%x",
+            ESP_LOGW(TAG, "Failed to enable IQ mode (attempt %d/%d): 0x%x",
                      attempt, max_attempts, terr);
         }
         // Readback: a successful CDC write only proves the bytes reached the
@@ -3238,16 +3238,16 @@ static bool iq_mode_handshake(int max_attempts)
                 vTaskDelay(pdMS_TO_TICKS(20));
             }
             if (s_q9_resp_len >= 3 && s_q9_resp[2] == '1') {
-                ESP_LOGI(TAG, "QMX IQ mode confirmed ON (%s) on attempt %d/%d",
+                ESP_LOGI(TAG, "IQ mode confirmed ON (%s) on attempt %d/%d",
                          s_q9_resp, attempt, max_attempts);
                 s_iq_mode_confirmed = true;
                 break;
             }
-            ESP_LOGW(TAG, "QMX IQ mode NOT confirmed (attempt %d/%d, raw='%s')",
+            ESP_LOGW(TAG, "IQ mode NOT confirmed (attempt %d/%d, raw='%s')",
                      attempt, max_attempts,
                      s_q9_resp_len ? s_q9_resp : "(no response)");
         } else {
-            ESP_LOGW(TAG, "Failed to query QMX IQ mode state (attempt %d/%d): 0x%x",
+            ESP_LOGW(TAG, "Failed to query IQ mode state (attempt %d/%d): 0x%x",
                      attempt, max_attempts, qerr);
         }
         if (attempt < max_attempts) {
@@ -3273,7 +3273,7 @@ static bool iq_mode_handshake(int max_attempts)
      * that fails IQ_RECHECK_MAX times. Meanwhile a toast says what is going on. */
     if (s_iq_rechecks_done < IQ_RECHECK_MAX) {
         s_iq_recheck_at_us = esp_timer_get_time() + IQ_RECHECK_DELAY_US;
-        ESP_LOGW(TAG, "QMX IQ mode not confirmed after %d attempts - asking again in %lld s "
+        ESP_LOGW(TAG, "IQ mode not confirmed after %d attempts - asking again in %lld s "
                  "(re-check %d/%d)", max_attempts, IQ_RECHECK_DELAY_US / 1000000,
                  s_iq_rechecks_done + 1, IQ_RECHECK_MAX);
         ui_toast_ms("Waiting for the radio to confirm I/Q mode - it is answering slowly",
@@ -3282,7 +3282,7 @@ static bool iq_mode_handshake(int max_attempts)
     }
     s_iq_recheck_at_us = 0;
     s_iq_rechecks_done = 0;
-    ESP_LOGE(TAG, "QMX IQ mode NOT confirmed after %d attempts and %d re-checks — "
+    ESP_LOGE(TAG, "IQ mode NOT confirmed after %d attempts and %d re-checks — "
              "panadapter will show mirrored/aliased spectrum; "
              "check QMX System Config IQ Mode setting or power-cycle the QMX",
              max_attempts, IQ_RECHECK_MAX);
@@ -3305,7 +3305,7 @@ static void iq_recheck(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     if (s_q9_resp_len >= 3 && s_q9_resp[2] == '1') {
-        ESP_LOGI(TAG, "QMX IQ mode confirmed ON (%s) on re-check %d/%d",
+        ESP_LOGI(TAG, "IQ mode confirmed ON (%s) on re-check %d/%d",
                  s_q9_resp, s_iq_rechecks_done, IQ_RECHECK_MAX);
         s_iq_mode_confirmed = true;
         s_iq_rechecks_done = 0;
@@ -3314,12 +3314,12 @@ static void iq_recheck(void)
         return;
     }
     if (s_q9_resp_len >= 3) {
-        ESP_LOGW(TAG, "QMX IQ mode re-check %d/%d: radio says %s - enabling again",
+        ESP_LOGW(TAG, "IQ mode re-check %d/%d: radio says %s - enabling again",
                  s_iq_rechecks_done, IQ_RECHECK_MAX, s_q9_resp);
         iq_mode_handshake(2);       /* schedules the next re-check itself if it fails */
         return;
     }
-    ESP_LOGW(TAG, "QMX IQ mode re-check %d/%d: no answer in 2 s",
+    ESP_LOGW(TAG, "IQ mode re-check %d/%d: no answer in 2 s",
              s_iq_rechecks_done, IQ_RECHECK_MAX);
     if (s_iq_rechecks_done < IQ_RECHECK_MAX) {
         s_iq_recheck_at_us = esp_timer_get_time() + IQ_RECHECK_DELAY_US;
@@ -3328,7 +3328,7 @@ static void iq_recheck(void)
         return;
     }
     s_iq_rechecks_done = 0;
-    ESP_LOGE(TAG, "QMX IQ mode NOT confirmed after %d re-checks — panadapter will show "
+    ESP_LOGE(TAG, "IQ mode NOT confirmed after %d re-checks — panadapter will show "
              "mirrored/aliased spectrum; check QMX System Config IQ Mode setting or "
              "power-cycle the QMX", IQ_RECHECK_MAX);
     ui_set_iq_mode_warning(true);
@@ -3485,7 +3485,7 @@ static void poll_task(void *arg)
         // to ~1 s per attempt, which is why it is not on the 50 ms rotation.
         if (s_pending_iq_reassert) {
             s_pending_iq_reassert = false;
-            ESP_LOGI(TAG, "re-asserting QMX IQ mode");
+            ESP_LOGI(TAG, "re-asserting IQ mode");
             iq_mode_handshake(2);
             continue;
         }
