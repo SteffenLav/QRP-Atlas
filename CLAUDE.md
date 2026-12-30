@@ -54,6 +54,7 @@ instruction. Ask, or wait for the word.
 **Every flash OR reboot with the radio attached wedges the QMX** (#74). It ALWAYS needs a manual power cycle by the operator afterwards. No exceptions, and `{"action":"reboot"}` is not the cheaper option. See [full rule](../../../memory/project_qmx_flash_wedge.md).
 
 Standing rule:
+0. ⛔ **Never ask him if the power cycle is done (2026-12-30).** Right after EVERY flash or reboot, start `python tools/wait_radio_back.py bench1` in the background. When it exits 0, do the check and report. Mention the power cycle once, end the turn without a question. Exit 1 = say it is not back; exit 2 = the capture is dead, fix that first
 1. Before flashing or rebooting with the radio attached: mention once that it needs a power cycle
 2. Never infer that it survived. He almost always power-cycles unprompted, so assume HE is the reason it is alive
 3. If audio flows, he fixed it — don't credit the firmware
