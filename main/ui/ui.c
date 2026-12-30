@@ -24243,16 +24243,25 @@ static const char *const MB_STATUS_TXT[4] = {
 };
 static volatile int s_mb_status_st;   /* index above; read by the web server */
 
+/* A connected radio is named (operator, 2026-12-30); the general line stands
+ * only until it is known which one it is. */
+static const char *mb_status_text(int st)
+{
+    const char *m = st == 3 ? cat_radio_model() : NULL;
+    if (!m) return MB_STATUS_TXT[st];
+    return !strcmp(m, "QDX") ? "QDX connected" : !strcmp(m, "QMX+") ? "QMX+ connected" : "QMX connected";
+}
+
 const char *ui_home_status(int *state)
 {
     const int st = s_mb_status_st;
     if (state) *state = st;
-    return MB_STATUS_TXT[st];
+    return mb_status_text(st);
 }
 
 static void mb_status_paint(void)
 {
-    static int s_shown = -1;
+    static const char *s_shown;
     if (!s_mb_status) return;
     static bool s_was_qdx = false;               /* the radio answered while open */
     if (cat_is_qdx() != s_was_qdx) { s_was_qdx = !s_was_qdx; mb_refresh(); }
@@ -24260,13 +24269,14 @@ static void mb_status_paint(void)
     if (cat_is_ready())                        st = 3;
     else if (!s_qmx_safe || !cat_host_is_up()) st = 0;
     else st = (!panadapter_wifi_is_enabled() || wifi_is_connected()) ? 1 : 2;
-    if (st == s_shown) return;
-    s_shown = st;
+    const char *txt = mb_status_text(st);
+    if (txt == s_shown) return;
+    s_shown = txt;
     s_mb_status_st = st;
     const uint32_t c = 0x8fa3b8;   /* grey in every state (operator, 2026-12-26) */
     lv_anim_delete(s_mb_status_lbl, qmx_wait_breathe_anim_cb);
     lv_obj_set_style_text_opa(s_mb_status_lbl, LV_OPA_COVER, 0);
-    lv_label_set_text(s_mb_status_lbl, MB_STATUS_TXT[st]);
+    lv_label_set_text(s_mb_status_lbl, txt);
     lv_obj_set_style_text_color(s_mb_status_lbl, lv_color_hex(c), 0);
     lv_obj_set_style_border_color(s_mb_status_dot, lv_color_hex(c), 0);
     lv_obj_set_style_bg_color(s_mb_status_dot, lv_color_hex(c), 0);

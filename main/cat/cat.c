@@ -92,6 +92,19 @@ const char *cat_radio_name(void)
          : s_radio_type == CAT_RADIO_QMX ? "QMX" : "radio";
 }
 
+/* QMX OR QMX+. No CAT command says: ID; answers 020 on both and VN; is the same
+ * firmware image. The band list does: a QMX is built for at most 6 bands (one
+ * read here: 60/40/30/20/17/15) and none of its versions has 160 or 6 m; the
+ * QMX+ covers 160-6 m (12 read on the bench). A fitted internal GPS is a QMX+
+ * too. A QMX+ whose owner cut its band table to six middle bands reads as
+ * "QMX". NULL until the band scan is through, so no caller names it early. */
+static const char *volatile s_radio_model;
+const char *cat_radio_model(void)
+{
+    if (s_radio_type == CAT_RADIO_QDX) return "QDX";
+    return s_radio_type == CAT_RADIO_QMX ? s_radio_model : NULL;
+}
+
 /* ⭐ A QDX IN IQ MODE (Q9 1;) IS ZERO-IF: its LO sits on the VFO, so hum and LO
  * noise land on the dial. MEASURED by Mark against WWV, 2026-11-17 (WWV on
  * 10.000 MHz was drawn at 9.988 when the display assumed a 12 kHz IF). His
@@ -4631,6 +4644,7 @@ static void link_task(void *arg)
              * later VN; query below identifies it then. Only a VN; that
              * parses as a QDX leaves the QMX path. */
             s_radio_type = CAT_RADIO_UNKNOWN;
+            s_radio_model = NULL;
             s_qmx_fw[0]  = '\0';
             s_identifying = true;   /* see process_cat_message */
             (void)cat_tx("RX;", 3, 200);
@@ -5174,7 +5188,12 @@ static void link_task(void *arg)
                     s_band_count++;
                     consecutive_empty = 0;
                 }
-                ESP_LOGI(TAG, "Band list: %d bands found", s_band_count);
+                bool plus = s_qmx_gps_source_internal || s_band_count > 6;
+                for (int i = 0; i < s_band_count; i++)
+                    if (!strcmp(s_band_list[i].name, "160") || !strcmp(s_band_list[i].name, "6")) plus = true;
+                s_radio_model = plus ? "QMX+" : s_band_count ? "QMX" : NULL;
+                ESP_LOGI(TAG, "Band list: %d bands found - %s", s_band_count,
+                         s_radio_model ? s_radio_model : "model not known");
             }
 
             band_scan_restore(pre_freq, pre_mode_digit);
@@ -5225,6 +5244,7 @@ link_gone:
                 rx_audio_set_agc_gain_max((float)settings_get_rxaud_gain_d10() * 10.0f);
             }
             s_radio_type = CAT_RADIO_UNKNOWN;
+            s_radio_model = NULL;
         } else {
             vTaskDelay(pdMS_TO_TICKS(2000));
         }

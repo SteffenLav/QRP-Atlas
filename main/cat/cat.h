@@ -111,6 +111,9 @@ cat_radio_type_t cat_radio_type(void);
 bool cat_is_qdx(void);
 /* "QMX" / "QDX" / "radio" (none identified) for user-visible text. */
 const char *cat_radio_name(void);
+/* "QMX", "QMX+" or "QDX"; NULL while not known (no radio, or a QMX whose band
+ * list is not read yet). For text only: QMX and QMX+ behave the same here. */
+const char *cat_radio_model(void);
 /* Counts the times a radio went away since boot. What was measured or counted on
  * one radio is not true of the next one: keep this with it and compare. */
 uint32_t cat_link_gen(void);
