@@ -180,9 +180,16 @@ static int       s_rev_used;
  * the font is fixed-pitch and CELL_W is integral - the same trick the reverse
  * blocks above already use, minus the filled background.
  *
+ * ONE LABEL PER ROW AND COLOUR, not one per run. It was one per run with a pool
+ * of 48, and a QDX sweep is a dotted grid with a trace of single stars: the pool
+ * was empty after the first rows and the rest of the plot came out white
+ * (2026-12-30). A row cannot hold more labels than it has colours, so the pool
+ * now covers every screen the radio can draw. Labels are created on first use.
+ *
  * Reverse wins over colour where both apply: the highlight is what tells the
  * operator which menu item is selected, and it is drawn on an opaque block. */
-#define MAX_FG 48
+#define FG_COLOURS 7                       /* SGR 30..36; 37 is the default */
+#define MAX_FG (ANSI_ROWS * FG_COLOURS)
 static lv_obj_t *s_fg[MAX_FG];
 static int       s_fg_used;
 
@@ -204,8 +211,6 @@ static uint32_t fg_colour(uint8_t sgr)
     default: return 0xD8D8D8;   /* white / unknown -> the row's own colour */
     }
 }
-
-static inline bool fg_is_default(uint8_t sgr) { return sgr == 0 || sgr == 37; }
 
 bool qmx_term_view_is_open(void) { return s_open; }
 
@@ -229,33 +234,40 @@ static void repaint(void)
     char line[ANSI_COLS + 1];
     int rev_n = 0, fg_n = 0;
     struct { int r, c, len; } runs[MAX_REV];
-    struct { int r, c, len; uint8_t fg; } fgruns[MAX_FG];
-    char fgtext[MAX_FG][ANSI_COLS + 1];
+    struct { uint8_t r, c, fg; } fgruns[MAX_FG];
 
     for (int r = 0; r < ANSI_ROWS; r++) {
         ansi_term_row_text(t, r, line);
 
-        /* Colour runs, collected BEFORE the row text is trimmed so the column
-         * indices still line up with the cell grid. A run is contiguous cells
-         * sharing one non-default colour and not reversed. */
-        for (int c = 0; c < ANSI_COLS; ) {
-            uint8_t f = t->cell[r][c].fg;
-            if (t->cell[r][c].reverse || fg_is_default(f)) { c++; continue; }
-            int s = c;
-            while (c < ANSI_COLS && !t->cell[r][c].reverse && t->cell[r][c].fg == f) c++;
-            if (fg_n < MAX_FG) {
-                int n = 0;
-                bool any = false;
-                for (int k = s; k < c; k++) {
-                    char ch = line[k];
-                    fgtext[fg_n][n++] = ch;
-                    if (ch != ' ') any = true;
-                    line[k] = ' ';        /* blanked so it is not ALSO drawn by the row */
+        /* Coloured cells, taken out BEFORE the row text is trimmed so the column
+         * indices still line up with the cell grid. Each colour's cells go in one
+         * label, with spaces between them: the font is fixed-pitch. */
+        for (uint8_t f = 30; f < 30 + FG_COLOURS; f++) {
+            char ftext[ANSI_COLS + 1];
+            int first = -1, last = -1;
+            for (int c = 0; c < ANSI_COLS; c++) {
+                bool mine = !t->cell[r][c].reverse && t->cell[r][c].fg == f
+                            && line[c] != ' ';
+                if (mine) {
+                    if (first < 0) first = c;
+                    last = c;
+                    ftext[c] = line[c];
+                    line[c] = ' ';        /* blanked so it is not ALSO drawn by the row */
+                } else {
+                    ftext[c] = ' ';
                 }
-                fgtext[fg_n][n] = '\0';
-                if (any) { fgruns[fg_n].r = r; fgruns[fg_n].c = s;
-                           fgruns[fg_n].len = c - s; fgruns[fg_n].fg = f; fg_n++; }
             }
+            if (first < 0) continue;
+            ftext[last + 1] = '\0';
+            if (!s_fg[fg_n]) {
+                s_fg[fg_n] = lv_label_create(s_grid);
+                lv_obj_set_style_text_font(s_fg[fg_n], &qmx_mono_25, 0);
+                lv_obj_clear_flag(s_fg[fg_n], LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_clear_flag(s_fg[fg_n], LV_OBJ_FLAG_SCROLLABLE);
+            }
+            lv_label_set_text(s_fg[fg_n], ftext + first);
+            fgruns[fg_n].r = r; fgruns[fg_n].c = first; fgruns[fg_n].fg = f;
+            fg_n++;
         }
 
         int e = ANSI_COLS;
@@ -360,14 +372,7 @@ static void repaint(void)
     /* Colour runs. Plain labels, no backing block - the cells they cover were
      * blanked out of the row label above, so nothing is drawn twice. */
     for (int i = 0; i < fg_n; i++) {
-        if (!s_fg[i]) {
-            s_fg[i] = lv_label_create(s_grid);
-            lv_obj_set_style_text_font(s_fg[i], &qmx_mono_25, 0);
-            lv_obj_clear_flag(s_fg[i], LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_clear_flag(s_fg[i], LV_OBJ_FLAG_SCROLLABLE);
-        }
         lv_obj_set_style_text_color(s_fg[i], lv_color_hex(fg_colour(fgruns[i].fg)), 0);
-        lv_label_set_text(s_fg[i], fgtext[i]);
         lv_obj_set_pos(s_fg[i], fgruns[i].c * CELL_W, fgruns[i].r * ROW_H - s_scroll_px);
         lv_obj_clear_flag(s_fg[i], LV_OBJ_FLAG_HIDDEN);
     }
@@ -831,6 +836,9 @@ void qmx_term_view_open(void)
     for (int r = 0; r < ANSI_ROWS; r++) if (s_rows[r]) lv_label_set_text(s_rows[r], "");
     for (int i = 0; i < s_rev_used; i++) if (s_rev[i]) lv_obj_add_flag(s_rev[i], LV_OBJ_FLAG_HIDDEN);
     s_rev_used = 0;
+    for (int i = 0; i < s_fg_used; i++) if (s_fg[i]) lv_obj_add_flag(s_fg[i], LV_OBJ_FLAG_HIDDEN);
+    s_fg_used = 0;
+    if (s_cursor) lv_obj_add_flag(s_cursor, LV_OBJ_FLAG_HIDDEN);
 
     /* Stand the panadapter's touch navigation down. Without this the top-bar
      * Band/Mode/BW hit zones - direct children of the screen, foregrounded above
