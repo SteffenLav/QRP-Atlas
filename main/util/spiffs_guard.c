@@ -4,6 +4,7 @@
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "panic_hook.h"   // T138: a gc runs with the flash cache off
 
 static const char *TAG = "spiffs_guard";
@@ -20,13 +21,38 @@ void spiffs_guard_init(void)
 void spiffs_guard_take(void) { if (s_mx) xSemaphoreTakeRecursive(s_mx, portMAX_DELAY); }
 void spiffs_guard_give(void) { if (s_mx) xSemaphoreGiveRecursive(s_mx); }
 
+// One esp_spiffs_gc() cleans CONFIG_SPIFFS_GC_MAX_RUNS (32) blocks at most, 480
+// pages, and then reports "full" whatever is left to collect. An edit of a
+// 248 KB log needs about 1060 pages, so on a partition that holds many deleted
+// pages (the diag log rotates 128 KB at a time) every edit was refused with
+// 500 KB really free (Gyula HA3HZ, 2026-12-30). So repeat while the space can
+// be there. Host replay, tools/spiffs_host/edit.c, 240 edits per log size:
+//   qso.adi 248 KB: 236 refused with one call, 0 with the repeat (max 5 calls)
+//   qso.adi 298 KB: 240 refused with one call, 38 with the repeat
+// The limit is there because more calls did not help the rest: 24 calls refused
+// as many as 8, for three times the erases.
+#define RESERVE_MAX_GC 8
+
 bool spiffs_guard_reserve(size_t need)
 {
-    panic_hook_crumb_enter("spiffs:reserve-gc");
-    esp_err_t r = esp_spiffs_gc("storage", need + SPIFFS_GUARD_MARGIN);
-    panic_hook_crumb_exit();
+    const size_t want = need + SPIFFS_GUARD_MARGIN;
+    esp_err_t r = ESP_FAIL;
+    int calls = 0;
+    while (calls < RESERVE_MAX_GC) {
+        panic_hook_crumb_enter("spiffs:reserve-gc");
+        r = esp_spiffs_gc("storage", want);
+        panic_hook_crumb_exit();
+        calls++;
+        if (r == ESP_OK) break;
+        size_t total = 0, used = 0;
+        if (esp_spiffs_info("storage", &total, &used) != ESP_OK ||
+            used > total || total - used < want) break;   // really full
+        vTaskDelay(1);
+    }
     if (r != ESP_OK)
-        ESP_LOGW(TAG, "cannot guarantee %u B on storage (%s) - write refused",
-                 (unsigned)(need + SPIFFS_GUARD_MARGIN), esp_err_to_name(r));
+        ESP_LOGW(TAG, "cannot guarantee %u B on storage (%s, %d gc) - write refused",
+                 (unsigned)want, esp_err_to_name(r), calls);
+    else if (calls > 1)
+        ESP_LOGI(TAG, "%u B free after %d gc calls", (unsigned)want, calls);
     return r == ESP_OK;
 }

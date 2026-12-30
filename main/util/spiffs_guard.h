@@ -39,5 +39,6 @@ void spiffs_guard_take(void);
 void spiffs_guard_give(void);
 
 // Caller holds the guard. True when `need` bytes (plus the margin) can be
-// written without SPIFFS running out part way. May garbage-collect.
+// written without SPIFFS running out part way. May garbage-collect: a large
+// request on a used partition takes seconds (up to 8 x 32 block erases).
 bool spiffs_guard_reserve(size_t need);

@@ -114,3 +114,24 @@ Build like sim.exe with `-O0` (setjmp keeps its loop variables in memory).
 - 109 of 151 cuts lost space, up to 106 KB each. qso.adi was never damaged.
 - purge() frees every page of an object without a live header: 151 of 151
   clean, all files intact. PC only, not in the firmware.
+
+## edit.exe - a log edit on a used partition (2026-12-30)
+
+Gyula HA3HZ: every log edit refused with 500 KB free. One `SPIFFS_gc()` cleans
+32 blocks at most. `LOOP=0` is v2.5.1, `LOOP=1` is `spiffs_guard_reserve()` now.
+Env: `NQ` QSOs in the log, `PER` diag bytes per QSO, `HIST` QSOs per boot, `SEED`.
+
+```bash
+gcc -O2 -w -Iinc -I/c/esp/v5.4.4/esp-idf/components/spiffs/include -I$S -o edit.exe edit.c $S/*.c
+SEED=1 PER=7000 NQ=1335 LOOP=1 ./edit.exe
+```
+
+40 seeds x 6 edits, refused of 240:
+
+| QSOs (log) | LOOP=0 | LOOP=1 |
+|---|---|---|
+| 700 (130 KB) | 140 | 0 |
+| 1335 (248 KB) | 236 | 0 |
+| 1600 (298 KB) | 240 | 38, and 13 copies ran out part way |
+
+A copy that runs out: the firmware checks it and keeps the old log. The harness does not.
