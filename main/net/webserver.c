@@ -3612,7 +3612,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         // Tab5 to stop talking.
         if (cat_is_qdx()) {
             cJSON_Delete(root);
-            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "a QDX has no menus to release");
+            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "a QDX has no front panel to release - use Radio menus");
             return ESP_FAIL;
         }
         ui_set_cat_paused(true);
@@ -11183,11 +11183,10 @@ static esp_err_t term_post_handler(httpd_req_t *req)
     char term_err[128] = {0};
 
     if (!strcmp(action, "open")) {
-        const bool qdx = cat_is_qdx();
-        ok = !qdx && qmx_term_open();
+        ok = qmx_term_open();
         /* The CAT link-up sets "USB serial ports" to 2 by itself; the radio
          * offers the port only after a power cycle (measured 2026-12-06). */
-        if (!ok) err = qdx ? "Radio menus are not available on a QDX."
+        if (!ok) err = qmx_term_open_error() ? qmx_term_open_error()
             : cat_qmx_usb_serial_ports() == 2
             ? "The radio is set to 2 USB serial ports, but it offers the second "
               "port only after a restart. Power-cycle the QMX once."

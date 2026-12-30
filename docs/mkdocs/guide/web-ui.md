@@ -673,7 +673,7 @@ The bottom bar groups its actions into four popup menus, plus a battery indicato
 - **Noise reduction** and **Auto-notch** *(v1.26.0)* — for the audio that the **Listen** button plays: an on/off box, Low / Med / High, Speech model or Spectral, and the Auto-notch box. They run in the browser and cost the Tab5 nothing. See [Web DSP](web-dsp.md).
 - **Memory channels** — your 32 channels: click one to tune to it, drag one onto another slot to move it, or onto the bin to clear it
 - **Let me use the QMX menus** — stops the Tab5 talking to the QMX so you can use the radio's own menus or its Band Configuration terminal. A bar appears until you hand it back. See [Settings](settings.md#radio)
-- With a QDX connected, the items that need a QMX are greyed: **TX power**, **SWR sweep**, **Let me use the QMX menus** and **Radio menus**
+- With a QDX connected, the items that need a QMX are greyed: **TX power**, **SWR sweep** and **Let me use the QMX menus**
 - **Antenna Tune** — on a QMX with firmware 1.04+, keys a steady carrier with live power and SWR, and stops itself after 60 seconds. On a QDX, sends a steady tone for 15 seconds with no reading
 - **Activation** — start or stop a POTA/SOTA session from the browser. While one is running a badge appears in the top bar with the reference and the contact count, so it cannot be forgotten on the drive home
 - **Log a contact** — log a CW or SSB contact you worked by hand. **Name**,

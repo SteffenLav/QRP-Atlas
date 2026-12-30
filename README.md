@@ -56,7 +56,7 @@ The full documentation also lives online at **[tab5.lav.dk](https://tab5.lav.dk)
 - [Time sync](#time-sync) — Unit GPS on PORT.A, WiFi/SNTP, Tab5 RTC, POTA/offline use
 - [Settings](#settings) — every drawer control, group by group
 - [WSPR](#wspr) — two-minute propagation beacon: where your signal actually goes
-- [Radio menus](#radio-menus) — the QMX's own menu system on the Tab5 (not on a QDX)
+- [Radio menus](#radio-menus) — the radio's own menu system on the Tab5
 - [USB Hub, Mouse & Keyboard](#usb-hub-mouse--keyboard) — radio, USB mouse and USB keyboard on one port
 - [Troubleshooting](#troubleshooting) — symptoms, causes and what to do
 - [Reference](#reference) — gestures, web API, hardware
@@ -312,7 +312,7 @@ items marked *(needs WiFi)* need a network.
   RX audio recorder to the SD card. WSJT-X UDP output feeds GridTracker and JTAlert.
 - **WSPR with measured power.** The Tab5 measures real RF output per band, so the power
   you declare is the power that goes out.
-- **The QMX's own menus on the screen** (not on a QDX). For a QMX+ with no control panel this is the only
+- **The radio's own menus on the screen**. For a QMX+ with no control panel this is the only
   way in.
 - **It works with your other software** *(needs WiFi)*. A Hamlib rigctld server on port
   4532 for loggers, and a plain HTTP API for scripts.
@@ -452,8 +452,8 @@ automatically *(Samuel W7STF)*.
 tap the caller, and a marker shows where you are listening while the gold line goes on
 meaning the dial. A long press parks the offset and restores it.
 
-**Radio menus** *(not on a QDX)* — The QMX's own 80×24 menu system, on the Tab5 and in the browser, over
-the radio's *second* USB serial port so the panadapter keeps decoding while you are in
+**Radio menus** — The radio's own 80×24 menu system, on the Tab5 and in the browser, over
+the radio's *second* USB serial port (a QDX: its only port, so CAT stops meanwhile) so the panadapter keeps decoding while you are in
 there. For a QMX+ with no control panel it is the only way in. Leaving hands the radio
 back properly and restores your frequency and mode.
 
@@ -1252,9 +1252,9 @@ power always owns the radio there.
 
 ## Radio menus
 
-*(QMX and QMX+ only. A QDX has no menus.)* The QMX's own menu system, on the Tab5's screen, over the radio's **second** USB
-serial port, so the panadapter does not stop. The Tab5 pauses its CAT polling until you close
-the menus. Switch that port on once, on the radio: **Configuration → System config → GPS & Ser. ports → USB serial
+The radio's own menu system, on the Tab5's screen. A QDX has it on its only port, so CAT stops while it is open.
+A QMX or QMX+ has it on its **second** USB serial port. The panadapter does not stop. The Tab5
+pauses its CAT polling until you close the menus. On a QMX, switch that port on once, on the radio: **Configuration → System config → GPS & Ser. ports → USB serial
 ports → 2**. For a QMX+ with no control panel this is the only way into its
 menus.
 

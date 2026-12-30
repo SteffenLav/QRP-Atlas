@@ -46,7 +46,7 @@ If the radio still does not connect after a power cycle, restart the Tab5, then 
 1. The panadapter automatically retries the IQ-mode handshake up to 4 times at connect, so this usually resolves itself within a second of the radio showing up — no action needed.
 2. If it still happens, a **red banner appears across the top of the screen** telling you immediately. When you see it:
    - Power-cycle the radio (forces a fresh handshake on reconnect), **or**
-   - With a QMX, check that its own **System Config -> IQ Mode** setting is enabled (a QDX has no menus: use the power cycle)
+   - With a QMX, check that its own **System Config -> IQ Mode** setting is enabled (a QDX has no such setting: use the power cycle)
 3. If the banner instead says **The QMX is still in its menus - IQ mode not checked** *(v2.2.0)*, the radio was left inside its own menus after a Radio menus session, and a radio in its menus does not answer the IQ check. Open **Radio menus** and tap **Close** again, or power-cycle the QMX.
 4. On firmware older than v0.19.3, this failure was silent — only visible in the diagnostic log as `QMX IQ mode NOT confirmed`. Updating is the simplest fix.
 

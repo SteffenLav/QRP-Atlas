@@ -1289,7 +1289,7 @@
      titles come from qdxSync(). The RIT pills are live readouts in a full top
      bar, so those stay hidden. !important: some are shown and hidden by inline
      style. */
-  body.radio-qdx #pause-btn, body.radio-qdx #term-btn, body.radio-qdx #sweep-btn,
+  body.radio-qdx #pause-btn, body.radio-qdx #sweep-btn,
   body.radio-qdx #pwr-row, body.radio-qdx #gpio-pc-btn, body.radio-qdx #sstv-pick,
   body.radio-qdx #sstv-go { opacity: .4; cursor: default; }
   body.radio-qdx #pwr-slider { pointer-events: none; }
@@ -2098,7 +2098,7 @@
         <a href="#" id="act-btn" title="POTA / SOTA activation: every QSO logged while one is running claims that reference, so start it when you arrive and stop it when you leave">Activation</a>
         <a href="#" id="log-btn" title="Log a CW or SSB contact you worked by hand - callsign and the two reports; the radio supplies the frequency, mode, band, date, time and the running activation">Log a contact</a>
         <a href="#" id="sched-btn" title="What is on: the contest calendar and announced POTA / SOTA activations, on one timeline, soonest first">Scheduled events</a>
-        <a href="#" id="term-btn" title="The QMX's own menu system, on its second USB serial port - the whole radio, including everything the front panel can reach. Needed if your QMX has no control panel.">Radio menus</a>
+        <a href="#" id="term-btn" title="The radio's own menu system - the whole radio, including everything the front panel can reach. Needed if your radio has no control panel. A QMX has it on its second USB serial port; a QDX has it on its one port, so CAT stops while it is open.">Radio menus</a>
         <a href="#" id="gps-btn" title="The GPS status page - fix, position, grid, satellites and the sky plot. The same page the Tab5 shows when you tap the UTC clock.">GPS status</a>
       </div>
     </div>
@@ -9160,7 +9160,7 @@ document.getElementById("help-open-manual").addEventListener("click", () => {
 /* What a QDX cannot do is greyed (CSS, body.radio-qdx) and says so when it is
    pointed at. The click is stopped in the capture phase, so no handler of the
    control itself has to know about the radio. */
-const QDX_OFF_IDS = ["pause-btn", "term-btn", "sweep-btn", "pwr-row", "gpio-pc-btn", "sstv-pick", "sstv-go"];
+const QDX_OFF_IDS = ["pause-btn", "sweep-btn", "pwr-row", "gpio-pc-btn", "sstv-pick", "sstv-go"];
 const QDX_RX_ONLY = ["olivia", "sstv"];   /* mode board tiles that cannot send */
 let qdxShown = false;
 function qdxSync() {
@@ -15847,6 +15847,11 @@ async function termOpenModal() {
        the radio. Michael KZ4LY knew he had to enable the port but could not
        remember where, and had to come back to the announcement to find it -
        so the instruction belongs here rather than in a release note. */
+    if (lastRadio === "QDX") {
+      document.getElementById("term-err").textContent = r.error || "The QDX is not ready. Try again.";
+      document.getElementById("term-err").style.display = "";
+      return;
+    }
     document.getElementById("term-err").innerHTML =
       "<b>The radio is not offering a second USB serial port.</b> It is off by default.<br><br>" +
       "On the QMX, set:<br>" +

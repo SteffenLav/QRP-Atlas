@@ -4466,7 +4466,7 @@ static const char *drawer_sec_off(int id)
     case DRAWER_SEC_CWMON:   case DRAWER_SEC_CWQSK:
     case DRAWER_SEC_CWPROF:  case DRAWER_SEC_SWRLIM:
     case DRAWER_SEC_OUTPWR:  case DRAWER_SEC_PAUSE:
-    case DRAWER_SEC_TERM:    case DRAWER_SEC_RITPILL:
+    case DRAWER_SEC_RITPILL:
         return "Not available on a QDX";
     /* The Tab5 keys and feeds a QDX over USB audio, so these work once its
      * audio output is claimed. */
@@ -5540,12 +5540,14 @@ static lv_obj_t *s_iq_warn_label = NULL;
 #define IQ_WARN_TEXT_MENUS LV_SYMBOL_WARNING " The QMX is still in its menus - IQ mode not checked. "                            "Open and close Radio menus, or power-cycle.  [tap]"
 #define IQ_WARN_TEXT_QDX   LV_SYMBOL_WARNING " QDX IQ mode not confirmed - spectrum may be mirrored/shifted. " \
                            "Power-cycle the QDX.  [tap for help]"
+#define IQ_WARN_TEXT_QDX_MENUS LV_SYMBOL_WARNING " The QDX is still in its menus - CAT is stopped. " \
+                           "Open and close Radio menus, or power-cycle.  [tap]"
 static bool      s_iq_warn_active = false;
 /* The one place that picks the wording: the radio can be swapped while the
- * banner exists. A QDX has no menus and no System Config. */
+ * banner exists. A QDX has no System Config. */
 static const char *iq_warn_text(void)
 {
-    if (cat_is_qdx()) return IQ_WARN_TEXT_QDX;
+    if (cat_is_qdx()) return qmx_term_left_in_menus() ? IQ_WARN_TEXT_QDX_MENUS : IQ_WARN_TEXT_QDX;
     return qmx_term_left_in_menus() ? IQ_WARN_TEXT_MENUS : IQ_WARN_TEXT_IQ;
 }
 
@@ -5678,9 +5680,10 @@ static void pause_banner_tap_cb(lv_event_t *e)
 
 void ui_set_cat_paused(bool paused)
 {
-    /* A QDX has no menus to hand over to. Resuming always works. */
+    /* A QDX has no front panel to hand over to; its menus are the Radio menus
+     * page. Resuming always works. */
     if (paused && cat_is_qdx()) {
-        ESP_LOGW(TAG, "CAT pause refused: a QDX has no menus");
+        ESP_LOGW(TAG, "CAT pause refused: a QDX has no front panel");
         return;
     }
     cat_user_pause_set(paused);

@@ -32,7 +32,7 @@ WSPR sections when you are on the WSPR page. That is what Basic is *for*: it is 
 operating set, not a beginner mode. Nothing is lost in Basic; it is only hidden.
 
 **With a QDX connected, the sections it cannot use are greyed**, for example SWR
-protection, output power and Radio menus. Tap one and the Tab5 says why. They work again
+protection and output power. Tap one and the Tab5 says why. They work again
 when a QMX is connected.
 
 **Which sections appear in which view is yours to set** (v1.10.0). In the web UI, open
@@ -62,8 +62,8 @@ it is a preference about the menu, not a station or radio setting.
 
 These reach the radio itself over the CAT link. On a **QDX** the entries it cannot use are
 greyed: Radio AF gain, RF gain, CW transmit offset, QSK, CW profiles, RIT, TX power,
-Calibrate Power, [SWR sweep](#swr-sweep), SWR protection, **Let me use the QMX menus** and
-**Radio menus**. See [Supported radios](radios.md).
+Calibrate Power, [SWR sweep](#swr-sweep), SWR protection and **Let me use the QMX menus**.
+See [Supported radios](radios.md).
 
 **QDX model (transmit bands)** — shown only with a QDX. Select the version you have: **QDX
 80-20 m**, **QDX 20-10 m** or a single-band **QDX-M**. The radio cannot report its version,

@@ -5,6 +5,7 @@
 #include "cat.h"
 #include "audio.h"
 #include "ft8_tx.h"
+#include "qmx_term.h"
 
 #include "usb/usb_host.h"
 #include "esp_log.h"
@@ -34,6 +35,10 @@ bool usb_shutdown_graceful(void)
     // 1. Nothing armed may fire once the link is going away. Disarm before the
     //    CAT close, so the slot loop cannot start a burst into a closing handle.
     ft8_tx_disarm();
+
+    // A QDX menu session holds the CAT port itself. Leave the menus first, or the
+    // radio stays in them and the RX; below is typed into a menu.
+    if (cat_term_lent()) qmx_term_close();
 
     // 2. CAT: sends TA0;RX; so the radio is never left keyed, then closes with
     //    the poll-task-aware sequence (see cat_usb_shutdown).

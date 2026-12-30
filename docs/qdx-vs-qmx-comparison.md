@@ -196,8 +196,8 @@ path, clearing with `RU0;`.
 **6. One serial port, not two.** The QMX exposes a second CDC interface
 (interface 5) which is what the "Radio menus" screen uses. The QDX has a single
 virtual COM port, and its terminal mode takes that port over and **disables CAT
-while active**. That screen has to be hidden on a QDX; it cannot work without
-dropping the panadapter.
+while active**. Since 2026-12-30 the screen borrows the CAT port for the session
+(`cat_term_borrow()`); the I/Q audio, and so the panadapter, keeps running.
 
 **7. Things that carry across untouched.** The audio path — QDX is 48 ksps 24-bit
 stereo I/Q like the QMX, and `audio.c` already reads channels/bit-depth/rate from

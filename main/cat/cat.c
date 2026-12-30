@@ -3,6 +3,7 @@
 #include "tx_band_guard.h"
 #include "tx_subnet.h"      /* T206 - the TX interlock, consulted before the band guard */
 #include "cw_txq.h"
+#include "qmx_term.h"   /* qmx_term_rescue() - a radio left in its menus at link-up */
 #include "qdx_cw_tx.h"   /* QDX CW: the Tab5 is the keyer (no KY, no KS, no TB) */
 #include "util/cat_restore.h"   // what the band scan sends to undo itself
 #include "net/mdns_svc.h"       // QDX: qdx.local follows the identified radio
@@ -266,10 +267,22 @@ static void cat_dump_history(int64_t now_us, int64_t last_rx_us)
  * serial port. */
 __attribute__((weak)) bool cat_link_silent_hook(void) { return false; }
 
+/* The CAT port lent to a menu session - see cat_term_borrow() in cat.h.
+ * s_term_lent stops every CAT write; s_term_rx, set a moment later, sends what
+ * the radio says to the terminal instead of the CAT parser. */
+static volatile bool              s_term_lent;
+static volatile cat_term_rx_cb_t  s_term_rx;
+static cat_term_lost_cb_t         s_term_lost;
+static volatile bool              s_poll_paused;    /* defined with the poll holds below */
+static volatile int64_t           s_last_rx_us;     /* defined with the RX watchdog below */
+
 static esp_err_t cat_tx(const void *data, size_t len, uint32_t timeout_ms)
 {
     cdc_acm_dev_hdl_t dev = s_cdc_dev;
     if (!dev) return ESP_ERR_INVALID_STATE;
+    /* ⛔ The one gate. While the radio is in its menus, a CAT command is not a
+     * command: its letters are key presses in whatever screen is open. */
+    if (s_term_lent) return ESP_ERR_INVALID_STATE;
     /* ⛔ An identified QDX may be sent ONLY its allowlist, plus "TX;" while
      * cat_qdx_key_down() holds the key window open (after its band checks).
      * A QMX and an unidentified radio are not checked here - their path is
@@ -282,6 +295,59 @@ static esp_err_t cat_tx(const void *data, size_t len, uint32_t timeout_ms)
     }
     tx_hist_note(data, len);
     return cdc_acm_host_data_tx_blocking(dev, (const uint8_t *)data, len, timeout_ms);
+}
+
+bool cat_term_lent(void) { return s_term_lent; }
+
+/* The FA/MD/FW poll in flight answers within this. Measured on QDX 1_10: a
+ * reply takes under 100 ms. */
+#define CAT_TERM_DRAIN_MS 250
+
+esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost)
+{
+    if (!rx || !s_cdc_dev || s_term_lent) return ESP_ERR_INVALID_STATE;
+    /* s_identifying: link-up, the radio has not said what it is yet, and this
+     * is the rescue of a radio that was left in its menus. */
+    if (!s_identifying && !(cat_is_qdx() && s_cat_ready)) return ESP_ERR_INVALID_STATE;
+    s_term_lost = lost;
+    s_term_lent = true;
+    /* Checked AFTER the gate is shut: a burst that starts now cannot send its
+     * TX;, and one that is already running needs the port to stop. */
+    if (s_poll_paused || s_qdx_native || s_qdx_keyed) {
+        s_term_lent = false;
+        return ESP_ERR_NOT_ALLOWED;
+    }
+    vTaskDelay(pdMS_TO_TICKS(CAT_TERM_DRAIN_MS));
+    s_term_rx = rx;
+    ESP_LOGI(TAG, "CAT port lent to the radio's menus - no CAT until it is handed back");
+    return ESP_OK;
+}
+
+/* Key presses, not CAT: no allowlist here, and not in the CAT write history. */
+esp_err_t cat_term_write(const void *data, size_t len)
+{
+    cdc_acm_dev_hdl_t dev = s_cdc_dev;
+    if (!s_term_lent || !dev) return ESP_ERR_INVALID_STATE;
+    return cdc_acm_host_data_tx_blocking(dev, (const uint8_t *)data, len, 300);
+}
+
+void cat_term_return(void)
+{
+    if (!s_term_lent) return;
+    s_last_rx_us = esp_timer_get_time();   /* the RX watchdog counts from here */
+    s_term_rx    = NULL;
+    s_term_lost  = NULL;
+    s_term_lent  = false;
+    ESP_LOGI(TAG, "CAT port handed back from the radio's menus");
+}
+
+/* The link is gone: end the loan and tell the borrower. */
+static void term_loan_lost(void)
+{
+    if (!s_term_lent) return;
+    cat_term_lost_cb_t lost = s_term_lost;
+    cat_term_return();
+    if (lost) lost();
 }
 
 bool cat_is_ready(void)
@@ -1526,6 +1592,8 @@ static bool handle_rx(const uint8_t *data, size_t data_len, void *user_arg)
     if (!data_len) return true;
     s_last_rx_us = esp_timer_get_time();
     rx_tail_note(data, data_len);
+    cat_term_rx_cb_t term = s_term_rx;
+    if (term) { term(data, data_len); return true; }   /* the port is lent to a menu session */
     size_t sent = s_rx_sb ? xStreamBufferSend(s_rx_sb, data, data_len, 0) : 0;
     if (sent < data_len) s_rx_sb_dropped += (uint32_t)(data_len - sent);
     return true;
@@ -3358,7 +3426,7 @@ static void iq_recheck(void)
 static bool cat_rx_watchdog(int64_t *last_check)
 {
     int64_t now_wd = esp_timer_get_time();
-    if (s_poll_paused || s_user_paused) {
+    if (s_poll_paused || s_user_paused || s_term_lent) {
         s_last_rx_us = now_wd;              /* a held link: silence is expected */
         return false;
     }
@@ -4395,6 +4463,9 @@ static void qdx_link_run(void)
         /* The operator changed the QDX model: rebuild the offered bands. */
         uint8_t model = settings_get_qdx_model();
         if (model != s_qdx_band_model) qdx_fill_band_list(model);
+        /* Lent to the menus: send nothing, and leave the queued requests
+         * queued - taken out here, they would be lost in cat_tx()'s refusal. */
+        if (s_term_lent) continue;
         /* ⛔ Not while a QDX transmit holds the link: Q9 1; there would put
          * the radio back in IQ mode in the middle of a burst. The request
          * stays set and is served when the burst releases the link. */
@@ -4443,6 +4514,10 @@ esp_err_t cat_qdx_tx_enter(uint32_t dial_hz)
     s_qdx_tx_dial_ok = 0;
     if (!cat_is_qdx() || dial_hz < 1000000u || dial_hz > 60000000u)
         return ESP_ERR_INVALID_STATE;
+    if (s_term_lent) {
+        ESP_LOGW(TAG, "QDX TX refused: the radio is in its menus");
+        return ESP_ERR_INVALID_STATE;
+    }
     s_qdx_native = true;
 
     bool off = false;
@@ -4565,6 +4640,9 @@ void cat_qdx_tx_exit(uint32_t dial_hz)
     s_qdx_keyed = false;   /* never leave the panadapter paused */
     if (!cat_is_qdx()) { s_qdx_native = false; return; }
     s_qdx_tx_dial_ok = 0;
+    /* In its menus the radio was never switched over, and asking it for IQ mode
+     * would only raise a false warning. Closing the menus re-checks it. */
+    if (s_term_lent) { s_qdx_native = false; return; }
     bool iq = iq_mode_handshake(3);
     const uint32_t vfo_off = radio_vfo_offset_hz();
     if (dial_hz > vfo_off) {
@@ -4649,9 +4727,16 @@ static void link_task(void *arg)
             s_identifying = true;   /* see process_cat_message */
             (void)cat_tx("RX;", 3, 200);
             vTaskDelay(pdMS_TO_TICKS(50));
-            if (cat_tx("VN;", 3, 200) == ESP_OK) {
-                for (int w = 0; w < 50 && s_qmx_fw[0] == '\0'; w++)
-                    vTaskDelay(pdMS_TO_TICKS(20));
+            for (int pass = 0; pass < 2 && s_qmx_fw[0] == '\0'; pass++) {
+                /* No answer: it may sit in its menus. On a QDX they share this
+                 * port, so a restart during a menu session leaves it there, and
+                 * then the QMX start-up below would type its commands into the
+                 * menu. qmx_term_rescue() looks, and walks it out. */
+                if (pass && !qmx_term_rescue()) break;
+                if (cat_tx("VN;", 3, 200) == ESP_OK) {
+                    for (int w = 0; w < 50 && s_qmx_fw[0] == '\0'; w++)
+                        vTaskDelay(pdMS_TO_TICKS(20));
+                }
             }
             s_identifying = false;
             ESP_LOGI(TAG, "link-up: VN '%s' -> %s", s_qmx_fw[0] ? s_qmx_fw : "(no answer)",
@@ -5204,6 +5289,7 @@ static void link_task(void *arg)
                                 pdTRUE, pdFALSE, portMAX_DELAY);
 link_gone:
             s_link_gen++;
+            term_loan_lost();
             ESP_LOGW(TAG, "%s gone, cleaning up", s_radio_type == CAT_RADIO_QDX ? "QDX" : "QMX");
             if (s_cdc_dev) {
                 cdc_acm_dev_hdl_t dev = s_cdc_dev;

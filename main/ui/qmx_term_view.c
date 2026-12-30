@@ -386,6 +386,7 @@ static void repaint(void)
  * edge. The earlier single text was at that limit - keep each one short. */
 static const char *help_text(void)
 {
+    if (qmx_term_open_error()) return qmx_term_open_error();   /* a QDX */
     if (cat_qmx_usb_serial_ports() == 2)
         return
         "This needs the radio's SECOND USB serial port.\n\n"
@@ -422,7 +423,7 @@ static void poll_cb(lv_timer_t *t)
         return;                          /* nothing to draw yet */
     case ST_NO_PORT:
         // Short: the buttons start at x=380 and the panel below carries the detail.
-        set_state("no second port", 0xFF6050);
+        set_state(qmx_term_open_error() ? "not available" : "no second port", 0xFF6050);
         if (s_help) {
             lv_label_set_text(s_help, help_text());
             lv_obj_clear_flag(s_help, LV_OBJ_FLAG_HIDDEN);
@@ -817,9 +818,6 @@ static void build(void)
 
 void qmx_term_view_open(void)
 {
-    /* A QDX has no menus and no second serial port. Here, so that the keyboard
-     * shortcut and /api/cmd are covered as well as the drawer. */
-    if (cat_is_qdx()) { ui_toast("Radio menus are not available on a QDX"); return; }
     build();
     /* Back to the generic title. qmx_term_view_open_gps() calls this first and
      * then overrides it, so a later plain open cannot inherit "GPS". */
@@ -867,8 +865,8 @@ void qmx_term_view_open(void)
  * second port and the view says so, as it does for any other session. */
 void qmx_term_view_open_gps(void)
 {
+    if (cat_is_qdx()) { ui_toast("A QDX has no GPS viewer"); return; }
     qmx_term_view_open();
-    if (!s_open) return;                    /* refused */
     if (s_title_lbl) lv_label_set_text(s_title_lbl, "GPS  -  QMX internal receiver");
     set_state("opening the radio's GPS viewer...", 0x888888);
     post(CMD_GOTO_GPS, NULL);

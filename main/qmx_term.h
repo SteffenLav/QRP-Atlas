@@ -1,5 +1,9 @@
 #pragma once
-/* A terminal session on the QMX's SECOND serial port.
+/* A terminal session with the radio's own menus.
+ *
+ * QDX (2026-12-30): it has the same kind of menus, but one serial port, so the
+ * session borrows the CAT port - cat_term_borrow() in cat.h. The rest of this
+ * comment is about the QMX, on its SECOND serial port.
  *
  * WHY PORT 2. The QMX manual is explicit that closing a terminal session without
  * choosing "Exit terminal" leaves the radio refusing CAT commands. On the shared
@@ -36,6 +40,15 @@ bool qmx_term_open(void);
 void qmx_term_close(void);
 
 bool qmx_term_is_open(void);
+
+/* Why the last qmx_term_open() failed, in words for the operator, or NULL when
+ * the reason is the QMX's second serial port. */
+const char *qmx_term_open_error(void);
+
+/* For cat.c at link-up, when the radio does not say what it is: look for a live
+ * menu on the CAT port and walk the radio out of it. True when it was in its
+ * menus and is out now. Takes about 1.5 s when there is no menu. */
+bool qmx_term_rescue(void);
 
 /* True when the last session's close could not confirm that the radio left
  * its menus. A radio left there need not answer CAT, so the IQ check fails and

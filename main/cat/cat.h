@@ -751,6 +751,28 @@ int cat_get_rf_gain(void);
 void cat_user_pause_set(bool paused);
 bool cat_user_pause_active(void);
 
+/* THE CAT PORT AS A TERMINAL (QDX).
+ *
+ * A QMX has its menus on a second serial port. A QDX has the same kind of
+ * menus, but on its only port: a CR switches that port from CAT to the menus,
+ * and "Exit terminal" switches it back (QDX manual 1_10, 4.2). So a menu
+ * session borrows the port from CAT, and qmx_term.c is the only borrower.
+ *
+ * Measured on a QDX 1_10, 2026-12-30: IQ mode and the VFO are unchanged by a
+ * menu session, and the I/Q audio keeps running through it.
+ *
+ * While the port is lent, cat_tx() refuses everything - polling, retunes,
+ * transmit, raw CAT - and what the radio sends goes to rx(), on the CDC
+ * driver's task. lost() is called when the radio disconnects; the loan is over
+ * then. Only an identified QDX that is not transmitting can be borrowed:
+ * ESP_ERR_NOT_ALLOWED = transmitting, ESP_ERR_INVALID_STATE = no such link. */
+typedef void (*cat_term_rx_cb_t)(const uint8_t *data, size_t len);
+typedef void (*cat_term_lost_cb_t)(void);
+esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost);
+esp_err_t cat_term_write(const void *data, size_t len);
+void      cat_term_return(void);
+bool      cat_term_lent(void);
+
 /* Queue a re-run of the Q9 IQ-mode enable+confirm handshake on the live link.
  * Cheap, invisible when IQ was already on, and the first thing worth trying
  * when the radio has stopped streaming audio while still answering CAT. */

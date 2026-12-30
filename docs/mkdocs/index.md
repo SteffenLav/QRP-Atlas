@@ -93,7 +93,7 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
   RX audio recorder to the SD card. WSJT-X UDP output feeds GridTracker and JTAlert.
 - **WSPR with measured power.** The Tab5 measures real RF output per band, so the power
   you declare is the power that goes out. See [WSPR](guide/wspr.md).
-- **The QMX's own menus on the screen** (not on a QDX). For a QMX+ with no control panel this is the only
+- **The radio's own menus on the screen**. For a QMX+ with no control panel this is the only
   way in. See [Radio Menus](guide/radio-menus.md).
 - **It works with your other software** *(needs WiFi)*. A Hamlib rigctld server on port
   4532 for loggers, and a plain HTTP API for scripts. See

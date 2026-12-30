@@ -9,7 +9,7 @@
 #include "freertos/semphr.h"
 #include "util/psram_task.h"
 #include "cat.h"          /* cat_request_iq_reassert - see close_locked */
-#include "ui.h"           /* ui_flat_mode_reset                        */
+#include "ui.h"           /* ui_flat_mode_reset, ui_set_iq_mode_warning */
 #include <string.h>
 #include <stdio.h>
 
@@ -57,6 +57,12 @@ static uint32_t          s_pre_freq_hz;
 static char              s_pre_mode[12];
 
 static cdc_acm_dev_hdl_t s_dev;
+/* A QDX has one serial port. Its menus are on it, so the session borrows it
+ * from CAT (cat_term_borrow() in cat.h) and s_dev stays NULL. */
+static volatile bool     s_borrowed;
+/* The screen follows the QDX's layout - see at_main_menu(). */
+static bool              s_qdx;
+static const char       *s_open_err;     /* why the last open failed, or NULL */
 static ansi_term_t      *s_scr;          /* PSRAM: ~4 KB of cells */
 static bool              s_open;
 static int64_t           s_last_activity_us;
@@ -181,12 +187,14 @@ static void log_rx_tail(const char *why)
 
 static bool tx(const char *s, int len)
 {
+    if (s_borrowed) return cat_term_write(s, (size_t)len) == ESP_OK;
     if (!s_dev) return false;
     return cdc_acm_host_data_tx_blocking(s_dev, (const uint8_t *)s, len, 300) == ESP_OK;
 }
 
 bool qmx_term_is_open(void) { return s_open; }
 bool qmx_term_left_in_menus(void) { return s_left_in_menus; }
+const char *qmx_term_open_error(void) { return s_open_err; }
 
 const ansi_term_t *qmx_term_lock_screen(void)
 {
@@ -343,10 +351,13 @@ static int box_title_count(void)
     return titles;
 }
 
+/* QDX 1_10 (measured 2026-12-30): the main menu has NO box and so no title, and
+ * a submenu's box opens beside it, which leaves the "Exit terminal" row in
+ * view. There, no title at all is the main menu. */
 static bool at_main_menu(void)
 {
     if (find_row("Exit terminal") < 0) return false;
-    return box_title_count() == 1;
+    return box_title_count() == (s_qdx ? 0 : 1);
 }
 
 /* Back out to the main menu, one Ctrl-Q per level (measured 2026-11-30: one
@@ -355,6 +366,17 @@ static bool at_main_menu(void)
  * was never measured, and the old exit sent three blind ones every time. */
 static bool back_to_main_menu(void)
 {
+    if (s_qdx) {
+        /* One Ctrl-Q leaves any QDX screen, and at the main menu it does
+         * nothing (both measured 2026-12-30). So send one always: it needs no
+         * footer to be recognised - Input analysis has none - and it cancels
+         * the "Press Y to proceed" questions, which leave the menu in view. */
+        for (int i = 0; i < 4; i++) {
+            key_settle("\x11", 1, 600);
+            if (at_main_menu()) return true;
+        }
+        return false;
+    }
     for (int i = 0; i < 5; i++) {
         if (at_main_menu()) return true;
         /* A full-screen test page (SSB Calibration) has no box titles, so the
@@ -496,6 +518,9 @@ static void close_locked(void)
 {
     if (!s_open) return;
     s_left_in_menus = !exit_terminal_mode();
+    /* Close off anything typed after the radio had left its menus: it sits in
+     * the CAT buffer and would spoil the first command. The "?;" comes to us. */
+    if (s_borrowed && !s_left_in_menus) key_settle(";", 1, 300);
     wait_for_quiet();
     if (s_scr_lock && xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(500)) == pdTRUE) {
         s_open = false;                 /* under the screen lock, so a reader in
@@ -505,6 +530,19 @@ static void close_locked(void)
         s_open = false;
     }
     if (s_dev) { cdc_acm_host_close(s_dev); s_dev = NULL; }
+    if (s_borrowed) {
+        if (s_left_in_menus) {
+            /* ⛔ KEEP THE PORT. The radio is still in a menu, and CAT handed back
+             * now would type its poll into it. The banner tells the operator; the
+             * next open takes this same loan and tries the way out again. */
+            ESP_LOGW(TAG, "the QDX is still in its menus - CAT stays stopped");
+            release_pause();
+            ui_set_iq_mode_warning(true);
+            return;
+        }
+        s_borrowed = false;
+        cat_term_return();
+    }
 
     /* ⭐ Hand the radio back the way the operator-pause resume does, because a
      * terminal session IS a trip through the radio's own menus and has the same
@@ -590,6 +628,84 @@ static void on_cdc_event(const cdc_acm_host_dev_event_data_t *ev, void *arg)
     if (s_dev) { cdc_acm_host_close(s_dev); s_dev = NULL; }
 }
 
+/* Borrowed port: what the QDX sends, and the end of the link. */
+static void on_loan_rx(const uint8_t *data, size_t len) { on_rx(data, len, NULL); }
+
+static void on_loan_lost(void)
+{
+    ESP_LOGW(TAG, "the radio disconnected with its menus open");
+    s_open = false;
+    s_borrowed = false;
+    s_left_in_menus = false;
+    release_pause();
+}
+
+static bool screen_ready(void)
+{
+    if (!s_scr) s_scr = heap_caps_malloc(sizeof(*s_scr), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!s_scr) { ESP_LOGE(TAG, "no PSRAM for the screen model"); return false; }
+    /* Locked: a port kept after a failed close still delivers here. */
+    bool got = xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) == pdTRUE;
+    ansi_term_reset(s_scr);
+    s_drawn = false;
+    if (got) xSemaphoreGive(s_scr_lock);
+    s_rx_bytes = s_rx_chunks = s_rx_dropped = s_rx_dropped_bytes = 0;
+    return true;
+}
+
+/* Has the radio drawn a menu? On the QMX's menus port any text is one. On the
+ * port borrowed from CAT it may be a CAT answer instead - "?;" to a probe key,
+ * a late "FA00014074000;" - and those are short: the smallest QDX screen
+ * measured holds over 150 characters. */
+static bool menu_drawn(void)
+{
+    if (!s_borrowed) return !screen_blank();
+    if (xSemaphoreTake(s_scr_lock, pdMS_TO_TICKS(300)) != pdTRUE) return false;
+    int n = 0;
+    for (int r = 0; r < ANSI_ROWS; r++)
+        for (int c = 0; c < ANSI_COLS; c++) {
+            char ch = s_scr->cell[r][c].ch;
+            if (ch && ch != ' ') n++;
+        }
+    xSemaphoreGive(s_scr_lock);
+    return n > 60;
+}
+
+/* Is a menu live on the port? Ctrl-Q, then Up - the reasons are in
+ * qmx_term_open(). */
+static bool probe_live_menu(void)
+{
+    int64_t probe_at = esp_timer_get_time();
+    tx("\x11", 1);
+    if (wait_settle(probe_at, 500) && menu_drawn()) return true;
+    probe_at = esp_timer_get_time();
+    tx("\x1b[A", 3);
+    return wait_settle(probe_at, 500) && menu_drawn();
+}
+
+bool qmx_term_rescue(void)
+{
+    ensure_locks();
+    if (!s_lock || !s_scr_lock) return false;
+    if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) return false;
+    bool out = false;
+    if (!s_open && !s_borrowed && screen_ready() &&
+        cat_term_borrow(on_loan_rx, on_loan_lost) == ESP_OK) {
+        s_borrowed = true;
+        s_qdx = false;
+        if (probe_live_menu()) {
+            s_qdx = find_row("QDX v") >= 0;
+            ESP_LOGW(TAG, "the %s was left in its menus - walking it out", s_qdx ? "QDX" : "radio");
+            out = exit_terminal_mode();
+        }
+        key_settle(";", 1, 300);          /* the probe bytes, out of the CAT buffer */
+        s_borrowed = false;
+        cat_term_return();
+    }
+    xSemaphoreGive(s_lock);
+    return out;
+}
+
 static void idle_task(void *arg)
 {
     (void)arg;
@@ -616,15 +732,9 @@ bool qmx_term_open(void)
     if (s_open) { s_last_activity_us = esp_timer_get_time();
                   xSemaphoreGive(s_lock); return true; }
 
-    if (!s_scr) {
-        s_scr = heap_caps_malloc(sizeof(*s_scr), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-        if (!s_scr) {
-            ESP_LOGE(TAG, "no PSRAM for the screen model");
-            xSemaphoreGive(s_lock);
-            return false;
-        }
-    }
-    ansi_term_reset(s_scr);
+    s_open_err = NULL;
+    if (!screen_ready()) { xSemaphoreGive(s_lock); return false; }
+    s_qdx = cat_is_qdx();
 
     /* Snapshot the dial BEFORE the session touches anything: the poll is paused
      * only once the port is open, so these are live values. */
@@ -632,6 +742,30 @@ bool qmx_term_open(void)
     {
         const char *m = cat_get_mode_str();
         snprintf(s_pre_mode, sizeof(s_pre_mode), "%s", (m && m[0]) ? m : "");
+    }
+
+    bool in_cat_mode = false;      /* the radio is known to be out of its menus */
+    if (s_qdx) {
+        if (!cat_user_pause_active()) {
+            s_paused_by_us = true;
+            cat_user_pause_set(true);
+        }
+        if (!s_borrowed) {
+            /* It answered the CAT poll a moment ago, so it is not in a menu. */
+            in_cat_mode = esp_timer_get_time() - cat_last_rx_us() < 2000000;
+            esp_err_t le = cat_term_borrow(on_loan_rx, on_loan_lost);
+            if (le != ESP_OK) {
+                s_open_err = le == ESP_ERR_NOT_ALLOWED
+                    ? "The QDX is transmitting. Stop the transmission, then open Radio menus again."
+                    : "The QDX is not ready. Wait for the frequency on the main screen, then try again.";
+                ESP_LOGW(TAG, "the CAT port cannot be borrowed (0x%x)", le);
+                release_pause();
+                xSemaphoreGive(s_lock);
+                return false;
+            }
+            s_borrowed = true;
+        }
+        goto port_ready;
     }
 
     const cdc_acm_host_device_config_t cfg = {
@@ -687,14 +821,13 @@ bool qmx_term_open(void)
     cdc_acm_host_line_coding_set(s_dev, &lc);
     cdc_acm_host_set_control_line_state(s_dev, true, true);
 
-    s_open = true;
     if (!cat_user_pause_active()) {
         s_paused_by_us = true;
         cat_user_pause_set(true);
     }
+port_ready:
+    s_open = true;
     s_last_activity_us = esp_timer_get_time();
-    s_drawn = false;
-    s_rx_bytes = s_rx_chunks = s_rx_dropped = s_rx_dropped_bytes = 0;
 
     /* ⛔ NEVER SEND THE OPENING CR INTO A LIVE MENU (2026-11-30).
      *
@@ -712,17 +845,13 @@ bool qmx_term_open(void)
      * draws nothing, Up is sent too: a live menu repaints for an arrow
      * (measured), and at the main menu it only moves the selection. CAT mode
      * and the empty-screen state below draw nothing for either. Ctrl-Q goes
-     * first because an arrow inside a value editor could change the value. */
+     * first because an arrow inside a value editor could change the value.
+     *
+     * A QDX that has just answered CAT needs no probe, and it must not get one:
+     * on its one port the probe bytes go to the CAT parser ("?;"). */
     vTaskDelay(pdMS_TO_TICKS(150));
     bool answered = false;
-    int64_t probe_at = esp_timer_get_time();
-    tx("\x11", 1);
-    bool live = wait_settle(probe_at, 500) && !screen_blank();
-    if (!live) {
-        probe_at = esp_timer_get_time();
-        tx("\x1b[A", 3);
-        live = wait_settle(probe_at, 500) && !screen_blank();
-    }
+    bool live = !in_cat_mode && probe_live_menu();
     if (live) {
         ESP_LOGW(TAG, "the radio was still in its menus from an earlier session - no "
                       "Enter sent; backing out to the main menu");
@@ -746,7 +875,7 @@ bool qmx_term_open(void)
             int64_t sent_at = esp_timer_get_time();
             tx("\r", 1);
             bool reply = wait_settle(sent_at, 800);
-            if (!screen_blank()) { answered = true; break; }
+            if (menu_drawn()) { answered = true; break; }
             ESP_LOGW(TAG, "opening CR %d/4: %s", attempt,
                      reply ? "the radio answered but drew no menu" : "no reply");
             if (reply) log_rx_tail("open, blank after CR");
@@ -779,6 +908,21 @@ bool qmx_term_open(void)
                       "the operator gets it as it is; no Enter was sent");
     } else {
         log_rx_tail("open, no menu");
+        if (s_borrowed) {
+            /* It drew nothing for Ctrl-Q, Up or Enter, so it is not in a menu.
+             * Give the port back: CAT, or its watchdog, takes it from here. */
+            ESP_LOGW(TAG, "the QDX drew no menu - CAT takes its port back");
+            key_settle(";", 1, 300);
+            s_open_err = "The QDX did not open its menus. Try again.";
+            s_open = false;
+            s_borrowed = false;
+            s_left_in_menus = false;
+            cat_term_return();
+            release_pause();
+            cat_request_iq_reassert();
+            xSemaphoreGive(s_lock);
+            return false;
+        }
         ESP_LOGW(TAG, "the radio drew no menu - the port is open but the screen is blank");
     }
 
@@ -789,7 +933,8 @@ bool qmx_term_open(void)
         s_idle_task = psram_task_create_reapable(idle_task, "qmx_term_idle", 3072, NULL, 2,
                                         tskNO_AFFINITY);
     }
-    ESP_LOGI(TAG, "terminal session open on interface %d", QMX_TERM_INTERFACE);
+    if (s_borrowed) ESP_LOGI(TAG, "terminal session open on the QDX's CAT port");
+    else            ESP_LOGI(TAG, "terminal session open on interface %d", QMX_TERM_INTERFACE);
     xSemaphoreGive(s_lock);
     return true;
 }
@@ -847,6 +992,16 @@ bool qmx_term_key_checked(const char *name, char *err, size_t err_len)
     bool ok = false;
     if (s_open) {
         s_last_activity_us = esp_timer_get_time();
+        /* ⛔ Borrowed port, blank screen: the QDX has left its menus (its own
+         * Exit terminal), and the port is CAT again. A typed "TX;" would then
+         * key the radio with no band guard. Only Enter goes out; it opens the
+         * menus again. */
+        if (s_borrowed && strcmp(name, "enter") && screen_blank()) {
+            if (err && err_len)
+                snprintf(err, err_len, "The QDX has left its menus. Press Enter to open them again.");
+            xSemaphoreGive(s_lock);
+            return false;
+        }
         /* No key is refused. Several Hardware-tests rows, and `t`/`p` on the
          * Diagnostics screen, transmit. T65 refused them from v1.20.4; the
          * operator had that removed 2026-12-16: the antenna and the dummy load
@@ -855,7 +1010,9 @@ bool qmx_term_key_checked(const char *name, char *err, size_t err_len)
         else if (!strcmp(name, "down"))   ok = tx("\x1b[B", 3);
         else if (!strcmp(name, "right"))  ok = tx("\x1b[C", 3);
         else if (!strcmp(name, "left"))   ok = tx("\x1b[D", 3);
-        else if (!strcmp(name, "enter"))  ok = tx("\r", 1);
+        /* Borrowed: wait for the answer, so the test above sees an Exit terminal. */
+        else if (!strcmp(name, "enter"))  ok = s_borrowed ? key_settle("\r", 1, 500) || s_borrowed
+                                                          : tx("\r", 1);
         else if (!strcmp(name, "esc"))    ok = tx("\x1b", 1);
         else if (!strcmp(name, "ctrl-q")) ok = tx("\x11", 1);
         /* ⭐ THE DELETE BYTE IS 0x7F, MEASURED ON THE RADIO - not 0x08.
