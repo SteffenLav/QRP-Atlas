@@ -3388,11 +3388,10 @@ static void wsx_piece_pass(int64_t job_slot_sec)
         const int at_ms = (int)((int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000 - pl->slot_sec * 1000);
         ESP_LOGI(TAG, "decoded: '%s' (wsjtx piece freq=%dHz snr=%d dt=%d at=%d)",
                  text, freq_hz, snr_db, dt_ms, at_ms);
-        /* Shown and spotted. It never advances the QSO: it lands ~2.5 s
-         * after the boundary, past the hold deadline, and the slot's one
-         * advance has already run on the base decodes. The one exception is
-         * the piece look after this loop (#33): re-call, comeback and an
-         * answer to our CQ. */
+        /* Shown and spotted here. It lands ~2.5 s after the boundary, past the
+         * hold deadline, and the slot's one advance has already run on the
+         * base decodes. The piece look after this loop acts on it: an answer
+         * from our partner, re-call, comeback, an answer to our CQ. */
         if (!sim_mode) {
             ft8_screen_record_decode(text, 0, snr_db, freq_hz, pl->slot_sec, dt_ms);
             char sp_call[16], sp_grid[8];

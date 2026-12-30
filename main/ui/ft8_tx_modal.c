@@ -100,6 +100,15 @@ static void transmit_btn_cb(lv_event_t *e)
     // ACTIVE on air, not one merely ARMED-and-waiting) - refuse the same way
     // ft8_qso_start() does for Auto Pounce.
     if (ft8_qso_is_busy(busy_target, sizeof(busy_target))) {
+        /* The station being worked: hand it to the running exchange, which
+         * takes the message or carries on. A closing 73 is not a start. */
+        if (ft8_qso_get_state() != FT8_QSO_WAIT_DONE &&
+            s_pending_req.kind != FT8_TX_KIND_73 &&
+            strcmp(busy_target, s_pending_req.target_call) == 0 &&
+            ft8_qso_start(&s_pending_req, err, sizeof(err))) {
+            modal_close();
+            return;
+        }
         /* Name the state rather than saying a flat "Busy". WAIT_DONE clears on
          * its own within a slot or two, and "try again shortly" is actionable
          * where "Busy: working <call>" reads as a wall. The pick is still

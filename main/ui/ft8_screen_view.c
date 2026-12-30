@@ -1947,7 +1947,12 @@ static void web_reply_drain(void)
             ESP_LOGI(TAG, "web re-target: dropped the CQ run for %s", call);
         }
     }
-    if (busy_target[0] || ft8_qso_is_busy(busy_target, sizeof(busy_target))) {
+    /* A click on the station being worked goes on to ft8_qso_start(), which
+     * hands it to the running exchange (Gyula HA3HZ, 2026-12-30). */
+    const bool same_partner = match && busy_target[0] && strcmp(call, busy_target) == 0 &&
+                              ft8_qso_get_state() != FT8_QSO_WAIT_DONE;
+    if (!same_partner &&
+        (busy_target[0] || ft8_qso_is_busy(busy_target, sizeof(busy_target)))) {
         /* WAIT_DONE = the closing 73/RR73 is armed and the exchange's outcome
          * is settled. Hold the pick instead of dropping it, and let the next
          * 1 Hz tick try again - see WEB_REPLY_QUEUE_MAX_MS. Every OTHER busy
@@ -2083,6 +2088,10 @@ static void web_reply_drain(void)
         } else {
             web_result_set("%s", err[0] ? err : "Pounce refused");
         }
+        return;
+    }
+    if (same_partner) {   /* a one-shot 73 must not replace a live exchange */
+        web_result_set("Busy: working %s", call);
         return;
     }
     if (ft8_tx_arm(&req, err, sizeof(err))) {

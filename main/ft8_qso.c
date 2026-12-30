@@ -1858,8 +1858,49 @@ void ft8_qso_mark_robot_started(void)
     s_robot_started = true;
 }
 
+/* The operator picks the station that is already being worked. That was refused
+ * as "Busy: working X" (Gyula HA3HZ, 2026-12-30: the dialog offered
+ * 'TC1PB HA3HZ R-10' and the button refused it, while the engine still sent the
+ * grid). If the pick is the R-report and we still wait for their report, take
+ * it. Any other pick changes nothing: the exchange continues. Never a step
+ * back, never a second exchange. Hound and Field Day keep their own ladder.
+ * Returns false when this is not the station being worked. */
+static bool pick_is_current_partner(const ft8_tx_request_t *req)
+{
+    const char *x = req->extra_field;
+    bool r_report = req->kind == FT8_TX_KIND_ROGER_RPT && x[0] == 'R' &&
+                    (x[1] == '+' || x[1] == '-');
+    lock();
+    bool same = (s_state == FT8_QSO_WAIT_RPT || s_state == FT8_QSO_WAIT_ROGER ||
+                 s_state == FT8_QSO_WAIT_RR73) &&
+                strcmp(s_target, req->target_call) == 0;
+    bool step = same && r_report && s_state == FT8_QSO_WAIT_RPT && !s_hound_active;
+    if (step) {
+        s_cur_req      = *req;
+        s_have_cur     = true;
+        s_freq_hz      = req->audio_freq_hz;
+        s_state        = FT8_QSO_WAIT_RR73;
+        s_missed_slots = 0;
+        snprintf(s_rst_sent, sizeof(s_rst_sent), "%.7s", x + 1);
+        if (s_heard_their_rpt[0] && strcmp(s_heard_their_rpt_call, req->target_call) == 0)
+            snprintf(s_rst_rcvd, sizeof(s_rst_rcvd), "%.7s", s_heard_their_rpt);
+    }
+    unlock();
+    if (!same) return false;
+    if (step) {
+        ESP_LOGI(TAG, "pick on the current partner: %s -> %s, WAIT_RR73", req->target_call, x);
+        ft8_status_set("QSO %s: sending %s", req->target_call, x);
+        arm_current_replacing_armed();
+    } else {
+        ESP_LOGI(TAG, "pick on the current partner %s - the exchange continues", req->target_call);
+        ft8_status_set("QSO %s: already in progress", req->target_call);
+    }
+    return true;
+}
+
 bool ft8_qso_start(const ft8_tx_request_t *tx1_req, char *err, size_t err_len)
 {
+    if (tx1_req && tx1_req->target_call[0] && pick_is_current_partner(tx1_req)) return true;
     s_tx_sent = false;   // #201: a fresh exchange has aired nothing yet
     s_midqso_moves = 0;  // #219
     if (!tx1_req || !tx1_req->target_call[0]) {
@@ -3768,6 +3809,8 @@ static void cq_listen_for_answers(int64_t slot_sec, int freq, bool late_look)
  *
  * A record is consumed by resume_restore(), so a slot whose advance already
  * re-called a partner cannot re-call them again from a late look. */
+static void exchange_step(int64_t slot_sec, bool late);   // below
+
 static void resume_check(int64_t slot_sec, bool late)
 {
     lock();
@@ -3831,11 +3874,14 @@ static void resume_check(int64_t slot_sec, bool late)
  *
  * Runs on the decode task (64 KB stack) after decode_slot() has returned; the
  * two table snapshots on the stack are the ones the advance already takes
- * there, one level deeper. */
+ * there, one level deeper.
+ *
+ * 2026-12-30: it also steps a running exchange, see exchange_step(). */
 void ft8_qso_piece_look(int64_t slot_sec)
 {
     capture_pileup_callers(slot_sec);
     if (s_adv_lock) xSemaphoreTake(s_adv_lock, portMAX_DELAY);
+    exchange_step(slot_sec, true);   // first: a comeback restored below waits for a new slot
     resume_check(slot_sec, true);
     if (s_adv_lock) xSemaphoreGive(s_adv_lock);
 
@@ -3871,6 +3917,7 @@ void ft8_qso_slot_late_look(int64_t slot_sec)
     /* A sign-off decoded after the early advance is the same miss as #33's
      * piece decodes. Before the CQ picker: a re-call takes the slot first,
      * as it does in the advance. */
+    exchange_step(slot_sec, true);   // first: a comeback restored below waits for a new slot
     resume_check(slot_sec, true);
     if (s_adv_lock) xSemaphoreGive(s_adv_lock);
 
@@ -3983,8 +4030,6 @@ static void ft8_qso_advance_body(int64_t slot_sec)
     ft8_qso_state_t st = s_state;
     char    target[FT8_CALL_MAX_LEN];
     int     freq     = s_freq_hz;
-    int64_t min_scan = s_min_scan_utc;
-    bool    from_cq  = s_from_cq;
     strncpy(target, s_target, sizeof(target));
     target[sizeof(target) - 1] = '\0';
     unlock();
@@ -4130,6 +4175,39 @@ static void ft8_qso_advance_body(int64_t slot_sec)
         return;
     }
 
+    exchange_step(slot_sec, false);
+}
+
+/* The WAIT_RPT / WAIT_ROGER / WAIT_RR73 step. Caller holds s_adv_lock.
+ *
+ * late = false: the slot's one advance.
+ * late = true:  rows decoded AFTER that advance (WSJT-X piece pass, end of the
+ * candidate list). It steps only when such a row moves the QSO on. It never
+ * counts a miss, moves the tone or abandons: the advance has done that for
+ * this slot.
+ *
+ * Why (Gyula HA3HZ, 2026-12-30): 'HA3HZ TC1PB -09' was a piece decode at
+ * +17.4 s. The late looks answered from CQ only and left every WAIT_* state
+ * alone ("the partner repeats"). TC1PB was not decoded again, so the engine
+ * sent the grid three more times with the report in the decode list.
+ * Usually our old message is on the air when this runs: the new one is then
+ * armed by ft8_qso_on_tx_complete() for the next slot. */
+static void exchange_step(int64_t slot_sec, bool late)
+{
+    static int64_t s_heard_slot = INT64_MIN;   // last slot whose message was handled
+
+    lock();
+    ft8_qso_state_t st = s_state;
+    char    target[FT8_CALL_MAX_LEN];
+    int     freq     = s_freq_hz;
+    int64_t min_scan = s_min_scan_utc;
+    bool    from_cq  = s_from_cq;
+    strncpy(target, s_target, sizeof(target));
+    target[sizeof(target) - 1] = '\0';
+    unlock();
+    if (st != FT8_QSO_WAIT_RPT && st != FT8_QSO_WAIT_ROGER && st != FT8_QSO_WAIT_RR73) return;
+    if (late && slot_sec < min_scan) return;   // sent before our own message
+
     // ---- Exchange states: hear the partner on the opposite-parity slot -----
     // (our first message hasn't fired yet -> nothing to hear; don't scan
     // early). Normally only WAIT_RPT needs this (pounce hasn't sent TX1 yet),
@@ -4144,6 +4222,15 @@ static void ft8_qso_advance_body(int64_t slot_sec)
     bool got_rr73 = false, got_73 = false;
     int  snr_db   = 0;
     bool found = scan_for_response(slot_sec, report, sizeof(report), &got_rr73, &got_73, &snr_db);
+    if (late) {
+        if (!found || slot_sec == s_heard_slot) return;   // nothing new
+        bool closes = got_rr73 || got_73;
+        if (st == FT8_QSO_WAIT_ROGER && !closes && !is_roger_token(report)) return;
+        if (st == FT8_QSO_WAIT_RR73 && !closes && strcmp(report, "RRR") != 0) return;
+        ESP_LOGI(TAG, "late decode from %s ('%s') moves the QSO on", target,
+                 got_rr73 ? "RR73" : got_73 ? "73" : report);
+    }
+    if (found) s_heard_slot = slot_sec;
 
     // Heard the partner this slot -> update the DT-follow-partner TX offset to
     // their current beat (engages only if they're >threshold off the band).
