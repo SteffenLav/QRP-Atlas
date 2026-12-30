@@ -25,7 +25,11 @@ whole thing at once.
 Open **Radio menus** as described in section 2. There is nothing to set first.
 
 - **Nothing is sent to the QDX but your keys while the menus are open.** The Tab5 does
-  not tune, does not poll and does not transmit. The spectrum keeps running.
+  not tune, does not poll and does not transmit.
+- **Reception stops while the menus are open.** The Tab5 turns the QDX's I/Q mode off,
+  because the QDX draws nothing in its *Audio filter*, *RF filter* and *Image* sweeps
+  when it is on. So *IQ mode* reads DISABLE in the QDX's *Configuration*. Leave it: the
+  Tab5 turns I/Q mode on again when you tap **Close**.
 - The menus do not open while the QDX is transmitting. Stop the transmission first.
 - **Close** walks the QDX out through its own *Exit terminal*, and CAT starts again.
 - If you choose *Exit terminal* yourself, the screen goes blank. Press **Enter** to get

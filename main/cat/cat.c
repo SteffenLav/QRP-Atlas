@@ -275,6 +275,8 @@ static volatile cat_term_rx_cb_t  s_term_rx;
 static cat_term_lost_cb_t         s_term_lost;
 static volatile bool              s_poll_paused;    /* defined with the poll holds below */
 static volatile int64_t           s_last_rx_us;     /* defined with the RX watchdog below */
+static char                       s_q9_resp[16];    /* the last Q9 reply, defined below */
+static size_t                     s_q9_resp_len;
 
 static esp_err_t cat_tx(const void *data, size_t len, uint32_t timeout_ms)
 {
@@ -303,7 +305,31 @@ bool cat_term_lent(void) { return s_term_lent; }
  * reply takes under 100 ms. */
 #define CAT_TERM_DRAIN_MS 250
 
-esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost)
+/* IQ mode OFF for a menu session. Measured on QDX 1_10, 2026-12-30: with IQ mode
+ * on, the Audio filter, RF filter and Image sweeps draw their footer and then
+ * nothing; with it off they draw their graphs. Q9 is a CAT command, so it can
+ * only go out before the menus open. The gate is already shut, so this writes
+ * past it; the replies still come to the CAT parser, because s_term_rx is not
+ * set yet. Not confirmed = the menus open all the same, without sweeps. */
+static void term_iq_off(cdc_acm_dev_hdl_t dev)
+{
+    if (!dev) return;
+    for (int a = 1; a <= 3; a++) {
+        (void)cdc_acm_host_data_tx_blocking(dev, (const uint8_t *)"Q9 0;", 5, 200);
+        vTaskDelay(pdMS_TO_TICKS(150));        /* let the write echo clear */
+        s_q9_resp_len = 0;
+        if (cdc_acm_host_data_tx_blocking(dev, (const uint8_t *)"Q9;", 3, 200) == ESP_OK) {
+            for (int w = 0; w < 20 && s_q9_resp_len == 0; w++) vTaskDelay(pdMS_TO_TICKS(20));
+            if (s_q9_resp_len >= 3 && s_q9_resp[2] == '0') {
+                ESP_LOGI(TAG, "IQ mode off while the radio's menus are open");
+                return;
+            }
+        }
+    }
+    ESP_LOGW(TAG, "IQ mode off was not confirmed - the QDX's sweep screens may stay empty");
+}
+
+esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost, bool in_cat_mode)
 {
     if (!rx || !s_cdc_dev || s_term_lent) return ESP_ERR_INVALID_STATE;
     /* s_identifying: link-up, the radio has not said what it is yet, and this
@@ -318,6 +344,7 @@ esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost)
         return ESP_ERR_NOT_ALLOWED;
     }
     vTaskDelay(pdMS_TO_TICKS(CAT_TERM_DRAIN_MS));
+    if (in_cat_mode) term_iq_off(s_cdc_dev);
     s_term_rx = rx;
     ESP_LOGI(TAG, "CAT port lent to the radio's menus - no CAT until it is handed back");
     return ESP_OK;

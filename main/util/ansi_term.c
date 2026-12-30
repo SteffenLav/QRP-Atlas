@@ -22,6 +22,20 @@ void ansi_term_reset(ansi_term_t *t)
     t->dirty_seq      = 1;
 }
 
+/* A line feed on the bottom row moves everything up one row. The QDX's Input
+ * analysis page is drawn only this way: it writes row 24, sends LF, and writes
+ * row 24 again. Without this the page showed one row for ever (2026-12-30). */
+static void scroll_up(ansi_term_t *t)
+{
+    memmove(t->cell[0], t->cell[1], sizeof(t->cell[0]) * (ANSI_ROWS - 1));
+    for (int c = 0; c < ANSI_COLS; c++) {
+        t->cell[ANSI_ROWS - 1][c].ch      = ' ';
+        t->cell[ANSI_ROWS - 1][c].fg      = 0;
+        t->cell[ANSI_ROWS - 1][c].reverse = false;
+    }
+    t->dirty_seq++;
+}
+
 /* Put one printable character at the cursor and advance.
  *
  * Off the right-hand edge we STOP rather than wrap. The QMX positions every run
@@ -173,6 +187,7 @@ void ansi_term_feed(ansi_term_t *t, const uint8_t *data, size_t len)
         case '\n':
             t->cur_c = 0;
             if (t->cur_r < ANSI_ROWS - 1) t->cur_r++;
+            else scroll_up(t);
             break;
         case '\b': if (t->cur_c > 0) t->cur_c--; break;
         case '\t': t->cur_c = (t->cur_c + 8) & ~7; break;

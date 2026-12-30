@@ -697,7 +697,7 @@ bool qmx_term_rescue(void)
     if (xSemaphoreTake(s_lock, pdMS_TO_TICKS(1000)) != pdTRUE) return false;
     bool out = false;
     if (!s_open && !s_borrowed && screen_ready() &&
-        cat_term_borrow(on_loan_rx, on_loan_lost) == ESP_OK) {
+        cat_term_borrow(on_loan_rx, on_loan_lost, false) == ESP_OK) {
         s_borrowed = true;
         s_qdx = false;
         if (probe_live_menu()) {
@@ -760,7 +760,7 @@ bool qmx_term_open(void)
         if (!s_borrowed) {
             /* It answered the CAT poll a moment ago, so it is not in a menu. */
             in_cat_mode = esp_timer_get_time() - cat_last_rx_us() < 2000000;
-            esp_err_t le = cat_term_borrow(on_loan_rx, on_loan_lost);
+            esp_err_t le = cat_term_borrow(on_loan_rx, on_loan_lost, in_cat_mode);
             if (le != ESP_OK) {
                 s_open_err = le == ESP_ERR_NOT_ALLOWED
                     ? "The QDX is transmitting. Stop the transmission, then open Radio menus again."

@@ -759,7 +759,12 @@ bool cat_user_pause_active(void);
  * session borrows the port from CAT, and qmx_term.c is the only borrower.
  *
  * Measured on a QDX 1_10, 2026-12-30: IQ mode and the VFO are unchanged by a
- * menu session, and the I/Q audio keeps running through it.
+ * menu session, and the USB audio keeps running through it.
+ *
+ * in_cat_mode: the radio is KNOWN to be out of its menus (it has just answered
+ * CAT). Then IQ mode is turned off first, because the QDX's sweep screens stay
+ * empty with it on. The borrower calls cat_request_iq_reassert() when it hands
+ * the port back. False sends nothing: in a menu "Q9 0;" would be key presses.
  *
  * While the port is lent, cat_tx() refuses everything - polling, retunes,
  * transmit, raw CAT - and what the radio sends goes to rx(), on the CDC
@@ -768,7 +773,7 @@ bool cat_user_pause_active(void);
  * ESP_ERR_NOT_ALLOWED = transmitting, ESP_ERR_INVALID_STATE = no such link. */
 typedef void (*cat_term_rx_cb_t)(const uint8_t *data, size_t len);
 typedef void (*cat_term_lost_cb_t)(void);
-esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost);
+esp_err_t cat_term_borrow(cat_term_rx_cb_t rx, cat_term_lost_cb_t lost, bool in_cat_mode);
 esp_err_t cat_term_write(const void *data, size_t len);
 void      cat_term_return(void);
 bool      cat_term_lent(void);

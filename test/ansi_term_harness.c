@@ -146,6 +146,25 @@ int main(void)
     }
     check("overlong line does not wrap to row 1", t.cell[1][0].ch == ' ');
 
+    /* LF on the bottom row scrolls. These are the bytes the QDX 1_10 sends for
+     * two rows of its Input analysis page (captured 2026-12-30), cut to the
+     * parts that matter: write row 24, LF, header again, write row 24. */
+    ansi_term_reset(&t);
+    {
+        const char *ia = "\x1b[1;1Hhead\x1b[24;1H\x1b[36m----\n\r\x1b[1;1Hhead\x1b[24;1H  .  .\n\r";
+        uint32_t before = t.dirty_seq;
+        ansi_term_feed(&t, (const uint8_t *)ia, strlen(ia));
+        check("LF at the bottom: the first row moved up two", t.cell[21][0].ch == '-');
+        check("LF at the bottom: the second row moved up one", t.cell[22][2].ch == '.');
+        check("LF at the bottom: the new row is blank", t.cell[23][0].ch == ' ' && t.cell[23][2].ch == ' ');
+        check("LF at the bottom: the cursor stays on the last row", t.cur_r == 23 && t.cur_c == 0);
+        check("LF at the bottom: the colour moves with the text", t.cell[21][0].fg == 36);
+        check("LF at the bottom: counted as a change", t.dirty_seq > before);
+    }
+    ansi_term_reset(&t);
+    ansi_term_feed(&t, (const uint8_t *)"top\nnext", 8);
+    check("LF above the bottom does not scroll", t.cell[0][0].ch == 't' && t.cell[1][0].ch == 'n');
+
     /* A CSI with an absurdly long parameter run must not overrun esc_buf.
      *
      * This parser eats bytes straight off a USB port, so the length bound is a
