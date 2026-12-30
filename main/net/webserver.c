@@ -75,6 +75,7 @@
 #include "adif/wavelog_pull.h" // issue 25 roster: confirmations from Wavelog
 #include "adif/adif_log.h"    // adif_log_count / adif_log_file_path / adif_log_clear
 #include "ft8_hop.h"          // FT8/FT4 band hopping: band names, state
+#include "adif/rst_valid.h"   // log editor: dB and RST reports
 #include "adif/adif_check.h"  // #263 "check my log" - completeness pass
 #include "util/dma_owners.h"
 #include "util/task_stacks.h"   // on-demand stack headroom (#329)
@@ -6441,18 +6442,12 @@ static esp_err_t adif_edit_handler(httpd_req_t *req)
         }
         dst[o] = '\0';
     }
-    // A report is a signed 2-digit dB figure. Validate rather than trust: this
-    // string ends up in a file uploaded to three logbooks, and the whole reason
-    // the RST fields are honest now is that nothing invents their contents.
-    if (is_rst && value[0]) {
-        const char *v = value;
-        bool okfmt = (v[0] == '+' || v[0] == '-') && isdigit((unsigned char)v[1]) &&
-                     isdigit((unsigned char)v[2]) && v[3] == '\0';
-        if (!okfmt) {
-            httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
-                                "report must be like -07 or +03, or empty to clear");
-            return ESP_FAIL;
-        }
+    // Validate the report rather than trust it: this string ends up in a file
+    // uploaded to three logbooks. dB and RST forms both pass - see rst_valid.h.
+    if (is_rst && value[0] && !adif_rst_valid(value)) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                            "report must be like 599, 59 or -07, or empty to clear");
+        return ESP_FAIL;
     }
     /* YYYYMMDD and HHMM[SS], because every other reader of this file - our own
      * loader, the uploads, and whatever the operator opens it in - takes them

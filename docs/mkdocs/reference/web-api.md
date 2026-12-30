@@ -561,7 +561,8 @@ a browser showing a stale list cannot edit the wrong QSO.
 
 **Any ADIF field can be edited.** The field name can hold letters, digits and
 underscore only. `RST_SENT`, `RST_RCVD`, `GRIDSQUARE`, `QSO_DATE` and `TIME_ON`
-are format-checked, and a value that does not fit is refused with `400`. An
+are format-checked, and a value that does not fit is refused with `400`. A
+report is dB (`-07`, `+03`) or RS(T) (`59`, `599`, `59+20`), in any mode. An
 empty `value` removes the field, which for a report is the honest record of one
 that was never exchanged. `SIG_INFO` is the reference the *other* station was
 activating (`US-1241`, `G/LD-049`, `DLFF-0123`); the device derives `SIG` from

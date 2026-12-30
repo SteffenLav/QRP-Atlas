@@ -4543,7 +4543,7 @@ function adifImportMessage(j) {
      matching on the various log platforms is what matters."
 
      The device still refuses MALFORMED values - a date that is not YYYYMMDD, a
-     report that is not +/-NN, a grid that is not Maidenhead - because those
+     report that is neither RST nor +/-NN, a grid that is not Maidenhead - because those
      would leave a record the log itself cannot read. It no longer refuses
      UNWISE ones. */
   const QSO_EDIT_FIELDS = [
@@ -4554,8 +4554,8 @@ function adifImportMessage(j) {
     ["MODE",       "Mode",        "FT8, CW, SSB. FT4 is stored as MFSK - see Submode."],
     ["SUBMODE",    "Submode",     "FT4 lives here, with MODE=MFSK. Usually empty."],
     ["FREQ",       "Freq MHz",    "Like 14.074188."],
-    ["RST_SENT",   "RST sent",    "Like -07 or +03. Empty = none exchanged."],
-    ["RST_RCVD",   "RST rcvd",    "Like -07 or +03. Empty = none exchanged."],
+    ["RST_SENT",   "RST sent",    "Like 599, 59 or -07. Empty = none exchanged."],
+    ["RST_RCVD",   "RST rcvd",    "Like 599, 59 or -07. Empty = none exchanged."],
     ["GRIDSQUARE", "Their grid",  "Like JN45 or JN45bc. Empty = none received."],
     ["SIG_INFO",   "Their ref",   "US-1241, G/LD-049 or DLFF-0123. Empty = none."],
     ["COMMENT",    "Comment",     "Free text, kept in the log and uploaded."],
@@ -4686,7 +4686,7 @@ function adifImportMessage(j) {
       const cur = (fld === "RST_SENT" ? r.RST_SENT : r.RST_RCVD) || "";
       const v = prompt(
         "Report " + (fld === "RST_SENT" ? "SENT to " : "RECEIVED from ") + r.CALL +
-        "\n\nLike -07 or +03. Leave EMPTY to record that no report was exchanged." +
+        "\n\nLike 599, 59 or -07. Leave EMPTY to record that no report was exchanged." +
         (uploadedWarning(r) || ""), cur);
       if (v === null) return;
       await postEdit(r, fld, v.trim());
@@ -4703,7 +4703,7 @@ function adifImportMessage(j) {
        up to us to rule what to be edited. The later matching on the various log
        platforms is what matters." The device still refuses values that would
        leave a record unreadable - a date that is not YYYYMMDD, a report that is
-       not +/-NN - and no longer refuses ones that are merely unwise. */
+       neither RST nor +/-NN - and no longer refuses ones that are merely unwise. */
     const ed = e.target.closest("td.qedit");
     if (ed) {
       const r = recs[+ed.dataset.k];
