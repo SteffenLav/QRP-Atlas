@@ -6413,8 +6413,8 @@ static esp_err_t adif_edit_handler(httpd_req_t *req)
     bool is_rst  = (strcmp(field, "RST_SENT") == 0 || strcmp(field, "RST_RCVD") == 0);
     bool is_ref  = (strcmp(field, "SIG_INFO") == 0);
     bool is_grid = (strcmp(field, "GRIDSQUARE") == 0);
-    bool is_date = (strcmp(field, "QSO_DATE") == 0);
-    bool is_time = (strcmp(field, "TIME_ON") == 0);
+    bool is_date = (strcmp(field, "QSO_DATE") == 0 || strcmp(field, "QSO_DATE_OFF") == 0);
+    bool is_time = (strcmp(field, "TIME_ON") == 0 || strcmp(field, "TIME_OFF") == 0);
     /* An ADIF field name: letters, digits and underscore. Anything else would
      * be written straight into the record's tag and corrupt it. */
     for (const char *f = field; *f; f++) {

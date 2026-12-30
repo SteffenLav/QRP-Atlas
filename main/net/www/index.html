@@ -2280,7 +2280,7 @@
       </div>
       <div id="log-err" style="color:#ff6a6a; font-size:13px; min-height:18px;"></div>
       <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
-        <button type="button" id="log-start" class="btn-neutral" title="The start time that will be logged. It is taken when you enter the callsign. Click to set it to now, for example when your own contact begins.">&#8635; Start --:--</button>
+        <button type="button" id="log-start" title="The start time that will be logged. It is taken when you enter the callsign. Click to set it to now, for example when your own contact begins.">&#8635; Start --:--</button>
         <span id="log-ok" style="color:#60D060; font-size:13px"></span>
         <div style="flex:1"></div>
         <button type="button" id="log-close">Close</button>
@@ -4551,6 +4551,8 @@ function adifImportMessage(j) {
     ["CALL",       "Callsign",    "The station worked."],
     ["QSO_DATE",   "Date",        "YYYYMMDD, like 20260907."],
     ["TIME_ON",    "Time UTC",    "HHMM or HHMMSS, like 0816."],
+    ["QSO_DATE_OFF", "End date",  "YYYYMMDD. Usually empty."],
+    ["TIME_OFF",   "End UTC",     "HHMM or HHMMSS. Usually empty."],
     ["BAND",       "Band",        "Like 20M."],
     ["MODE",       "Mode",        "FT8, CW, SSB. FT4 is stored as MFSK - see Submode."],
     ["SUBMODE",    "Submode",     "FT4 lives here, with MODE=MFSK. Usually empty."],

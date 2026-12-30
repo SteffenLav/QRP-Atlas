@@ -560,7 +560,7 @@ already stored there — both, or the device answers `409` and changes nothing, 
 a browser showing a stale list cannot edit the wrong QSO.
 
 **Any ADIF field can be edited.** The field name can hold letters, digits and
-underscore only. `RST_SENT`, `RST_RCVD`, `GRIDSQUARE`, `QSO_DATE` and `TIME_ON`
+underscore only. `RST_SENT`, `RST_RCVD`, `GRIDSQUARE`, `QSO_DATE`, `TIME_ON`, `QSO_DATE_OFF` and `TIME_OFF`
 are format-checked, and a value that does not fit is refused with `400`. A
 report is dB (`-07`, `+03`) or RS(T) (`59`, `599`, `59+20`), in any mode. An
 empty `value` removes the field, which for a report is the honest record of one
