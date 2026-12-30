@@ -7522,6 +7522,8 @@ function wsprFmt(k, r) {
      is an answer, not a missing measurement. A device older than the field
      sends nothing at all and lands here too, which is the right look. */
   if (k === "band") return v ? v : "";
+  /* FST4W has no drift figure, so its drift cell names the mode instead. */
+  if (k === "drift" && r.mode === "FST4W") return "FST4W";
   if (v === null || v === undefined) return "—";
   if (k === "snr")   return (v > 0 ? "+" : "") + v;
   if (k === "drift") return (v > 0 ? "+" : "") + v;
@@ -7679,7 +7681,7 @@ function wsprRenderExtras(j) {
     const sub = document.createElement("span");
     sub.className = "sub";
     sub.textContent = (wsprMiles ? Math.round(d.km * 0.621371) + " mi"
-                                 : Math.round(d.km) + " km") + " · " + d.pwr + " dBm";
+                                 : Math.round(d.km) + " km") + (d.pwr === null ? "" : " · " + d.pwr + " dBm");
     dx.append(d.call + " ", where, document.createElement("br"), sub);
   } else {
     dx.textContent = "-";

@@ -21,7 +21,7 @@
  *   gcc -O2 -Wall -I main -I components/ft8_lib \
  *       -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=kiss_fftr_alloc \
  *       -o wspr_noalloc_harness test/wspr_noalloc_harness.c \
- *       main/wspr_proto.c main/wspr_fano.c main/wspr_decode.c \
+ *       main/wspr_proto.c main/wspr_fano.c main/wspr_decode.c main/fst4w_decode.c \
  *       main/wspr_subtract.c \
  *       components/ft8_lib/fft/kiss_fft.c components/ft8_lib/fft/kiss_fftr.c \
  *       -lm && ./wspr_noalloc_harness

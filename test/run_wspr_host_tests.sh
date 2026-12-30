@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 
 INC="-I main -I components/ft8_lib"
 FFT="components/ft8_lib/fft/kiss_fft.c components/ft8_lib/fft/kiss_fftr.c"
-CORE="main/wspr_proto.c main/wspr_fano.c main/wspr_decode.c main/wspr_subtract.c"
+CORE="main/wspr_proto.c main/wspr_fano.c main/wspr_decode.c main/fst4w_decode.c main/wspr_subtract.c"
 BIN=$(mktemp -d)/h
 pass=0; fail=0; skip=0
 
@@ -45,6 +45,7 @@ run "codec (proto+fano)"   test/wspr_codec_harness.c  main/wspr_proto.c main/wsp
 run "wav filename"         test/wspr_wav_harness.c    main/wspr_wav.c
 run "decoder end-to-end"   test/wspr_decode_harness.c $CORE $FFT
 run "synth + SNR"          test/wspr_synth_harness.c  $CORE $FFT
+run "FST4W-120"            test/fst4w_decode_harness.c $CORE $FFT
 run "fading"               test/wspr_fading_harness.c $CORE $FFT
 
 echo "---------------------------------------------"

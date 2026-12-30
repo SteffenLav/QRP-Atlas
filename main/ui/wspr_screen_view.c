@@ -1344,10 +1344,13 @@ static void refresh_left_extras(void)
              * the table's KM/MI column follows. This line said "km"
              * unconditionally, which is half of Samuel W7STF's report. */
             const bool mi = wspr_dist_in_miles();
-            snprintf(t, sizeof(t), "%s  %s\n%ld %s  %d dBm",
+            char dbm[16] = "";
+            if (dx.power_dbm != WSPR_POWER_UNKNOWN)
+                snprintf(dbm, sizeof(dbm), "  %d dBm", (int)dx.power_dbm);
+            snprintf(t, sizeof(t), "%s  %s\n%ld %s%s",
                      dx.call, where,
                      mi ? lround(dx.km * 0.621371) : (long)dx.km,
-                     mi ? "mi" : "km", (int)dx.power_dbm);
+                     mi ? "mi" : "km", dbm);
         } else {
             snprintf(t, sizeof(t), "-");
         }
@@ -1813,11 +1816,15 @@ static void fmt_row(char *out, size_t n, const wspr_spot_t *sp, const char *utc)
     if (sp->snr_db == WSPR_SNR_UNKNOWN) snprintf(snr, sizeof(snr), "--");
     else snprintf(snr, sizeof(snr), "%+d", sp->snr_db);
 
-    if (sp->drift_hz == WSPR_DRIFT_UNKNOWN) snprintf(drift, sizeof(drift), "--");
+    /* FST4W has no drift figure: "F4" in that column says why, and which mode
+     * the row is, without a column of its own (W_DRF is two characters). */
+    if (sp->mode == WSPR_MODE_FST4W) snprintf(drift, sizeof(drift), "F4");
+    else if (sp->drift_hz == WSPR_DRIFT_UNKNOWN) snprintf(drift, sizeof(drift), "--");
     else snprintf(drift, sizeof(drift), "%+d", sp->drift_hz);
 
     snprintf(hz,  sizeof(hz),  "%.1f", (double)sp->freq_hz);
-    snprintf(pwr, sizeof(pwr), "%d", (int)sp->power_dbm);
+    if (sp->power_dbm == WSPR_POWER_UNKNOWN) snprintf(pwr, sizeof(pwr), "--");
+    else snprintf(pwr, sizeof(pwr), "%d", (int)sp->power_dbm);
 
     /* ⭐ MILES IF THE OPERATOR ASKED FOR MILES (Samuel W7STF: "I have miles
      * selected, but it is showing KM"). The setting has existed since v0.18.6

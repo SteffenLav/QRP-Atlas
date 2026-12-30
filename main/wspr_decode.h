@@ -45,6 +45,7 @@
  *    candidates). Good enough to reject a wrong decode in testing so far,
  *    not yet validated against a genuinely weak/marginal real signal.
  */
+#include "fst4w_decode.h"
 #include <stdint.h>
 #include <stddef.h>   /* size_t - the arena API below */
 /* For WSPR_SNR_UNKNOWN, so the sentinel has ONE definition. wspr_spots.h is
@@ -186,6 +187,12 @@ void wspr_decode_capture_changed(void);
 
 void wspr_decode_candidate(const int16_t *samples, long n, double f0_hz,
                             wspr_decode_result_t *result);
+
+/* FST4W-120 stations in the same capture. Run after the WSPR passes: what WSPR
+ * decoded is subtracted by then. Returns the count, or WSPR_CANDS_NOMEM. */
+int wspr_decode_fst4w(const int16_t *samples, long n, double lo_hz, double hi_hz,
+                      int (*may_continue)(void), fst4w_result_t *out, int max_out,
+                      fst4w_stats_t *stats);
 
 /* ---- FALSE-DECODE GUARDS -------------------------------------------------
  *

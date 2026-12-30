@@ -10153,7 +10153,8 @@ static esp_err_t wspr_handler(httpd_req_t *req)
                     (full && full[0]) ? full : (dx.cty[0] ? dx.cty : dx.grid));
             }
             cJSON_AddNumberToObject(o, "km",  dx.km);
-            cJSON_AddNumberToObject(o, "pwr", dx.power_dbm);
+            if (dx.power_dbm == WSPR_POWER_UNKNOWN) cJSON_AddNullToObject(o, "pwr");
+            else cJSON_AddNumberToObject(o, "pwr", dx.power_dbm);
         } else {
             /* null, not an empty object - "nothing heard yet" is a state the
              * browser should render as such, not as a row of blanks. */
@@ -10260,7 +10261,10 @@ static esp_err_t wspr_handler(httpd_req_t *req)
         else cJSON_AddNumberToObject(o, "snr", snap[i].snr_db);
         if (snap[i].drift_hz == WSPR_DRIFT_UNKNOWN) cJSON_AddNullToObject(o, "drift");
         else cJSON_AddNumberToObject(o, "drift", snap[i].drift_hz);
-        cJSON_AddNumberToObject(o, "pwr",   snap[i].power_dbm);
+        if (snap[i].power_dbm == WSPR_POWER_UNKNOWN) cJSON_AddNullToObject(o, "pwr");
+        else cJSON_AddNumberToObject(o, "pwr", snap[i].power_dbm);
+        cJSON_AddStringToObject(o, "mode",
+            snap[i].mode == WSPR_MODE_FST4W ? "FST4W" : "WSPR");
         cJSON_AddNumberToObject(o, "km",    snap[i].km);
         cJSON_AddNumberToObject(o, "brg",   snap[i].bearing_deg);
         /* DT - where in the cycle the transmission started, seconds. null when

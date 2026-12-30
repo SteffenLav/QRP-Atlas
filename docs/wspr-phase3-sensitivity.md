@@ -661,6 +661,26 @@ The Fano search now stops at 1000 cycles per bit, was 20000.
 
 **Not measured on the Tab5 yet:** decode time per cycle and stations per hour.
 
+## FST4W-120 on the same page (2026-12-31)
+
+FST4W-120 shares the slot and the 200 Hz with WSPR and looks the same on the
+carpet, so its traces stayed a `?`. `main/fst4w_decode.c` follows WSJT-X
+(`fst4_decode.f90`, GPL-3) and runs after the WSPR passes, inside the same
+115 s budget. It needs no new memory block: it works in the WSPR arena.
+
+- A row shows "F4" (Tab5) or "FST4W" (browser) in the drift column, because
+  FST4W has no drift figure. Reported to PSK Reporter as FST4W and to WSPRnet
+  with `mode=3`. A row without a power figure is not sent to WSPRnet.
+- Against `jt9 -W -p 120`, simulated, decodes of 20 (ours/jt9): -30 dB 20/20,
+  -31 20/20, -32 17/16, -33 7/9, -34 0/0.
+- 61 recordings and noise files: jt9 decodes 6 of them, we decode the same 6
+  stations and nothing else.
+- Test: `test/run_wspr_host_tests.sh` ("FST4W-120").
+
+**Not measured on the Tab5 yet:** the time. The log prints it every cycle
+("FST4W n decode(s) ... ms"). On the PC it costs about as much as the WSPR
+passes on a busy band, but the work is of another kind, so that does not scale.
+
 ## Reproducing
 
 Reference decoder, for the ground-truth list:

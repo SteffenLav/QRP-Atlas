@@ -29,6 +29,7 @@
 #define WSPR_SPOT_CTY_MAX    4   /* DXCC alpha-3, as the FT8 list uses */
 #define WSPR_SNR_UNKNOWN     (-32768)  /* see snr_db below */
 #define WSPR_DRIFT_UNKNOWN   (-32768)  /* likewise - 0 Hz is a REAL reading */
+#define WSPR_POWER_UNKNOWN  (-32768)  /* likewise - 0 dBm is a REAL power */
 #define WSPR_DT_UNKNOWN     ((int16_t)-32768)  /* dt not measured (pre-field spot) */
 #define WSPR_SPOT_RING       256 /* ~8 cycles of a busy band, ~10 KB in PSRAM */
 
@@ -70,7 +71,9 @@ typedef struct {
      * this field, so an old spot cannot print a fabricated 0.0. */
     int16_t  dt_tenths;
     int16_t  drift_hz;
-    int16_t  power_dbm;     /* as REPORTED by that station - never inferred */
+    int16_t  power_dbm;     /* as REPORTED by that station - never inferred.
+                             * WSPR_POWER_UNKNOWN: an FST4W type 3 message has
+                             * no power in it, and the other was not heard */
     /* ⭐ THE DIAL THIS SPOT WAS HEARD ON. freq_hz above is only the audio offset
      * inside the 200 Hz window, so with band hopping on there was no way at all
      * to tell which band a spot came from - Roy KI0ER, 2026-08-31: "there's no
@@ -87,7 +90,13 @@ typedef struct {
      * failed upload is retried and Flush drops unsent spots with the list.
      * (It was also needed for the heard-twice gate, removed 2026-12-03.) */
     uint8_t  sent;
+    /* WSPR_MODE_*. Zero is WSPR, so a producer that does not know the field
+     * files what it always did. */
+    uint8_t  mode;
 } wspr_spot_t;
+
+#define WSPR_MODE_WSPR   0
+#define WSPR_MODE_FST4W  1   /* FST4W-120: no drift figure, see fst4w_decode.h */
 
 void wspr_spots_init(void);
 

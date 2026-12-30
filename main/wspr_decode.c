@@ -711,6 +711,23 @@ static int build_stage1(const int16_t *samples, long n)
     return 1;
 }
 
+/* ---- FST4W-120 on the same shared stream (fst4w_decode.c) --------------
+ *
+ * Here because it needs the two things this file owns: stage 1, and a block of
+ * the arena. It works in R3, the stage-2 block, so it must not run between a
+ * mix_decimate() and the use of its result - the caller runs it after the WSPR
+ * passes. Stage 1's output o is centred on input sample 8*o - 24: the newest
+ * tap is input 8*o + 7 and the centre tap (S1_TAPS / 2) is 31 before it. */
+int wspr_decode_fst4w(const int16_t *samples, long n, double lo_hz, double hi_hz,
+                      int (*may_continue)(void), fst4w_result_t *out, int max_out,
+                      fst4w_stats_t *stats)
+{
+    if (!build_stage1(samples, n)) return WSPR_CANDS_NOMEM;
+    const double t0 = (double)(S1_DECIM - 1 - (S1_TAPS - 1 - S1_TAPS / 2)) / WSPR_SAMPLE_RATE_HZ;
+    return fst4w_decode(s_s1i, s_s1q, s_s1n, S1_CENTRE_HZ, t0, lo_hz, hi_hz,
+                        s_rg[3], s_rg_len[3], may_continue, out, max_out, stats);
+}
+
 /* ---- stage 2: per candidate, on the shared stream ----------------------
  *
  * Mixes the candidate's residual offset (at most +/-150 Hz) to DC and

@@ -132,7 +132,11 @@ static int build_query(char *out, size_t n, const wspr_spot_t *sp,
      * become a number - the same rule that deleted the ADIF "599". A spot we
      * cannot fully describe is simply not published; a missing report is
      * honest where a fabricated one is not. */
-    if (sp->snr_db == WSPR_SNR_UNKNOWN || sp->drift_hz == WSPR_DRIFT_UNKNOWN)
+    /* FST4W has no drift figure at all; WSJT-X sends 0 for it, and mode=3 tells
+     * wsprnet it is FST4W-120, so nothing is passed off as a measurement. */
+    const bool fst4w = sp->mode == WSPR_MODE_FST4W;
+    if (sp->snr_db == WSPR_SNR_UNKNOWN || sp->power_dbm == WSPR_POWER_UNKNOWN ||
+        (sp->drift_hz == WSPR_DRIFT_UNKNOWN && !fst4w))
         return 0;
 
     struct tm t;
@@ -176,13 +180,13 @@ static int build_query(char *out, size_t n, const wspr_spot_t *sp,
         "&date=%02d%02d%02d&time=%02d%02d"
         "&sig=%d&dt=0.0&drift=%d"
         "&tqrg=%.6f&tcall=%s&tgrid=%s&dbm=%d"
-        "&version=%s&mode=2",
+        "&version=%s&mode=%d",
         cfg->my_callsign, cfg->my_grid, dial_mhz,
         (t.tm_year + 1900) % 100, t.tm_mon + 1, t.tm_mday,
         t.tm_hour, t.tm_min,
-        (int)sp->snr_db, (int)sp->drift_hz,
+        (int)sp->snr_db, fst4w ? 0 : (int)sp->drift_hz,
         tqrg_mhz, sp->call, sp->grid, (int)sp->power_dbm,
-        app && app->version[0] ? app->version : "qmx");
+        app && app->version[0] ? app->version : "qmx", fst4w ? 3 : 2);
 }
 
 static bool post_one(const char *query)

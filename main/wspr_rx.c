@@ -935,6 +935,8 @@ static uint32_t wspr_rx_cycle_dial_hz(void)
     return cs->wspr_dial_hz;
 }
 
+static void file_spot_common(wspr_spot_t *spot, int64_t cycle_utc, const char *mode);
+
 static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
                        int snr_db, int drift_hz)
 {
@@ -952,9 +954,35 @@ static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
        from that is a clock the far end should look at. */
     sp.dt_tenths = (int16_t)lround((double)r->best_dt_samples * 10.0
                                    / (double)WSPR_SAMPLE_RATE_HZ);
+    file_spot_common(&sp, cycle_utc, "WSPR");
+}
+
+static void file_spot_fst4w(const fst4w_result_t *r, int64_t cycle_utc)
+{
+    wspr_spot_t sp;
+    memset(&sp, 0, sizeof(sp));
+    snprintf(sp.call, sizeof(sp.call), "%.11s", r->call);
+    snprintf(sp.grid, sizeof(sp.grid), "%.6s", r->grid);
+    sp.mode      = WSPR_MODE_FST4W;
+    sp.cycle_utc = cycle_utc;
+    sp.freq_hz   = r->freq_hz;
+    sp.power_dbm = r->power_dbm == FST4W_POWER_UNKNOWN ? WSPR_POWER_UNKNOWN
+                                                       : (int16_t)r->power_dbm;
+    sp.snr_db    = r->snr_db <= -99 ? WSPR_SNR_UNKNOWN : (int16_t)r->snr_db;
+    sp.drift_hz  = WSPR_DRIFT_UNKNOWN;
+    /* Same scale as a WSPR row: a transmission on time reads +1.0. */
+    sp.dt_tenths = (int16_t)lroundf((r->dt_s + 1.0f) * 10.0f);
+    file_spot_common(&sp, cycle_utc, "FST4W");
+}
+
+/* Everything a spot gets from the device rather than from the decoder. */
+static void file_spot_common(wspr_spot_t *spot, int64_t cycle_utc, const char *mode)
+{
+    wspr_spot_t sp = *spot;
+    const int snr_db = sp.snr_db;
     sp.km = -1; sp.bearing_deg = -1;
 
-    const char *cty = dxcc_lookup_alpha3(r->callsign);
+    const char *cty = dxcc_lookup_alpha3(sp.call);
     if (cty) snprintf(sp.cty, sizeof(sp.cty), "%s", cty);
 
     SETTINGS_ON_HEAP(qs);
@@ -986,6 +1014,9 @@ static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
      * there is no call to report. */
     const bool unnamed = strcmp(sp.call, WSPR_CALL_UNKNOWN) == 0;
     if (unnamed) sp.sent = 1;
+    /* No power, no wsprnet report (build_query refuses it): do not leave it
+     * pending for ever. */
+    if (sp.power_dbm == WSPR_POWER_UNKNOWN) sp.sent = 1;
     wspr_spots_add(&sp);
 
     /* PSK Reporter, as WSJT-X does for WSPR. Until 2026-12-13 only FT8/FT4
@@ -999,7 +1030,7 @@ static void file_spot(const wspr_decode_result_t *r, int64_t cycle_utc,
         strcasecmp(sp.call, qs->my_callsign) != 0) {
         const uint32_t tx_hz = sp.dial_hz +
             (uint32_t)lround((double)sp.freq_hz + 1.5 * 12000.0 / 8192.0);
-        pskreporter_spot(sp.call, sp.grid, tx_hz, snr_db, "WSPR", cycle_utc);
+        pskreporter_spot(sp.call, sp.grid, tx_hz, snr_db, mode, cycle_utc);
     }
 }
 
@@ -1652,12 +1683,116 @@ static void dump_window(const int16_t *pcm, uint32_t nsamples, int64_t cycle_utc
  * while still excluding the rest of a 300 Hz window. */
 #define WSPR_PASS2_NEAR_HZ 15.0
 
+#define FST4W_MAX_RESULTS  8
+#define FST4W_OWN_MARK_HZ  4.0f   /* the signal is four tones, 1.46 Hz apart */
+
+/* Give a decode its letter: the free '?' nearest to it, or a new mark. */
+static void mark_claim(wspr_mark_t *marks, float *mscore, int *nmarks, float freq_hz)
+{
+    /* ⛔ ONLY AN UNCLAIMED MARK MAY BE MATCHED, or two stations share
+     * one letter. Samuel W7STF, v1.15.1: the same 'H' against two
+     * different callsigns in one cycle. Successive subtraction exists
+     * precisely to pull a second station out from under a first, so
+     * two decodes 2 Hz apart is the DESIGNED case, not a rare one -
+     * and both land inside this 3 Hz window.
+     *
+     * ⭐ The old code guarded the letter with "only if this mark has
+     * not already got one", reasoning that a later pass can decode the
+     * same station again. THAT CASE CANNOT REACH HERE: a repeat of a
+     * callsign already in seen[] is `continue`d thirty lines above.
+     * So the guard only ever fired for the case it was not written
+     * for - a DIFFERENT station landing on a lettered mark - which it
+     * then silently left letterless, and the list's frequency lookup
+     * handed it the neighbour's letter.
+     *
+     * Skipping claimed marks is right whether or not the finder listed
+     * the second signal separately: if it did, that mark is still '?'
+     * and gets claimed; if it did not, one is appended below. Either
+     * way no '?' is left sitting on top of a station that decoded. */
+    float best = 3.0f; int bi = -1;
+    for (int k = 0; k < *nmarks; k++) {
+        if (marks[k].ch != '?') continue;   /* another station's */
+        float d = fabsf(marks[k].freq_hz - freq_hz);
+        if (d < best) { best = d; bi = k; }
+    }
+    /* A decode with no FREE candidate near it is either the second
+     * station on one trace, or a later pass finding something the
+     * first pass did not list at all. Both are real stations, so both
+     * get their own mark rather than being lost or duplicated. */
+    if (bi < 0 && *nmarks < WSPR_MARKS_MAX) { bi = (*nmarks)++; mscore[bi] = 0.0f; }
+    /* The search fills all its places on every cycle, so a new station often
+     * finds the list full. Then the weakest '?' goes: a decode without a letter
+     * cannot be matched to its trace. */
+    if (bi < 0) {
+        for (int k = 0; k < *nmarks; k++)
+            if (marks[k].ch == '?' && (bi < 0 || mscore[k] < mscore[bi])) bi = k;
+    }
+    if (bi >= 0) {
+        marks[bi].freq_hz = freq_hz;   /* the decoder's figure is the accurate one */
+        marks[bi].ch      = next_mark_letter(); /* claimed here and kept */
+    }
+}
+
+static int64_t s_fst4w_deadline_us;
+static int fst4w_may_continue(void)
+{
+    return s_run && esp_timer_get_time() < s_fst4w_deadline_us;
+}
+
+/* The FST4W-120 stations of the same window (fst4w_decode.h). They share the
+ * slot and the 200 Hz with WSPR, look the same on the carpet and used to stay a
+ * '?' for ever. After the WSPR passes, inside the same budget: WSPR is what the
+ * band is full of, so it never gives up time for this. */
+static int decode_fst4w(const int16_t *pcm, int64_t cycle_utc, int64_t t0,
+                        wspr_mark_t *marks, float *mscore, int *nmarks)
+{
+    s_fst4w_deadline_us = t0 + (int64_t)WSPR_DECODE_BUDGET_MS * 1000;
+    if (!fst4w_may_continue()) {
+        ESP_LOGW(TAG, "cycle %lld: FST4W not looked for (no time left)", (long long)cycle_utc);
+        return 0;
+    }
+    set_dec_status("%s", "dec FST4W");
+    fst4w_result_t r[FST4W_MAX_RESULTS];
+    fst4w_stats_t  st = { 0 };
+    const int64_t f0 = esp_timer_get_time();
+    const int n = wspr_decode_fst4w(pcm, CAP_SAMPLES, SEARCH_LO_HZ, SEARCH_HI_HZ,
+                                    fst4w_may_continue, r, FST4W_MAX_RESULTS, &st);
+    const long ms = (long)((esp_timer_get_time() - f0) / 1000);
+    if (n < 0) {
+        ESP_LOGE(TAG, "cycle %lld: FST4W has no memory", (long long)cycle_utc);
+        return 0;
+    }
+    for (int i = 0; i < n; i++) {
+        mark_claim(marks, mscore, nmarks, r[i].freq_hz);
+        /* The WSPR search can list one FST4W trace several times. What it left
+         * inside this signal is this signal. */
+        int k = 0;
+        for (int j = 0; j < *nmarks; j++) {
+            const float d = marks[j].freq_hz - r[i].freq_hz;
+            if (marks[j].ch == '?' && d > -FST4W_OWN_MARK_HZ && d < FST4W_OWN_MARK_HZ) continue;
+            marks[k] = marks[j]; mscore[k++] = mscore[j];
+        }
+        *nmarks = k;
+        marks_letter_and_publish(marks, mscore, *nmarks, cycle_utc);
+        ESP_LOGW(TAG, "  DECODED FST4W '%s' '%s' %d dBm (-1 = not sent)  f=%.2f Hz dt=%.2fs snr=%d errors=%d/240",
+                 r[i].call, r[i].grid, r[i].power_dbm, (double)r[i].freq_hz,
+                 (double)r[i].dt_s, r[i].snr_db, r[i].hard_errors);
+        file_spot_fst4w(&r[i], cycle_utc);
+    }
+    /* Every cycle, nothing found included: this is the only record of its cost. */
+    ESP_LOGI(TAG, "cycle %lld: FST4W %d decode(s), %d candidate(s), %d synced, %d tried%s, %ld ms",
+             (long long)cycle_utc, n, st.candidates, st.synced, st.tried,
+             st.stopped ? ", CUT by the budget" : "", ms);
+    return n;
+}
+
 static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
 {
     /* ---- decode ---- */
     int64_t t0 = esp_timer_get_time();
     wspr_freq_candidate_t cands[WSPR_MAX_CANDS];
     int ncand = 0;
+    bool ncand_ok = true;    /* false = the search had no memory */
     int decoded = 0;
     int guarded = 0;
     wspr_accepted_t accepted = { 0 };
@@ -1712,6 +1847,7 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
                  (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) / 1024));
         set_status("out of memory - no decode");
         ncand = 0;
+        ncand_ok = false;
     }
     if (pass == 0) {
         nmarks = ncand > WSPR_MARKS_MAX ? WSPR_MARKS_MAX : ncand;
@@ -1861,42 +1997,7 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
         /* Stamp the mark this decode belongs to. Matched by frequency rather
          * than by index because a later pass has its own candidate ordering. */
         {
-            /* ⛔ ONLY AN UNCLAIMED MARK MAY BE MATCHED, or two stations share
-             * one letter. Samuel W7STF, v1.15.1: the same 'H' against two
-             * different callsigns in one cycle. Successive subtraction exists
-             * precisely to pull a second station out from under a first, so
-             * two decodes 2 Hz apart is the DESIGNED case, not a rare one -
-             * and both land inside this 3 Hz window.
-             *
-             * ⭐ The old code guarded the letter with "only if this mark has
-             * not already got one", reasoning that a later pass can decode the
-             * same station again. THAT CASE CANNOT REACH HERE: a repeat of a
-             * callsign already in seen[] is `continue`d thirty lines above.
-             * So the guard only ever fired for the case it was not written
-             * for - a DIFFERENT station landing on a lettered mark - which it
-             * then silently left letterless, and the list's frequency lookup
-             * handed it the neighbour's letter.
-             *
-             * Skipping claimed marks is right whether or not the finder listed
-             * the second signal separately: if it did, that mark is still '?'
-             * and gets claimed; if it did not, one is appended below. Either
-             * way no '?' is left sitting on top of a station that decoded. */
-            float best = 3.0f; int bi = -1;
-            for (int k = 0; k < nmarks; k++) {
-                if (marks[k].ch != '?') continue;   /* another station's */
-                float d = fabsf(marks[k].freq_hz - (float)r.freq_hz);
-                if (d < best) { best = d; bi = k; }
-            }
-            /* A decode with no FREE candidate near it is either the second
-             * station on one trace, or a later pass finding something the
-             * first pass did not list at all. Both are real stations, so both
-             * get their own mark rather than being lost or duplicated. */
-            if (bi < 0 && nmarks < WSPR_MARKS_MAX) { bi = nmarks++; mscore[bi] = 0.0f; }
-            if (bi >= 0) {
-                marks[bi].freq_hz = (float)r.freq_hz;   /* the decoder's figure
-                                                         * is the accurate one */
-                marks[bi].ch      = next_mark_letter(); /* claimed here and kept */
-            }
+            mark_claim(marks, mscore, &nmarks, (float)r.freq_hz);
             /* Straight to the carpet. */
             marks_letter_and_publish(marks, mscore, nmarks, cycle_utc);
         }
@@ -1930,6 +2031,8 @@ static void decode_one_window(int16_t *pcm, int64_t cycle_utc)
                  (double)WSPR_PASS2_NEAR_HZ);
         goto next_pass;
     }
+
+    if (s_run && ncand_ok) decoded += decode_fst4w(pcm, cycle_utc, t0, marks, mscore, &nmarks);
 
     int64_t dec_ms = (esp_timer_get_time() - t0) / 1000;
     /* `skipped` is reported even when zero. A budget that quietly drops the tail

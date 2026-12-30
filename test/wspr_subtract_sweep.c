@@ -3,7 +3,7 @@
  * Build (from the repo root):
  *   gcc -O2 -Wall -I main -I components/ft8_lib -o wspr_subtract_sweep \
  *       test/wspr_subtract_sweep.c main/wspr_proto.c main/wspr_fano.c \
- *       main/wspr_decode.c main/wspr_subtract.c \
+ *       main/wspr_decode.c main/fst4w_decode.c main/wspr_subtract.c \
  *       components/ft8_lib/fft/kiss_fft.c components/ft8_lib/fft/kiss_fftr.c -lm
  *   ./wspr_subtract_sweep test/wav_reference/wspr/260824_1910.wav [cands] [passes]
  *
