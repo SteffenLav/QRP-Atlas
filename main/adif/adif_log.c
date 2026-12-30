@@ -704,9 +704,15 @@ static void write_record(FILE *f, const adif_qso_t *qso)
     char freq_str[16];
     snprintf(freq_str, sizeof(freq_str), "%.3f", (double)qso->freq_hz / 1e6);
 
-    // UTC date + time from qso_time.
+    // UTC date + time: the start when the caller knows it (F50), else qso_time.
+    // A start after the end, or more than a day before it, is no start: the
+    // clock was set (GPS, NTP) while the Log window was open.
+    const time_t start = qso->start_time;
+    const bool   has_start = start > 0 && start <= qso->qso_time &&
+                             qso->qso_time - start <= 24 * 3600;
+    const time_t on = has_start ? start : qso->qso_time;
     struct tm tm;
-    gmtime_r(&qso->qso_time, &tm);
+    gmtime_r(&on, &tm);
     char date_str[9], time_str[7];
     strftime(date_str, sizeof(date_str), "%Y%m%d", &tm);
     strftime(time_str, sizeof(time_str), "%H%M%S", &tm);
@@ -761,6 +767,13 @@ static void write_record(FILE *f, const adif_qso_t *qso)
     if (qso->rst_rcvd && qso->rst_rcvd[0]) write_field(f, "RST_RCVD", qso->rst_rcvd);
     write_field(f, "QSO_DATE",     date_str);
     write_field(f, "TIME_ON",      time_str);
+    if (has_start) {
+        gmtime_r(&qso->qso_time, &tm);
+        strftime(date_str, sizeof(date_str), "%Y%m%d", &tm);
+        strftime(time_str, sizeof(time_str), "%H%M%S", &tm);
+        write_field(f, "QSO_DATE_OFF", date_str);
+        write_field(f, "TIME_OFF",     time_str);
+    }
     // STATION_CALLSIGN, not MY_CALL. Both carry the same thing - the callsign
     // the contact was made under - but STATION_CALLSIGN is the ADIF-spec field
     // and MY_CALL is not, so POTA accepts our file and then warns about it:

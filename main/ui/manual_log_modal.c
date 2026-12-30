@@ -63,6 +63,15 @@ static lv_obj_t *s_ta_rem   = NULL;
 static lv_obj_t *s_hdr_lbl  = NULL;   /* freq / mode / UTC, refreshed on show */
 static lv_obj_t *s_note_lbl = NULL;   /* what was just logged, or why not */
 static lv_obj_t *s_btn_log  = NULL;
+static lv_obj_t *s_start_lbl = NULL;  /* F50: on the start-time button */
+static lv_timer_t *s_clock_tmr = NULL;
+/* F50 (Ralph DL1HR): when this contact started. Taken when a callsign first
+ * gets into the box, because the window can stand open for an hour before it.
+ * The button sets it to now: he fills the window in while the station is still
+ * working someone else, and presses it when his own contact begins. A press
+ * before the callsign is typed counts too (s_start_set). 0 = not started. */
+static time_t    s_start     = 0;
+static bool      s_start_set = false;
 static lv_obj_t *s_keyboard = NULL;
 static bool      s_open     = false;
 /* The callsign came from a tapped spot, so logging it should also retire
@@ -148,6 +157,7 @@ static void modal_close(void)
     if (!s_modal || !s_open) return;
     if (s_keyboard) lv_obj_add_flag(s_keyboard, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
+    if (s_clock_tmr) lv_timer_pause(s_clock_tmr);
     s_open = false;
 }
 
@@ -179,9 +189,42 @@ static void refresh_log_enabled(void)
     else    lv_obj_add_state(s_btn_log, LV_STATE_DISABLED);
 }
 
+static void start_show(void)
+{
+    if (!s_start_lbl) return;
+    char b[32];
+    if (s_start) {
+        struct tm tm;
+        gmtime_r(&s_start, &tm);
+        snprintf(b, sizeof(b), LV_SYMBOL_REFRESH " Start %02d:%02dZ", tm.tm_hour, tm.tm_min);
+    } else {
+        snprintf(b, sizeof(b), LV_SYMBOL_REFRESH " Start --:--");
+    }
+    lv_label_set_text(s_start_lbl, b);
+}
+
+static void start_reset(void)
+{
+    s_start = 0;
+    s_start_set = false;
+    start_show();
+}
+
+/* Follows the callsign box: a call in it starts the contact, an emptied box
+ * takes that back - unless the operator pressed the button. */
+static void start_follow_call(void)
+{
+    if (s_start_set || !s_ta_call) return;
+    char call[32];
+    clean_call(lv_textarea_get_text(s_ta_call), call, sizeof(call));
+    if (!call[0] == !s_start) return;
+    s_start = call[0] ? time(NULL) : 0;
+    start_show();
+}
+
 static void ta_changed_cb(lv_event_t *e)
 {
-    (void)e;
+    if (lv_event_get_target(e) == s_ta_call) start_follow_call();
     refresh_log_enabled();
 }
 
@@ -210,7 +253,8 @@ static void header_refresh(void)
     char b[96];
     snprintf(b, sizeof(b), "%.3f MHz   %s   %02d:%02dZ",
              hz / 1e6, mode[0] ? mode : "no CAT", tm.tm_hour, tm.tm_min);
-    lv_label_set_text(s_hdr_lbl, b);
+    if (strcmp(lv_label_get_text(s_hdr_lbl), b))   /* runs every second: no redraw for the same text */
+        lv_label_set_text(s_hdr_lbl, b);
 }
 
 static void note_set(const char *txt, uint32_t col)
@@ -218,6 +262,27 @@ static void note_set(const char *txt, uint32_t col)
     if (!s_note_lbl) return;
     lv_label_set_text(s_note_lbl, txt);
     lv_obj_set_style_text_color(s_note_lbl, lv_color_hex(col), 0);
+}
+
+static void start_now_cb(lv_event_t *e)
+{
+    (void)e;
+    s_start = time(NULL);
+    s_start_set = true;
+    start_show();
+    struct tm tm;
+    gmtime_r(&s_start, &tm);
+    char b[48];
+    snprintf(b, sizeof(b), "Start time set to %02d:%02d:%02d UTC", tm.tm_hour, tm.tm_min, tm.tm_sec);
+    note_set(b, UI_COLOR_TEXT_SECONDARY);
+}
+
+/* The header shows the time now. It used to stand still while the window was
+ * open, which read as the time that would be logged. */
+static void clock_tmr_cb(lv_timer_t *t)
+{
+    (void)t;
+    if (s_open) header_refresh();
 }
 
 static void log_cb(lv_event_t *e)
@@ -264,6 +329,7 @@ static void log_cb(lv_event_t *e)
         .qth        = qth,
         .comment    = rem,
         .qso_time   = time(NULL),
+        .start_time = s_start,
     };
     /* OUR activation is NOT set here on purpose - adif_log_record() stamps it
      * from settings, so a hand-typed QSO cannot miss the park the automatic
@@ -301,6 +367,7 @@ static void log_cb(lv_event_t *e)
     lv_textarea_set_text(s_ta_qth, "");
     lv_textarea_set_text(s_ta_rem, "");
     if (s_from_pick) { spots_clear_pick(); s_from_pick = false; }
+    start_reset();                         /* the next contact has its own start */
     header_refresh();
     refresh_log_enabled();
     lv_keyboard_set_textarea(s_keyboard, s_ta_call);
@@ -458,6 +525,26 @@ static void modal_build(void)
         else        btn_close = b;
     }
     lv_obj_add_state(s_btn_log, LV_STATE_DISABLED);
+
+    /* F50: the start time, left of the pair. The button IS the display: it
+     * shows the time that will be logged, and a tap sets it to now. */
+    {
+        lv_obj_t *b = lv_button_create(s_panel);
+        lv_obj_set_size(b, 226, 64);
+        lv_obj_align(b, LV_ALIGN_TOP_LEFT, 0, 246);
+        lv_obj_set_style_bg_color(b, lv_color_hex(UI_COLOR_BT_OFF), 0);
+        lv_obj_set_style_radius(b, 8, 0);
+        lv_obj_set_style_border_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 0, 0);
+        lv_obj_add_event_cb(b, start_now_cb, LV_EVENT_CLICKED, NULL);
+        s_start_lbl = lv_label_create(b);
+        lv_obj_set_style_text_font(s_start_lbl, &lv_font_montserrat_24, 0);
+        lv_obj_set_style_text_color(s_start_lbl, lv_color_hex(UI_COLOR_TEXT), 0);
+        lv_obj_center(s_start_lbl);
+        start_show();
+    }
+    s_clock_tmr = lv_timer_create(clock_tmr_cb, 1000, NULL);
+    lv_timer_pause(s_clock_tmr);
     ui_kbd_set_buttons(s_btn_log, btn_close);
     ui_drag_enable(s_panel);   /* T204: after its children, at its built place */
 
@@ -484,6 +571,7 @@ static void manual_log_modal_show_impl(void)
 {
     modal_build();
     if (s_open) return;
+    start_reset();   /* before the callsign is filled in: that starts it */
 
     /* ⭐ OPENS WITH THE STATION ALREADY IN IT when the operator got here by
      * tapping a spot (operator, 2026-10-27). The tap tuned the radio and set
@@ -532,6 +620,7 @@ static void manual_log_modal_show_impl(void)
     lv_obj_clear_flag(s_modal, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(s_modal);
     s_open = true;
+    if (s_clock_tmr) lv_timer_resume(s_clock_tmr);
 
     /* ⛔ NO PRE-FOCUS AND NO KEYBOARD UNTIL A FIELD IS TAPPED - the tombstone
      * in ui_theme.h, and the same rule js8_text_modal.c follows. */

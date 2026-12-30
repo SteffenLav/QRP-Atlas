@@ -1299,6 +1299,11 @@ reference all come from the radio and the device.
   measurement here answers readability, and every synthesised rig on the air is
   T9. With no reading to hand it falls back to the mode default rather than
   offering S0 — an absent measurement is not a weak signal.
+- **The start time** is on the button at the bottom left. It is taken when the
+  callsign goes in. If you fill in the window while the station is still working
+  someone else, tap the button when your own contact begins: it sets the start
+  to now *(Ralph DL1HR)*. The end time is the moment you press **Log**. Both are
+  in the ADIF log, as `TIME_ON` and `TIME_OFF`.
 - Clearing a report logs the contact *without* it rather than with a wrong one.
 - The window **stays open** after Log, with the callsign cleared and the
   reports kept. A run of contacts is not one dialog at a time.

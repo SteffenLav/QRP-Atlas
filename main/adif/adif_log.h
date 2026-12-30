@@ -15,6 +15,10 @@ typedef struct {
     const char *rst_sent;     // Signal report sent (e.g. "-07" or "599")
     const char *rst_rcvd;     // Signal report received (e.g. "-10" or "599")
     time_t      qso_time;     // UTC unix timestamp at QSO completion
+    // F50: when the contact STARTED, for a contact logged by hand. With it the
+    // record gets TIME_ON = start and QSO_DATE_OFF/TIME_OFF = qso_time. 0 = not
+    // known: TIME_ON is qso_time and no end is written, as always before.
+    time_t      start_time;
     // ARRL Field Day exchange (optional - NULL/empty when not a Field Day QSO).
     const char *my_arrl_class;    // our class, e.g. "16A"
     const char *my_arrl_section;  // our section, e.g. "EMA"

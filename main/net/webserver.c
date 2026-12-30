@@ -2618,6 +2618,13 @@ static esp_err_t cmd_handler(httpd_req_t *req)
             while (n > 0 && ucall[n - 1] == ' ') n--;
             ucall[n] = '\0';
         }
+        /* F50: when the contact started, as SECONDS AGO. Not a clock time: the
+         * browser's clock is not the log's clock, and the rule above holds. */
+        const cJSON *ago = cJSON_GetObjectItem(root, "start_ago_s");
+        const time_t now = time(NULL);
+        const time_t start = cJSON_IsNumber(ago) && ago->valuedouble >= 0 &&
+                             ago->valuedouble <= 24 * 3600
+                                 ? now - (time_t)ago->valuedouble : 0;
         const char *mode = manual_log_mode();   /* the Tab5's own rule */
         const char *err = NULL;
         if (!ucall[0])            err = "Enter a callsign";
@@ -2636,7 +2643,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
                 .submode    = strcmp(mode, "OLIVIA") == 0 ? olivia_mode_submode(om, sizeof om) : NULL,
                 .rst_sent   = (rs && rs[0]) ? rs : NULL,
                 .rst_rcvd   = (rr && rr[0]) ? rr : NULL,
-                .qso_time   = time(NULL),
+                .qso_time   = now,
+                .start_time = start,
                 .name       = nm,
                 .qth        = qt,
                 .comment    = cm,

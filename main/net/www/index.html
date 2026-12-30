@@ -2280,6 +2280,7 @@
       </div>
       <div id="log-err" style="color:#ff6a6a; font-size:13px; min-height:18px;"></div>
       <div style="display:flex; gap:8px; align-items:center; margin-top:10px;">
+        <button type="button" id="log-start" class="btn-neutral" title="The start time that will be logged. It is taken when you enter the callsign. Click to set it to now, for example when your own contact begins.">&#8635; Start --:--</button>
         <span id="log-ok" style="color:#60D060; font-size:13px"></span>
         <div style="flex:1"></div>
         <button type="button" id="log-close">Close</button>
@@ -13163,6 +13164,28 @@ function logSyncState() {
       : "no activation running";
 }
 
+/* F50 (Ralph DL1HR): when this contact started, in this browser's ms. Same rule
+   as start_follow_call() on the Tab5: taken when a callsign gets into the box,
+   taken back when the box is emptied, unless the button was pressed. Sent as
+   SECONDS AGO; the Tab5 works out the time from its own clock. */
+let logStartMs = 0, logStartSet = false;
+function logStartShow() {
+  let t = "--:--";
+  if (logStartMs) {
+    const utc = serverUtcAtTick ? serverUtcAtTick + (logStartMs / 1000 - localAtTick)
+                                : logStartMs / 1000;
+    t = new Date(utc * 1000).toISOString().slice(11, 16) + "Z";
+  }
+  document.getElementById('log-start').textContent = "\u21bb Start " + t;
+}
+function logStartReset() { logStartMs = 0; logStartSet = false; logStartShow(); }
+function logStartFollowCall() {
+  const has = !!document.getElementById('log-call').value.trim();
+  if (logStartSet || has === !!logStartMs) return;
+  logStartMs = has ? Date.now() : 0;
+  logStartShow();
+}
+
 /* pre: optional { call, rstRcvd } - the CW panel's "Log this contact" hands
    over the station it is working, so the window does not open empty in the
    middle of a contact. From the menu on the CW page the same station is used. */
@@ -13171,6 +13194,8 @@ function logOpen(pre) {
     pre = { call: lastCwStn.target, rstRcvd: lastCwStn.rst_rcvd };
   pre = pre || {};
   document.getElementById('log-call').value = pre.call || "";
+  logStartReset();
+  logStartFollowCall();
   for (const id of ['log-name', 'log-qth', 'log-comment'])
     document.getElementById(id).value = "";
   /* PRE-FILLED FROM THE MODE. A CW window offering 59 would be re-typed for
@@ -13206,6 +13231,7 @@ async function logSend() {
   const r = await fetch("/api/cmd", {
     method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({action: "log_qso", call: call,
+                          start_ago_s: logStartMs ? Math.max(0, Math.round((Date.now() - logStartMs) / 1000)) : undefined,
                           rst_sent: document.getElementById('log-rst-s').value.trim(),
                           rst_rcvd: document.getElementById('log-rst-r').value.trim(),
                           name:     document.getElementById('log-name').value.trim(),
@@ -13226,6 +13252,7 @@ async function logSend() {
       + (j.act_qsos ? "  -  " + j.act_qsos + (j.act_need ? "/" + j.act_need : "")
                     : "");
   document.getElementById('log-call').value = "";
+  logStartReset();
   /* Name, QTH and remarks belong to THAT contact - unlike the reports, which
      a run of contacts keeps. */
   for (const id of ['log-name', 'log-qth', 'log-comment'])
@@ -13245,6 +13272,10 @@ async function logSend() {
   const g = document.getElementById('log-go');
   if (!g) return;
   g.addEventListener('click', () => logSend());
+  document.getElementById('log-call').addEventListener('input', logStartFollowCall);
+  document.getElementById('log-start').addEventListener('click', () => {
+    logStartMs = Date.now(); logStartSet = true; logStartShow();
+  });
   const close = () => document.getElementById('log-modal').style.display = "none";
   document.getElementById('log-close').addEventListener('click', close);
   document.getElementById('log-modal').addEventListener('click', (e) => {
