@@ -15878,7 +15878,11 @@ async function termOpenModal() {
 async function termCloseModal() {
   if (termTimer) { clearInterval(termTimer); termTimer = null; }
   document.getElementById("term-modal").style.display = "none";
-  if (termOpen) { termOpen = false; await termSend("close"); }
+  if (termOpen) {
+    termOpen = false;
+    const r = await termSend("close");
+    if (r && !r.ok && r.error) alert(r.error);
+  }
   resumeWs();
 }
 

@@ -5626,6 +5626,13 @@ static void iq_warn_banner_keepalive_cb(lv_timer_t *t)
 // so the screen has to say, unprompted, that this state was asked for and how
 // to leave it.
 static lv_obj_t *s_pause_banner = NULL;
+static lv_obj_t *s_pause_label  = NULL;
+#define PAUSE_TEXT_MINE LV_SYMBOL_SETTINGS " The QMX menus are yours. The Tab5 has " \
+                        "paused.   [tap here when you are done]"
+/* A menu session (in a browser, or just closing): not his own pause, and a tap must
+ * not start CAT again under an open menu (the TCXO fault described below). */
+#define PAUSE_TEXT_MENU LV_SYMBOL_SETTINGS " Radio menus are open, so the rest has paused. " \
+                        "  [tap to show them]"
 
 /* ⛔ THE BANNER MUST NOT BE ON TOP OF THE RADIO-MENUS SCREEN. It is a
  * full-width 40 px CLICKABLE strip at (0,0) whose tap handler hands the radio
@@ -5669,12 +5676,18 @@ static void pause_banner_keepalive_cb(lv_timer_t *t)
     // Back from the terminal with CAT still paused - put it back.
     if (lv_obj_has_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN))
         lv_obj_clear_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN);
+    const char *txt = qmx_term_is_open() ? PAUSE_TEXT_MENU : PAUSE_TEXT_MINE;
+    if (s_pause_label && strcmp(lv_label_get_text(s_pause_label), txt) != 0)
+        lv_label_set_text(s_pause_label, txt);
     lv_obj_move_foreground(s_pause_banner);
 }
 
 static void pause_banner_tap_cb(lv_event_t *e)
 {
     (void)e;
+    /* Nothing closes a session whose browser went away, so the tap must offer a
+     * way out: the menus page here joins the open session, and closes it. */
+    if (qmx_term_is_open()) { qmx_term_view_open(); return; }
     ui_set_cat_paused(false);
 }
 
@@ -10168,8 +10181,8 @@ void ui_init(lv_display_t *disp)
     lv_obj_add_flag(s_pause_banner, LV_OBJ_FLAG_HIDDEN);
     {
         lv_obj_t *lbl = lv_label_create(s_pause_banner);
-        lv_label_set_text(lbl, LV_SYMBOL_SETTINGS " The QMX menus are yours. The Tab5 has "
-                               "paused.   [tap here when you are done]");
+        s_pause_label = lbl;
+        lv_label_set_text(lbl, PAUSE_TEXT_MINE);
         lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
         lv_obj_set_style_text_font(lbl, &lv_font_montserrat_22, 0);
         lv_obj_center(lbl);

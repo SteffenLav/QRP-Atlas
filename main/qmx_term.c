@@ -453,7 +453,11 @@ static bool exit_terminal_mode(void)
                       "Leave the menus from the radio's front panel or a terminal.");
         return false;
     }
-    for (int attempt = 0; attempt < 8; attempt++) {
+    /* Stop on lack of PROGRESS, not after a number of keys: one key is one row,
+     * and the QDX main menu has 13. A limit of 8 keys left a QDX in its menus on
+     * every close from "Configuration", 12 rows up (2026-12-30). */
+    int last = -1, stalls = 0;
+    for (int step = 0; step < 2 * ANSI_ROWS && stalls < 8; step++) {
         int target = find_row("Exit terminal");
         int sel    = find_selected_row();
         if (target >= 0 && sel == target) {
@@ -470,9 +474,12 @@ static bool exit_terminal_mode(void)
         ESP_LOGI(TAG, "exit walk: selected row %d, Exit terminal on row %d", sel, target);
         if (target < 0 || sel < 0) {
             /* A repaint still in progress - wait, send nothing. */
+            stalls++;
             wait_settle(esp_timer_get_time() - 1, 1000);
             continue;
         }
+        if (sel == last) stalls++;
+        last = sel;
         /* One key at a time so a wrapping menu cannot run away from us. */
         key_settle(sel < target ? "\x1b[B" : "\x1b[A", 3, 1500);
     }

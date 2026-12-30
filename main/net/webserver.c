@@ -11195,7 +11195,11 @@ static esp_err_t term_post_handler(httpd_req_t *req)
               "then power-cycle the QMX.";
     } else if (!strcmp(action, "close")) {
         qmx_term_close();
-        ok = true;
+        /* Say so when the radio did not leave: "ok" here hid every failed exit
+         * of a QDX from the tests as well (2026-12-30). */
+        ok = !qmx_term_left_in_menus();
+        if (!ok) err = "The radio is still in its menus, so CAT may not work. "
+                       "Open and close Radio menus again, or power-cycle the radio.";
     } else if (!strcmp(action, "key")) {
         /* ⛔ T65: a refused key is NOT "no session". Saying so would send the
          * operator power-cycling the radio over a guard doing its job. */
