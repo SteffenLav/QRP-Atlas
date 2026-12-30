@@ -8,6 +8,7 @@ size_t wsjtx_adif_short(char *out, size_t cap, const char *rec)
 {
     static const char *const F[] = {
         "CALL", "GRIDSQUARE", "MODE", "SUBMODE", "BAND", "FREQ", "QSO_DATE", "TIME_ON",
+        "QSO_DATE_OFF", "TIME_OFF",               /* F50: only when a start was given */
         "RST_SENT", "RST_RCVD", "STATION_CALLSIGN", "MY_GRIDSQUARE",
     };
     size_t n = 0;

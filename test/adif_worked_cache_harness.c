@@ -481,6 +481,12 @@ static void test_udp_cursor(void)
     expect("does not fit = nothing", (int)wsjtx_adif_short(adif, 40, line), 0);
     expect("no CALL = nothing", (int)wsjtx_adif_short(adif, sizeof adif, "<BAND:3>20M <EOR>"), 0);
 
+    /* F50: a contact with a start time goes out with its end time too. */
+    wsjtx_adif_short(adif, sizeof adif, "<CALL:5>K1ABC<QSO_DATE:8>20261230<TIME_ON:6>235900"
+                     "<QSO_DATE_OFF:8>20261231<TIME_OFF:6>000300<EOR>");
+    expect("start and end go out", strcmp(adif, "<CALL:5>K1ABC<QSO_DATE:8>20261230<TIME_ON:6>235900"
+           "<QSO_DATE_OFF:8>20261231<TIME_OFF:6>000300<EOR>\n"), 0);
+
     /* Practice. */
     shim_sim_mode = true;
     q.their_call = "K2ABC";
