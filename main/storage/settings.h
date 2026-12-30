@@ -890,6 +890,7 @@ typedef struct {
      * page would never receive, which was measured on the bench and is recorded
      * in CLAUDE.md under the bursts-per-transmission note. */
     uint8_t  wspr_rx_cycles;  // receive cycles after each group, 1-20
+    uint8_t  wspr_tx_mode;    // what the page SENDS: WSPR_MODE_WSPR (0) / WSPR_MODE_FST4W (1); it always receives both
     uint8_t  wspr_tx_cycles;  // consecutive transmit cycles per group, 0-4 (0 = RX only)
     int8_t   wspr_tx_dbm;     // declared TX power, dBm (default 23 = 200 mW)
     /* Pinned WSPR transmit tone in Hz, or 0 for a fresh random one per burst
@@ -1360,6 +1361,7 @@ uint16_t settings_get_spectrum_h(void);   // T216, narrow: ui.c reads it at buil
 float settings_get_ema_alpha(void);
 uint16_t settings_get_cw_peak_hz(void);
 uint8_t settings_get_wspr_tx_cycles(void);
+uint8_t settings_get_wspr_tx_mode(void);      // 0 = WSPR, 1 = FST4W-120
 uint16_t settings_get_wspr_pa_saved_x10(void); // outstanding PA-guard restore, 0 = none
 /* Static-IP fields ONLY, 64 bytes of caller-supplied buffers. Any argument may
  * be NULL. Empty ip means DHCP.
@@ -1633,6 +1635,7 @@ void settings_on_sim_off(void (*cb)(void));
 void settings_set_wspr_dial_hz(uint32_t v);
 void settings_set_wspr_tx_en(bool v);
 void settings_set_wspr_rx_cycles(uint8_t v);   // clamped 1-20
+void settings_set_wspr_tx_mode(uint8_t v);     // 0 = WSPR, 1 = FST4W-120, others ignored
 void settings_set_wspr_tx_cycles(uint8_t v);   // clamped 0-4, 0 = receive only
 void settings_set_wspr_tx_dbm(int8_t v);
 int8_t settings_get_wspr_tx_dbm(void);  // narrow: applied at wspr_rx_start()

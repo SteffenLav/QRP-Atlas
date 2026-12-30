@@ -62,11 +62,13 @@ static const int8_t WSPR_STD_DBM[] = { 0, 3, 7, 10, 13, 17, 20, 23, 27, 30, 33, 
 // front - a malformed callsign/grid is reported immediately, never
 // discovered mid-burst.
 typedef struct {
-    char    callsign[7];
+    char    callsign[12];       // "PJ4/K1ABC": FST4W only, WSPR refuses it
     char    grid[5];
     int     power_dbm;
-    int     audio_freq_hz;      // base AF tone; the 4 FSK tones are this + tone*1.4648 Hz
+    int     audio_freq_hz;      // base AF tone; the 4 FSK tones are this + tone * the mode's spacing
     uint8_t tones[162];         // pre-encoded channel-order tone indices (0-3)
+    uint8_t mode;               // WSPR_MODE_WSPR or WSPR_MODE_FST4W (wspr_spots.h)
+    uint8_t nsym;               // 162 WSPR, 160 FST4W-120
     bool    armed_in_sim;       // set by wspr_tx_arm(): never keyed for real (see ft8_tx.h)
 } wspr_tx_request_t;
 
@@ -133,14 +135,15 @@ void wspr_tx_init(void);
 // locator (e.g. settings' my_grid); only the first 4 characters are used
 // (WSPR's own grid field is 4 characters). On success fills *out_req and
 // returns true; on failure returns false and writes a short reason to
-// out_err.
+// out_err. `mode` is WSPR_MODE_WSPR or WSPR_MODE_FST4W: same slot, same start,
+// same 6 Hz, other tones and symbol time.
 /* A fresh tone for one transmission: WSPR_TX_DEFAULT_FREQ_HZ +/-
  * WSPR_TX_RANDOM_SPAN_HZ, uniformly. Call it once per burst, not once per
  * session - re-rolling is the whole point. See the constant's own comment. */
 int wspr_tx_pick_tone_hz(void);
 
 bool wspr_tx_build_request(const char *callsign, const char *grid,
-                            int power_dbm, int audio_freq_hz,
+                            int power_dbm, int audio_freq_hz, uint8_t mode,
                             wspr_tx_request_t *out_req,
                             char *out_err, size_t out_err_len);
 

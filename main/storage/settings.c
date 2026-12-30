@@ -199,6 +199,7 @@ static const char *TAG = "settings";
 #define KEY_WSPR_BURST     "wspr_burst"
 #define KEY_WSPR_SCHED_V   "wspr_schedv"   /* 1 = tx/rx cycle counts; absent = old "1 in N" + bursts */
 #define KEY_WSPR_DBM       "wspr_dbm"
+#define KEY_WSPR_TXMODE    "wspr_txmode"  /* F52: 0 WSPR, 1 FST4W-120 */
 #define KEY_WSPR_PARED     "wspr_pared"
 #define KEY_WSPR_PASAVE    "wspr_pasave"
 #define KEY_WSPR_DCLRST    "wspr_dclrst"   /* T219: pre-WSPR PA voltage owed on leave */
@@ -314,7 +315,7 @@ static const char *TAG = "settings";
  * taken every one of them while the comment still said 62. Bumped to 5 words
  * rather than land the next person on a full bitmap behind a wrong number.
  * Cost is 4 bytes. Recount before trusting this figure again. */
-#define DIRTY_WORDS      6                        /* 192 bits; highest used 178, 13 spare */
+#define DIRTY_WORDS      6                        /* 192 bits; highest used 179, 12 spare */
 #define DIRTY_BITS_MAX   (DIRTY_WORDS * 32)
 
 typedef struct { uint32_t w[DIRTY_WORDS]; } dirty_t;
@@ -549,6 +550,7 @@ static inline bool dirty_test_any(const dirty_t *d, const uint8_t *bits, size_t 
 #define DIRTY_CW_PRAC_OWED    176  /* T254 */
 #define DIRTY_WSJ_SENT        177  /* F49 */
 #define DIRTY_WSJ_FLAGS       178  /* F49 */
+#define DIRTY_WSPR_TXMODE     179  /* F52: WSPR page sends WSPR or FST4W */
 #define DIRTY_MY_STATE        144  /* US state, for the directed-CQ filter */
 #define DIRTY_SPEC_PEAK       145  /* spectrum peak-hold window (A4) */
 #define DIRTY_CW_PEAK         146  /* CW audio peak filter width (A4) */
@@ -628,6 +630,7 @@ static const uint8_t s_config_export_bits[] = {
      * list when it was added (2026-11-25), so a hop-band change did not
      * re-mirror the file. */
     DIRTY_FT8_HOPM, DIRTY_FT8_HOPDW, DIRTY_FT8_CQPAR, DIRTY_FT8_HOPSPL, DIRTY_WSPR_HOPST,
+    DIRTY_WSPR_TXMODE,
     /* ⛔ DIRTY_LOG_VIEW_ALL is deliberately NOT here, and neither are
      * DIRTY_CW_DECODE / DIRTY_CW_ROWS, although config_io_export() prints all
      * three. They are one-tap view preferences, and an SD mirror write per tap
@@ -1004,6 +1007,7 @@ static void flush_task(void *arg)
                                                           nvs_set_u8(s_nvs, KEY_WSPR_SCHED_V, 1); }
         if (dirty_test(&dirty_local, DIRTY_WSPR_BURST)) { nvs_set_u8(s_nvs, KEY_WSPR_BURST, snap->wspr_tx_cycles);
                                                           nvs_set_u8(s_nvs, KEY_WSPR_SCHED_V, 1); }
+        if (dirty_test(&dirty_local, DIRTY_WSPR_TXMODE))  nvs_set_u8(s_nvs, KEY_WSPR_TXMODE, snap->wspr_tx_mode);
         if (dirty_test(&dirty_local, DIRTY_WSPR_DBM))     nvs_set_i8(s_nvs, KEY_WSPR_DBM, snap->wspr_tx_dbm);
         if (dirty_test(&dirty_local, DIRTY_WSPR_TONE))    nvs_set_u16(s_nvs, KEY_WSPR_TONE, snap->wspr_tx_tone_hz);
         if (dirty_test(&dirty_local, DIRTY_WSPR_PA)) {
@@ -1387,6 +1391,7 @@ static void load_from_nvs(qmx_settings_t *out)
     out->wspr_tx_en    = false;       /* TX off until deliberately enabled */
     out->wspr_rx_cycles = 4;          /* 1 transmit + 4 receive = 10 min, 20% - the long-standing default */
     out->wspr_tx_cycles = 1;
+    out->wspr_tx_mode  = 0;           /* WSPR: every beacon site knows it */
     out->wspr_tx_dbm   = 23;          /* what the code claimed before this was settable */
     out->wspr_tx_tone_hz = 0;         /* 0 = random per burst, the default */
     out->wspr_pa_reduce = true;       /* #290 - protecting the finals is the safe default */
@@ -1841,6 +1846,7 @@ static void load_from_nvs(qmx_settings_t *out)
             }
         }
     }
+    { uint8_t u8v; if (nvs_get_u8(s_nvs, KEY_WSPR_TXMODE, &u8v) == ESP_OK) out->wspr_tx_mode = (u8v == 1); }
     { int8_t i8v; if (nvs_get_i8(s_nvs, KEY_WSPR_DBM, &i8v) == ESP_OK) out->wspr_tx_dbm = i8v; }
     { uint16_t u16v; if (nvs_get_u16(s_nvs, KEY_WSPR_TONE, &u16v) == ESP_OK) out->wspr_tx_tone_hz = u16v; }
     { uint8_t u8v; if (nvs_get_u8(s_nvs, KEY_WSPR_PARED, &u8v) == ESP_OK) out->wspr_pa_reduce = (u8v != 0); }
@@ -4296,6 +4302,15 @@ uint8_t settings_get_wspr_tx_cycles(void)
     return (v <= 4) ? v : 1;   /* 0 is legitimate here: receive only */
 }
 
+uint8_t settings_get_wspr_tx_mode(void)
+{
+    if (!s_ready) return 0;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    uint8_t v = s_pending.wspr_tx_mode;
+    xSemaphoreGive(s_mutex);
+    return v == 1;
+}
+
 uint8_t settings_get_wspr_rx_cycles(void)
 {
     if (!s_ready) return 4;
@@ -5097,6 +5112,16 @@ void settings_set_wspr_rx_cycles(uint8_t v)
     s_pending.wspr_rx_cycles = v;
     xSemaphoreGive(s_mutex);
     mark_dirty(DIRTY_WSPR_DUTY);
+}
+
+void settings_set_wspr_tx_mode(uint8_t v)
+{
+    if (!s_ready || v > 1) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.wspr_tx_mode == v) { xSemaphoreGive(s_mutex); return; }
+    s_pending.wspr_tx_mode = v;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_WSPR_TXMODE);
 }
 
 void settings_set_wspr_tx_cycles(uint8_t v)

@@ -1470,15 +1470,6 @@ static void tx_toggle_cb(lv_event_t *e)
         return;
     }
 
-    /* The SWR latch blocks every TX. A tap clears it, as on the FT8 page, and
-     * leaves transmit OFF: the operator checks the antenna, then switches on. */
-    if (ft8_tx_swr_tripped(NULL)) {
-        ESP_LOGI(TAG, "SWR trip indicator tapped - clearing latch, WSPR TX off");
-        ft8_tx_clear_swr_trip();
-        settings_set_wspr_tx_en(false);
-        return;
-    }
-
     if (!turning_off && wspr_band_uncalibrated()) {
         /* Leave wspr_tx_en alone: the switch stays OFF, the button keeps
          * reading TX OFF, and no countdown starts. */
@@ -3001,6 +2992,9 @@ void wspr_screen_view_tick(void)
 
         char txt[48];
         int secs = 0;
+
+        /* The title names what the page sends; it receives both either way. */
+        lv_label_set_text(s_lbl_title, st->wspr_tx_mode == WSPR_MODE_FST4W ? "MODE: FST4W" : "MODE: WSPR");
         wspr_tx_state_t tst = wspr_tx_get_status(NULL, 0, &secs);
 
         /* ⚠ UNPROTECTED is said ON THIS PAGE, not only in the drawer.

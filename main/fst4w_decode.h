@@ -1,5 +1,5 @@
 #pragma once
-/* FST4W-120 receive decoder: the second two-minute beacon mode of the WSPR
+/* FST4W-120, both directions: the second two-minute beacon mode of the WSPR
  * sub-band. Same slot, same 200 Hz, about 6 Hz wide, so on the waterfall it
  * looks like WSPR and never decodes as WSPR.
  *
@@ -49,6 +49,16 @@ int fst4w_decode(const float *si, const float *sq, long n, double centre_hz,
                  double t0_s, double lo_hz, double hi_hz,
                  void *scratch, size_t scratch_len, int (*may_continue)(void),
                  fst4w_result_t *out, int max_out, fst4w_stats_t *stats);
+
+#define FST4W_NSYM 160
+
+/* The transmit side: call, 4-character grid (more is cut off) and power to the
+ * 160 tones 0..3. Tone spacing 12000/8200 Hz, 8200/12000 s per tone. A call
+ * with a prefix or suffix ("PJ4/K1ABC", "K1ABC/P") goes out without the grid,
+ * the format has no room for both. Returns 0 when the format cannot carry the
+ * call or the grid. */
+int fst4w_encode(const char *call, const char *grid, int power_dbm,
+                 uint8_t tones[FST4W_NSYM]);
 
 /* Forget the stations heard (tests). */
 void fst4w_reset(void);

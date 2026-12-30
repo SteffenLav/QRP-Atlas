@@ -4219,7 +4219,7 @@ static const drawer_item_t GRP_WSPR[] = {
     { DRAWER_SEC_WSPRTEST, "Test station (simulation)", false },
     { DRAWER_SEC_WSPRDIST, "Distance in miles (WSPR page)", true },
     { DRAWER_SEC_WSPRTX, "WSPR transmit & power", true },
-    { DRAWER_SEC_WSPRDUTY, "WSPR duty cycle", true },
+    { DRAWER_SEC_WSPRDUTY, "WSPR/FST4W mode & duty cycle", true },
 };
 static const drawer_item_t GRP_FT8[] = {
     { DRAWER_SEC_DISTANCE, "Distance, fast pounce, PSK Reporter", true },
@@ -17118,6 +17118,7 @@ static void drawer_btn_wspr_hop_cb(lv_event_t *e)
 static lv_obj_t *s_wspr_sched_desc = NULL;
 static lv_obj_t *s_wspr_rx_dd     = NULL;   /* greyed out while "Receive only" */
 static lv_obj_t *s_wspr_rx_hdr    = NULL;
+static lv_obj_t *s_wspr_mode_dd   = NULL;   /* what the page sends: WSPR / FST4W-120 */
 
 static void wspr_sched_desc_refresh(void)
 {
@@ -17173,6 +17174,13 @@ static void drawer_dropdown_qdxmodel_cb(lv_event_t *e)
         ui_toast(t);
         return;
     }
+}
+
+/* Same slot and same length either way, so the schedule stays as it is. A
+ * burst already armed goes out in the mode it was built for. */
+static void drawer_dropdown_wspr_mode_cb(lv_event_t *e)
+{
+    settings_set_wspr_tx_mode((uint8_t)lv_dropdown_get_selected(lv_event_get_target(e)));
 }
 
 static void drawer_dropdown_wspr_tx_cycles_cb(lv_event_t *e)
@@ -17535,6 +17543,8 @@ static void drawer_refresh_wspr(void)
      * apply/hint in one call - see wspr_dbm_area_refresh()'s own header for
      * why this must run on every open, not just the first. */
     wspr_dbm_area_refresh();
+    /* The web page can change it while the drawer is closed. */
+    if (s_wspr_mode_dd) lv_dropdown_set_selected(s_wspr_mode_dd, settings_get_wspr_tx_mode());
 }
 
 static void drawer_dropdown_wspr_dbm_cb(lv_event_t *e)
@@ -21110,16 +21120,30 @@ static void drawer_build(void)
          * second header+dropdown pair. SECTION HEIGHT AND THE y += AT THE END
          * OF THIS BLOCK MUST MOVE TOGETHER - this file records a release where
          * they did not and the next section drew on top of this one. */
-        /* 260, not 200: two dropdowns plus the two-line description that
+        /* 356: the mode (96), two dropdowns and the two-line description that
          * spells the schedule out. SECTION HEIGHT AND THE y += AT THE END OF
          * THIS BLOCK MUST MOVE TOGETHER - this file records a release where
          * they did not and the next section drew on top of this one. */
-        lv_obj_t *sec = drawer_section(DRAWER_SEC_WSPRDUTY, y, 260);
+        lv_obj_t *sec = drawer_section(DRAWER_SEC_WSPRDUTY, y, 356);
         lv_obj_t *hdr = lv_label_create(sec);
         lv_label_set_text(hdr, "WSPR transmit schedule");
         lv_obj_set_style_text_color(hdr, lv_color_hex(0xA0E0A0), 0);
         lv_obj_set_style_text_font(hdr, &lv_font_montserrat_28, 0);
         lv_obj_align(hdr, LV_ALIGN_TOP_LEFT, 0, 0);
+
+        lv_obj_t *mhdr = lv_label_create(sec);
+        lv_label_set_text(mhdr, "Transmit mode (receives both)");
+        lv_obj_set_style_text_color(mhdr, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
+        lv_obj_set_style_text_font(mhdr, &lv_font_montserrat_28, 0);
+        lv_obj_align(mhdr, LV_ALIGN_TOP_LEFT, 0, 40);
+        s_wspr_mode_dd = lv_dropdown_create(sec);
+        lv_dropdown_set_options(s_wspr_mode_dd, "WSPR\nFST4W-120");
+        lv_obj_set_size(s_wspr_mode_dd, DRAWER_W - 32, 50);
+        lv_obj_align(s_wspr_mode_dd, LV_ALIGN_TOP_LEFT, 0, 78);
+        lv_obj_set_style_text_font(s_wspr_mode_dd, &lv_font_montserrat_28, 0);
+        lv_dropdown_set_selected(s_wspr_mode_dd, ws->wspr_tx_mode);
+        lv_obj_add_event_cb(s_wspr_mode_dd, drawer_dropdown_wspr_mode_cb, LV_EVENT_VALUE_CHANGED, NULL);
+        lv_obj_add_event_cb(s_wspr_mode_dd, drawer_dropdown_cmap_open_cb, LV_EVENT_CLICKED, NULL);
 
         /* ⛔ TWO COUNTS, NOT A RATIO. "1 in 5" plainly means one cycle in
          * five and the code did exactly that for a single burst - but it says
@@ -21130,11 +21154,11 @@ static void drawer_build(void)
         lv_label_set_text(thdr, "Transmit cycles");
         lv_obj_set_style_text_color(thdr, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
         lv_obj_set_style_text_font(thdr, &lv_font_montserrat_28, 0);
-        lv_obj_align(thdr, LV_ALIGN_TOP_LEFT, 0, 40);
+        lv_obj_align(thdr, LV_ALIGN_TOP_LEFT, 0, 136);
         lv_obj_t *tdd = lv_dropdown_create(sec);
         lv_dropdown_set_options(tdd, "Receive only\n1\n2\n3\n4");
         lv_obj_set_size(tdd, (DRAWER_W - 48) / 2, 50);
-        lv_obj_align(tdd, LV_ALIGN_TOP_LEFT, 0, 78);
+        lv_obj_align(tdd, LV_ALIGN_TOP_LEFT, 0, 174);
         lv_obj_set_style_text_font(tdd, &lv_font_montserrat_28, 0);
         {
             uint8_t t = ws->wspr_tx_cycles;
@@ -21151,14 +21175,14 @@ static void drawer_build(void)
         lv_label_set_text(rhdr, "Receive cycles");
         lv_obj_set_style_text_color(rhdr, lv_color_hex(UI_COLOR_TEXT_SECONDARY), 0);
         lv_obj_set_style_text_font(rhdr, &lv_font_montserrat_28, 0);
-        lv_obj_align(rhdr, LV_ALIGN_TOP_LEFT, (DRAWER_W - 48) / 2 + 16, 40);
+        lv_obj_align(rhdr, LV_ALIGN_TOP_LEFT, (DRAWER_W - 48) / 2 + 16, 136);
         s_wspr_rx_hdr = rhdr;
         lv_obj_t *rdd = lv_dropdown_create(sec);
         /* 1-20. Never 0 - that keys the radio continuously (settings.h). */
         lv_dropdown_set_options(rdd,
             "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20");
         lv_obj_set_size(rdd, (DRAWER_W - 48) / 2, 50);
-        lv_obj_align(rdd, LV_ALIGN_TOP_LEFT, (DRAWER_W - 48) / 2 + 16, 78);
+        lv_obj_align(rdd, LV_ALIGN_TOP_LEFT, (DRAWER_W - 48) / 2 + 16, 174);
         lv_obj_set_style_text_font(rdd, &lv_font_montserrat_28, 0);
         {
             uint8_t r = ws->wspr_rx_cycles;
@@ -21176,10 +21200,10 @@ static void drawer_build(void)
         lv_obj_set_style_text_font(s_wspr_sched_desc, &lv_font_montserrat_24, 0);
         lv_obj_set_width(s_wspr_sched_desc, DRAWER_W - 32);
         lv_label_set_long_mode(s_wspr_sched_desc, LV_LABEL_LONG_WRAP);
-        lv_obj_align(s_wspr_sched_desc, LV_ALIGN_TOP_LEFT, 0, 140);
+        lv_obj_align(s_wspr_sched_desc, LV_ALIGN_TOP_LEFT, 0, 236);
         wspr_sched_desc_refresh();
-        /* Matches drawer_section(..., 260) above - see the note there. */
-        y += 260;
+        /* Matches drawer_section(..., 356) above - see the note there. */
+        y += 356;
     }
     {
         SETTINGS_ON_HEAP(ws);
@@ -24051,7 +24075,7 @@ static const ld_mode_t LD_MODES[LD_M_N] = {
     [LD_M_FT8]    = { "FT8",        "15 s slots",             UI_COLOR_ACCENT_GOLD,    1, LD_DEST(UI_MODE_FT8, FT8_OP_MODE_FT8) },
     [LD_M_FT4]    = { "FT4",        "7.5 s slots",            FT4_ACCENT_HEX,          1, LD_DEST(UI_MODE_FT8, FT8_OP_MODE_FT4) },
     [LD_M_JS8]    = { "JS8",        "Messages",               JS8_ACCENT_HEX,          1, LD_DEST(UI_MODE_FT8, FT8_OP_MODE_JS8) },
-    [LD_M_WSPR]   = { "WSPR",       "Beacons",                UI_COLOR_MODE_WSPR_TEXT, 1, LD_DEST(UI_MODE_WSPR, 0xFF) },
+    [LD_M_WSPR]   = { "WSPR/FST4W", "Beacons",                UI_COLOR_MODE_WSPR_TEXT, 1, LD_DEST(UI_MODE_WSPR, 0xFF) },
     [LD_M_RTTY]   = { "RTTY",       "Radio teletype",         UI_COLOR_MODE_RTTY_TEXT, 2, LD_DEST(UI_MODE_RTTY, 0) },
     [LD_M_PSK31]  = { "PSK31/63",   "Phase-shift keying",     UI_COLOR_MODE_RTTY_TEXT, 2, LD_DEST(UI_MODE_RTTY, 1) },
     [LD_M_OLIVIA] = { "OLIVIA",     "Weak-signal text",       UI_COLOR_MODE_RTTY_TEXT, 2, LD_DEST(UI_MODE_RTTY, 2) },

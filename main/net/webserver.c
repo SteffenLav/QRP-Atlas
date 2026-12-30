@@ -5440,7 +5440,8 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         wspr_tx_request_t wt_req;
         char wt_err[80] = "";
         char out[192];
-        if (!wspr_tx_build_request(call, grid, power_dbm, freq_hz, &wt_req, wt_err, sizeof(wt_err))) {
+        if (!wspr_tx_build_request(call, grid, power_dbm, freq_hz, wt_s->wspr_tx_mode,
+                                   &wt_req, wt_err, sizeof(wt_err))) {
             cJSON_Delete(root);
             httpd_resp_set_status(req, "400 Bad Request");
             snprintf(out, sizeof(out), "{\"ok\":false,\"error\":\"%s\"}", wt_err);
@@ -8478,6 +8479,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
      * cannot be read back is the same silent-state trap as the rest of this
      * file's warnings. */
     cJSON_AddNumberToObject(root, "wspr_dump_cycles", c->wspr_dump_cycles);
+    cJSON_AddNumberToObject(root, "wspr_tx_mode", c->wspr_tx_mode);
     cJSON_AddNumberToObject(root, "wspr_tx_cycles", c->wspr_tx_cycles);
     cJSON_AddNumberToObject(root, "wspr_rx_cycles", c->wspr_rx_cycles ? c->wspr_rx_cycles : 4);
     /* Added 2026-09-18: settable on the Tab5's drawer only, and it is not a
@@ -9067,6 +9069,10 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
      * outside the dropdown became a period nobody chose; a count cannot do
      * that, it just is what it says. tx 0 is receive-only; rx is never 0,
      * which would key the radio continuously (see settings.h). */
+    if (cJSON_IsNumber(it = cJSON_GetObjectItem(root, "wspr_tx_mode"))) {
+        int v = it->valueint;
+        if (v == 0 || v == 1) settings_set_wspr_tx_mode((uint8_t)v);
+    }
     if (cJSON_IsNumber(it = cJSON_GetObjectItem(root, "wspr_tx_cycles"))) {
         int v = it->valueint;
         if (v >= 0 && v <= 4) { settings_set_wspr_tx_cycles((uint8_t)v); wspr_sched_dirty = true; }
@@ -10113,6 +10119,7 @@ static esp_err_t wspr_handler(httpd_req_t *req)
      * read this one flag - and every settings GET queued an RG; to the radio
      * (log audit 2026-09-13). Carried here instead. */
     cJSON_AddBoolToObject(root, "wspr_tx_en", settings_get_wspr_tx_en());
+    cJSON_AddNumberToObject(root, "wspr_tx_mode", settings_get_wspr_tx_mode());
 
     /* ⭐ THE TRANSMIT STATE, so the browser can show what the Tab5's TX button
      * shows rather than inferring it from rx_status text. Same three states and

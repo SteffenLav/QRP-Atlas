@@ -8,6 +8,8 @@
 #include "ui/power_cal_modal.h"   // power_cal_dbm_for_watts - the ONE watts->dBm rule
 #include "wspr_proto.h"
 #include "wspr_fano.h"
+#include "wspr_spots.h"   /* WSPR_MODE_* */
+#include "fst4w_decode.h"
 
 #include <string.h>
 #include <math.h>
@@ -75,8 +77,24 @@ static bool sim_active(void)
     return s->sim_mode_en;
 }
 
-#define WSPR_SYMBOL_PERIOD_US   682667  // 8192/12000 s, in microseconds
-#define WSPR_TONE_SPACING_HZ    1.46484375f
+/* The two modes differ only here: samples per symbol at 12 kHz. The symbol
+ * time is that /12000 s and the tone spacing is 12000/that Hz. */
+static inline uint32_t sym_samples(const wspr_tx_request_t *r)
+{
+    return r->mode == WSPR_MODE_FST4W ? 8200u : 8192u;
+}
+static inline int64_t sym_at_us(const wspr_tx_request_t *r, int i)
+{
+    return (int64_t)i * sym_samples(r) * 1000000 / 12000;
+}
+static inline float tone_spacing_hz(const wspr_tx_request_t *r)
+{
+    return 12000.0f / (float)sym_samples(r);
+}
+static inline const char *mode_name(const wspr_tx_request_t *r)
+{
+    return r->mode == WSPR_MODE_FST4W ? "FST4W" : "WSPR";
+}
 #define WSPR_TX_KEYUP_TONE_HZ   0.0f    // "any value < 10 Hz" keys up (CAT manual)
 #define WSPR_TX_ENVELOPE_SETTLE_MS  5
 
@@ -149,7 +167,7 @@ static inline void lock(void)   { if (s_lock) xSemaphoreTake(s_lock, portMAX_DEL
 static inline void unlock(void) { if (s_lock) xSemaphoreGive(s_lock); }
 
 bool wspr_tx_build_request(const char *callsign, const char *grid,
-                            int power_dbm, int audio_freq_hz,
+                            int power_dbm, int audio_freq_hz, uint8_t mode,
                             wspr_tx_request_t *out_req,
                             char *out_err, size_t out_err_len)
 {
@@ -162,6 +180,15 @@ bool wspr_tx_build_request(const char *callsign, const char *grid,
     snprintf(grid4, sizeof(grid4), "%.4s", grid); // WSPR's grid field is 4 chars; a
                                                     // longer (6-char) setting is truncated
 
+    if (mode == WSPR_MODE_FST4W) {
+        if (!fst4w_encode(callsign, grid4, power_dbm, out_req->tones)) {
+            if (out_err) snprintf(out_err, out_err_len,
+                                  "FST4W can't send '%s'/'%s' - check callsign/grid format",
+                                  callsign, grid4);
+            return false;
+        }
+        out_req->nsym = FST4W_NSYM;
+    } else {
     wspr_msg_bytes_t msg;
     if (!wspr_pack_message(callsign, grid4, power_dbm, &msg)) {
         if (out_err) snprintf(out_err, out_err_len,
@@ -174,6 +201,9 @@ bool wspr_tx_build_request(const char *callsign, const char *grid,
     wspr_convolve_encode(&msg, raw);
     wspr_interleave(raw, channel);
     wspr_symbols_to_tones(channel, out_req->tones);
+    out_req->nsym = WSPR_NSYM;
+    }
+    out_req->mode = mode == WSPR_MODE_FST4W ? WSPR_MODE_FST4W : WSPR_MODE_WSPR;
 
     strncpy(out_req->callsign, callsign, sizeof(out_req->callsign) - 1);
     out_req->callsign[sizeof(out_req->callsign) - 1] = '\0';
@@ -394,7 +424,7 @@ int wspr_tx_pick_tone_hz(void)
 /* ── QDX WSPR burst (Mark Hammond N8MH, 2026-11-19) ────────────────────
  * A QDX takes no TA; tones. It transmits the audio it is given, so the 162
  * symbols go out as 4-FSK USB audio through the same path as QDX FT8
- * (ft8_tx.c qdx_ft8_burst): native mode on the true dial, the QDX model bands
+ * (ft8_tx.c qdx_ft8_burst; FST4W: 160 symbols, 8200 samples): native mode on the true dial, the QDX model bands
  * and the band guard at the keying site, TX;, the tones timed by the sample
  * count (8192 samples at 12 kHz = 32768 at 48 kHz per symbol), RX;, then IQ
  * receive again. Called with the poll hold taken and the T48 guard passed;
@@ -413,11 +443,11 @@ static void qdx_wspr_burst(const wspr_tx_request_t *req, uint32_t dial_hz)
     if (cat_qdx_tx_enter(dial_hz) != ESP_OK) {
         ESP_LOGE(TAG, "QDX WSPR: the radio did not confirm native mode on %lu Hz - NOT keying",
                  (unsigned long)dial_hz);
-        ui_toast_alert_ms("WSPR not transmitted: the QDX did not confirm the TX dial", 10000);
+        ui_toast_alert_ms("Beacon not transmitted: the QDX did not confirm the TX dial", 10000);
     } else {
         char gerr[160] = "";
         const uint32_t rf_lo = dial_hz + (uint32_t)req->audio_freq_hz;
-        if (cat_qdx_key_down(dial_hz, rf_lo, rf_lo + 6u, "WSPR", gerr, sizeof gerr) != ESP_OK) {
+        if (cat_qdx_key_down(dial_hz, rf_lo, rf_lo + 6u, mode_name(req), gerr, sizeof gerr) != ESP_OK) {
             ESP_LOGE(TAG, "QDX WSPR not keyed: %s", gerr[0] ? gerr : "TX; failed");
             if (gerr[0]) ui_toast_alert_ms(gerr, 12000);
         } else {
@@ -427,10 +457,10 @@ static void qdx_wspr_burst(const wspr_tx_request_t *req, uint32_t dial_hz)
             ESP_LOGI(TAG, "QDX WSPR key down at +%ld ms into the minute (switch-over %lld ms)",
                      (long)((tvk.tv_sec % 60) * 1000 + tvk.tv_usec / 1000),
                      (long long)((esp_timer_get_time() - t0) / 1000));
-            const uint32_t sps = 8192u * QDX_USB_TX_RATE_HZ / 12000u;   /* 32768 */
+            const uint32_t sps = sym_samples(req) * QDX_USB_TX_RATE_HZ / 12000u;   /* 32768, 32800 */
             esp_err_t perr = ESP_OK;
-            sent = qdx_usb_tx_play_fsk(req->tones, WSPR_NSYM, (float)req->audio_freq_hz,
-                                       WSPR_TONE_SPACING_HZ, sps, &s_abort_requested, &perr);
+            sent = qdx_usb_tx_play_fsk(req->tones, req->nsym, (float)req->audio_freq_hz,
+                                       tone_spacing_hz(req), sps, &s_abort_requested, &perr);
             if (perr != ESP_OK)
                 ESP_LOGW(TAG, "QDX WSPR audio: first error %s", esp_err_to_name(perr));
         }
@@ -440,11 +470,12 @@ static void qdx_wspr_burst(const wspr_tx_request_t *req, uint32_t dial_hz)
     }
     cat_qdx_tx_exit(dial_hz);
     cat_poll_release(CAT_HOLD_TX_BURST);
-    ESP_LOGI(TAG, "QDX WSPR burst %s (%d/%d symbols, %.1f s)",
-             !keyed ? "NOT SENT" : (sent < WSPR_NSYM ? "ABORTED" : "complete"),
-             sent, WSPR_NSYM, (double)(esp_timer_get_time() - t0) / 1e6);
-    if (keyed && sent < WSPR_NSYM && !s_abort_requested)
-        ui_toast_ms("WSPR burst cut short - the USB audio to the QDX stopped", 8000);
+    ESP_LOGI(TAG, "QDX %s burst %s (%d/%d symbols, %.1f s)",
+             mode_name(req),
+             !keyed ? "NOT SENT" : (sent < req->nsym ? "ABORTED" : "complete"),
+             sent, req->nsym, (double)(esp_timer_get_time() - t0) / 1e6);
+    if (keyed && sent < req->nsym && !s_abort_requested)
+        ui_toast_ms("Beacon burst cut short - the USB audio to the QDX stopped", 8000);
 }
 
 static void run_burst(const wspr_tx_request_t *req)
@@ -550,7 +581,7 @@ static void run_burst(const wspr_tx_request_t *req)
          * toast closed. A refusal the operator can ACT on has to reach them.
          * 12 s: long enough to catch across the room, short enough not to sit
          * over the waterfall. */
-        ui_toast_alert_ms("WSPR did not transmit: this band is not calibrated. "
+        ui_toast_alert_ms("Beacon did not transmit: this band is not calibrated. "
                     "Run Calibrate Power on it.", 12000);
         s_state = WSPR_TX_IDLE;
         return;
@@ -563,7 +594,7 @@ static void run_burst(const wspr_tx_request_t *req)
                       "Set Declared power to match, or recalibrate this band.",
                  wbuf[0] ? wbuf + 3 : "?", pa_dbm, req->power_dbm);
         /* Same reasoning as the calibration refusal above. */
-        ui_toast_alert_ms("WSPR did not transmit: the radio's power does not match "
+        ui_toast_alert_ms("Beacon did not transmit: the radio's power does not match "
                     "the declared power. Fix Declared power or recalibrate.", 12000);
         /* run_burst() returns void and owns the state machine, so the refusal
          * looks exactly like a burst that ended: back to IDLE, nothing keyed,
@@ -593,7 +624,7 @@ static void run_burst(const wspr_tx_request_t *req)
         if (ft8_tx_swr_tripped(&trip)) {
             ESP_LOGE(TAG, "WSPR TX REFUSED: SWR protection latched at %.1f:1 - "
                           "check the antenna, then clear it", (double)trip);
-            ui_toast_alert_ms("WSPR not transmitted: SWR protection is latched. "
+            ui_toast_alert_ms("Beacon not transmitted: SWR protection is latched. "
                         "Check the antenna and clear it to transmit again.", 12000);
             /* ⚠ NO cat_poll_release() HERE. This now runs BEFORE
              * cat_poll_hold() below, so there is no hold to give back - and
@@ -612,15 +643,15 @@ static void run_burst(const wspr_tx_request_t *req)
      * stays armed for the next cycle, like the other refusals above. */
     if (!s_burst_sim && WSPR_TX_SEND_LIVE && !cat_is_ready()) {
         ESP_LOGW(TAG, "WSPR TX slot skipped: no radio (CAT link down) - nothing keyed");
-        ui_toast_ms("WSPR slot skipped: no radio connected.", 8000);
+        ui_toast_ms("Beacon slot skipped: no radio connected.", 8000);
         s_state = WSPR_TX_IDLE;
         return;
     }
 
     uint32_t rf_hz = cat_get_frequency() + (uint32_t)req->audio_freq_hz;
-    ESP_LOGW(TAG, "WSPR TX burst starting: '%s' '%s' %d dBm declared, base=%d Hz "
+    ESP_LOGW(TAG, "%s TX burst starting: '%s' '%s' %d dBm declared, base=%d Hz "
                   "(RF %lu.%06lu MHz), PA=%d.%d V%s%s",
-             req->callsign, req->grid, req->power_dbm, req->audio_freq_hz,
+             mode_name(req), req->callsign, req->grid, req->power_dbm, req->audio_freq_hz,
              (unsigned long)(rf_hz / 1000000u), (unsigned long)(rf_hz % 1000000u),
              pa_x10 > 0 ? pa_x10 / 10 : 0, pa_x10 > 0 ? pa_x10 % 10 : 0, wbuf,
              s_burst_sim      ? "  [SIMULATION - radio not keyed]"
@@ -640,7 +671,7 @@ static void run_burst(const wspr_tx_request_t *req)
      * key and correct. */
     {
         char gerr[160];
-        if (!tx_band_guard_allows(rf_hz, rf_hz + 5u, "WSPR", gerr, sizeof gerr)) {
+        if (!tx_band_guard_allows(rf_hz, rf_hz + 5u, mode_name(req), gerr, sizeof gerr)) {
             ui_toast_ms(gerr, 15000);
             if (!s_burst_sim) cat_poll_release(CAT_HOLD_TX_BURST);
             s_state = WSPR_TX_IDLE;
@@ -679,7 +710,7 @@ static void run_burst(const wspr_tx_request_t *req)
         if (!link_gone) tx_cmd_critical(t0, "RX;");
         ESP_LOGE(TAG, "WSPR TX FAILED: key-down (TX;) never reached the radio - "
                       "NOTHING WAS TRANSMITTED this cycle");
-        ui_toast_ms("WSPR did not transmit: the key-down command never reached "
+        ui_toast_ms("Beacon did not transmit: the key-down command never reached "
                     "the radio (CAT link trouble). Nothing was sent.", 12000);
         if (!s_burst_sim) cat_poll_release(CAT_HOLD_TX_BURST);
         s_state = WSPR_TX_IDLE;
@@ -702,17 +733,17 @@ static void run_burst(const wspr_tx_request_t *req)
     int  ps_read_at     = -1;
     bool ps_reported    = false;   /* the MEASURED line is once per burst */
     bool ps_miss_logged = false;
-    for (int i = 0; i < WSPR_NSYM; i++) {
+    for (int i = 0; i < req->nsym; i++) {
         if (s_abort_requested) {
-            ESP_LOGW(TAG, "WSPR TX abort requested at symbol %d/%d - keying up now", i, WSPR_NSYM);
+            ESP_LOGW(TAG, "WSPR TX abort requested at symbol %d/%d - keying up now", i, req->nsym);
             aborted = true;
             break;
         }
         if (i == 0 || i % 20 == 0) {
-            ESP_LOGI(TAG, "WSPR TX [%d/%d]", i + 1, WSPR_NSYM);
+            ESP_LOGI(TAG, "WSPR TX [%d/%d]", i + 1, req->nsym);
         }
-        float freq = (float)req->audio_freq_hz + (float)req->tones[i] * WSPR_TONE_SPACING_HZ;
-        sleep_until(t0, (int64_t)i * WSPR_SYMBOL_PERIOD_US);
+        float freq = (float)req->audio_freq_hz + (float)req->tones[i] * tone_spacing_hz(req);
+        sleep_until(t0, sym_at_us(req, i));
         char buf[32];
         snprintf(buf, sizeof(buf), "TA%.2f;", (double)freq);
         if (!tx_cmd(t0, buf)) tone_failures++;
@@ -761,9 +792,9 @@ static void run_burst(const wspr_tx_request_t *req)
                     if (swr_limit > 0.0f && sw >= swr_limit && pw > 0.1f) {
                         ESP_LOGE(TAG, "SWR PROTECTION: %.2f:1 >= %.1f:1 limit at symbol "
                                       "%d/%d - aborting the WSPR burst and latching TX off",
-                                 (double)sw, (double)swr_limit, i, WSPR_NSYM);
+                                 (double)sw, (double)swr_limit, i, req->nsym);
                         ft8_tx_trip_swr(sw);
-                        ui_toast_ms("SWR protection tripped - WSPR burst cut short "
+                        ui_toast_ms("SWR protection tripped - beacon burst cut short "
                                     "and transmit latched off. Check the antenna.", 12000);
                         aborted = true;
                         break;
@@ -807,7 +838,7 @@ static void run_burst(const wspr_tx_request_t *req)
     }
 
     if (!aborted) {
-        sleep_until(t0, (int64_t)WSPR_NSYM * WSPR_SYMBOL_PERIOD_US);
+        sleep_until(t0, sym_at_us(req, req->nsym));
     }
     // Must ALWAYS run: the radio must never be left transmitting.
     {
@@ -831,13 +862,13 @@ static void run_burst(const wspr_tx_request_t *req)
         ESP_LOGW(TAG, "WSPR TX burst complete but DEGRADED (%.1f s): %d/%d tone "
                       "command(s) never reached the radio - decode at the far end "
                       "may fail even though the radio was keyed",
-                 (double)(esp_timer_get_time() - t0) / 1e6, tone_failures, WSPR_NSYM);
-        if (tone_failures >= WSPR_NSYM / 10) {   // >10% lost: worth a toast, not just a log line
-            ui_toast_ms("WSPR burst sent but the CAT link dropped several tone "
+                 (double)(esp_timer_get_time() - t0) / 1e6, tone_failures, req->nsym);
+        if (tone_failures >= req->nsym / 10) {   // >10% lost: worth a toast, not just a log line
+            ui_toast_ms("Beacon burst sent but the CAT link dropped several tone "
                         "commands - it may not decode.", 8000);
         }
     } else {
-        ESP_LOGI(TAG, "WSPR TX burst %s (%.1f s)", aborted ? "ABORTED" : "complete",
+        ESP_LOGI(TAG, "%s TX burst %s (%.1f s)", mode_name(req), aborted ? "ABORTED" : "complete",
                  (double)(esp_timer_get_time() - t0) / 1e6);
     }
 }
@@ -1005,7 +1036,7 @@ bool wspr_tx_arm(const wspr_tx_request_t *req, char *out_err, size_t out_err_len
                       "no gap to cool - and a lower PA voltage does not shorten "
                       "that. This is how BS170s are lost. The QMX's own beacon "
                       "runs at 1 W.", req->power_dbm);
-        ui_toast_ms("WSPR above 1 W - 110 s of key-down risks the finals", 12000);
+        ui_toast_ms("Beacon above 1 W - 110 s of key-down risks the finals", 12000);
     }
 
     // In a DRY-RUN build, a missing radio is not a reason to refuse. tx_cmd()

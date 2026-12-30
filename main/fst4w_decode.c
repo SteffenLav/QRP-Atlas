@@ -179,7 +179,12 @@ static int unpack_call(uint32_t n28, char out[8])
     c[6] = 0;
     for (int i = 5; i > 0 && c[i] == ' '; i--) c[i] = 0;
     const char *p = c[0] == ' ' ? c + 1 : c;
-    if (!call_ok(p)) return 0;
+    /* Q + letter is how Guinea (3X) is sent, not a Q call: check the rest */
+    if (p[0] == 'Q' && isalpha((unsigned char)p[1])) {
+        char g[8] = "X";
+        strcpy(g + 1, p + 1);
+        if (!call_ok(g)) return 0;
+    } else if (!call_ok(p)) return 0;
     if (!strncmp(p, "3D0", 3) && p[3]) snprintf(out, 8, "3DA0%s", p + 3);
     else if (p[0] == 'Q')              snprintf(out, 8, "3X%s", p + 1);
     else                               snprintf(out, 8, "%s", p);
@@ -289,6 +294,126 @@ static void encode(cw_t *c)
     for (int i = 0; i < NCHK; i++)
         if (parity((a & FST4W_GEN[i][0]) ^ (b & FST4W_GEN[i][1]) ^ (d & FST4W_GEN[i][2])))
             setbit(c->w, NMSG + i);
+}
+
+/* ---- transmit: the inverse of unpack(), then bits to tones ------------- */
+
+static int an36(char c)                           /* 0-9A-Z, -1 = neither */
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'Z') return c - 'A' + 10;
+    return -1;
+}
+
+/* pack28 for a standard call: 1-2 characters with a letter in them, a digit,
+ * up to 3 letters. Returns 0 when it is not one. */
+static uint32_t pack_call(const char *call)
+{
+    char c[7] = "      ";
+    size_t len = strlen(call);
+    if (len < 3 || len > 7) return 0;
+    if (!strncmp(call, "3DA0", 4) && len > 4) {   /* Eswatini: sent as 3D0xx */
+        memcpy(c, "3D0", 3);
+        memcpy(c + 3, call + 4, len - 4);
+    } else if (!strncmp(call, "3X", 2) && call[2] >= 'A' && call[2] <= 'Z' && len <= 7) {
+        c[0] = 'Q';                               /* Guinea: sent as Qxxx */
+        memcpy(c + 1, call + 2, len - 2);
+    } else {
+        if (len > 6) return 0;
+        const int at = call[2] >= '0' && call[2] <= '9' ? 0 : 1;
+        if (len + (size_t)at > 6) return 0;
+        if (call[0] == 'Q') return 0;             /* reads back as Guinea */
+        memcpy(c + at, call, len);
+    }
+    const int c0 = c[0] == ' ' ? 0 : an36(c[0]) + 1, c1 = an36(c[1]);
+    if ((c[0] != ' ' && !c0) || c1 < 0 || c[2] < '0' || c[2] > '9') return 0;
+    if (c0 <= 10 && c1 < 10) return 0;            /* no letter before the digit */
+    uint32_t n = (uint32_t)(c0 * 36 + c1) * 10 + (uint32_t)(c[2] - '0');
+    int gap = 0;
+    for (int i = 3; i < 6; i++) {
+        if (c[i] == ' ') { gap = 1; n *= 27; continue; }
+        if (gap || c[i] < 'A' || c[i] > 'Z') return 0;
+        n = n * 27 + (uint32_t)(c[i] - 'A' + 1);
+    }
+    if (c[3] == ' ') return 0;
+    return 2063592u + 4194304u + n;
+}
+
+/* The 16-bit prefix or suffix. Returns -1 when the format has no code for it. */
+static int pack_affix(const char *a, int is_suffix)
+{
+    const size_t len = strlen(a);
+    int v[3];
+    if (len < 1 || len > 3) return -1;
+    for (size_t i = 0; i < len; i++)
+        if ((v[i] = an36(a[i])) < 0) return -1;
+    if (!is_suffix) {
+        if (a[0] == '0') return -1;               /* a leading zero is lost */
+        int n = 0;
+        for (size_t i = 0; i < len; i++) n = n * 36 + v[i];
+        return n;
+    }
+    if (len == 1) return 46656 + v[0];
+    if (len == 2) return v[0] ? 46656 + v[0] * 36 + v[1] : -1;
+    if (v[2] > 9) return -1;
+    const int n = v[0] * 360 + v[1] * 10 + v[2];
+    return n >= 1296 ? 46656 + n : -1;            /* below: reads as 2 characters */
+}
+
+static void put(cw_t *m, int at, int len, uint32_t v)
+{
+    for (int i = 0; i < len; i++)
+        if (v >> (len - 1 - i) & 1) setbit(m->w, at + i);
+}
+
+int fst4w_encode(const char *call, const char *grid, int power_dbm,
+                 uint8_t tones[FST4W_NSYM])
+{
+    char c[12] = "", *slash;
+    if (!call || !tones || strlen(call) >= sizeof c) return 0;
+    for (int i = 0; call[i]; i++)
+        c[i] = call[i] >= 'a' && call[i] <= 'z' ? (char)(call[i] - 32) : call[i];
+    if (power_dbm < 0) power_dbm = 0;
+    if (power_dbm > 60) power_dbm = 60;
+    const uint32_t n5 = (uint32_t)lrintf((float)power_dbm * 0.3f);
+
+    cw_t m = {0};
+    if ((slash = strchr(c, '/')) != NULL) {       /* type 2: call + affix, power */
+        *slash = 0;
+        const char *right = slash + 1;
+        uint32_t n28 = pack_call(c);
+        int affix = n28 && strlen(right) <= 3 ? pack_affix(right, 1) : -1;
+        if (affix < 0) {
+            n28 = pack_call(right);
+            affix = n28 ? pack_affix(c, 0) : -1;
+        }
+        if (affix < 0) return 0;
+        put(&m, 0, 28, n28);
+        put(&m, 28, 16, (uint32_t)affix);
+        put(&m, 44, 5, n5);
+        setbit(m.w, 49);
+    } else {                                      /* type 1: call, grid, power */
+        const uint32_t n28 = pack_call(c);
+        if (!n28 || !grid || strlen(grid) < 4) return 0;
+        const int a = (grid[0] & ~32) - 'A', b = (grid[1] & ~32) - 'A';
+        if (a < 0 || a > 17 || b < 0 || b > 17 || grid[2] < '0' || grid[2] > '9' ||
+            grid[3] < '0' || grid[3] > '9')
+            return 0;
+        put(&m, 0, 28, n28);
+        put(&m, 28, 15, (uint32_t)(((a * 18 + b) * 10 + grid[2] - '0') * 10 + grid[3] - '0'));
+        put(&m, 43, 5, n5);
+    }
+    const uint32_t crc = crc24(&m);               /* bits 50..73 still zero */
+    put(&m, 50, 24, crc);
+    encode(&m);
+    for (int k = 0, b = 0; k < FST4W_NSYM; k++) {
+        const int blk = k / 38, at = k % 38;
+        if (at < 8) { tones[k] = (blk & 1 ? SYNC2 : SYNC1)[at]; continue; }
+        static const uint8_t GRAY[4] = {0, 1, 3, 2};
+        tones[k] = GRAY[bit(m.w, b) * 2 + bit(m.w, b + 1)];
+        b += 2;
+    }
+    return 1;
 }
 
 /* The generator of the LDPC code cascaded with the last 74-k CRC bits

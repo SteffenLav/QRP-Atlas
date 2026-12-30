@@ -65,8 +65,7 @@ static uint32_t crc(const uint8_t *b)
     return r;
 }
 
-/* 50 message bits -> 160 tones -> audio added to sig[] */
-static void send(const char *bits50, double f, double dt, double amp)
+static void tones_of(const char *bits50, uint8_t tone[160])
 {
     static const int s1[8] = {0, 1, 3, 2, 1, 0, 2, 3}, s2[8] = {2, 3, 1, 0, 3, 2, 0, 1};
     uint8_t cw[240];
@@ -78,7 +77,7 @@ static void send(const char *bits50, double f, double dt, double amp)
         for (int j = 0; j < 74; j++) p ^= cw[j] & (FST4W_GEN[i][j >> 5] >> (j & 31) & 1);
         cw[74 + i] = (uint8_t)p;
     }
-    int tone[160], b = 0;
+    int b = 0;
     for (int k = 0; k < 160; k++) {
         const int blk = k / 38, at = k % 38;
         if (at < 8) { tone[k] = (blk % 2 ? s2 : s1)[at]; continue; }
@@ -86,12 +85,24 @@ static void send(const char *bits50, double f, double dt, double amp)
         b += 2;
         tone[k] = d == 0 ? 0 : d == 1 ? 1 : d == 3 ? 2 : 3;
     }
+}
+
+/* 160 tones -> audio added to sig[] */
+static void send_tones(const uint8_t *tone, double f, double dt, double amp)
+{
     double ph = 0;
     for (long i = 0; i < 160L * 8200; i++) {
         const long at = i + lrint((1.0 + dt) * 12000);
         if (at >= 0 && at < N) sig[at] += (float)(amp * sin(ph));
         ph += 2 * M_PI * (f + tone[i / 8200] * 12000.0 / 8200.0) / 12000.0;
     }
+}
+
+static void send(const char *bits50, double f, double dt, double amp)
+{
+    uint8_t tone[160];
+    tones_of(bits50, tone);
+    send_tones(tone, f, dt, amp);
 }
 
 static int fails;
@@ -109,6 +120,23 @@ static void mixdown(double noise)
     }
     memset(sig, 0, sizeof sig);
 }
+/* `-write file.wav CALL GRID DBM`: what the transmitter would send, tones
+ * changed without a glide as the radio does it, to feed jt9 -W -p 120. */
+static int write_wav(const char *name, const char *call, const char *grid, int dbm, double amp)
+{
+    uint8_t tone[160];
+    if (!fst4w_encode(call, grid, dbm, tone)) { printf("%s: refused\n", call); return 1; }
+    send_tones(tone, 1500.0, 0.0, amp);
+    mixdown(1000);
+    FILE *f = fopen(name, "wb");
+    if (!f) return 1;
+    const uint32_t d = sizeof pcm, h[11] = {0x46464952, 36 + d, 0x45564157, 0x20746d66, 16,
+        0x00010001, 12000, 24000, 0x00100002, 0x61746164, d};
+    fwrite(h, 4, 11, f);
+    fwrite(pcm, 2, N, f);
+    return fclose(f) != 0;
+}
+
 /* amplitude of a tone at `snr` dB in 2500 Hz against noise of rms 1000 */
 static double amp_of(double snr)
 {
@@ -127,6 +155,8 @@ static const struct { const char *text, *bits; } VEC[] = {      /* from fst4sim 
 int main(int argc, char **argv)
 {
     if (!wspr_decode_scratch_init(N)) { printf("no memory\n"); return 1; }
+    if (argc == 6 && !strcmp(argv[1], "-write"))
+        return write_wav(argv[2], argv[3], argv[4], atoi(argv[5]), amp_of(-20));
     if (argc > 1) {
         int e = 0;
         for (int i = 1; i < argc; i++) e |= wav(argv[i]);
@@ -152,6 +182,50 @@ int main(int argc, char **argv)
         snprintf(what, sizeof what, "%s", VEC[v].text);
         ok(what, strcmp(t, VEC[v].text) == 0);
         if (strcmp(t, VEC[v].text)) printf("    got: %s\n", t);
+    }
+
+    /* The transmit side of the firmware. */
+    {
+        static const char REF[] =                 /* printed by fst4sim */
+            "0132102300313221230211110020203201302123103201112313232323030132223312132210013210230003121120"
+            "221323203311231211022310320110330000022101001223313221230101321023";
+        static const struct { const char *call, *grid; int dbm, vec; } TX[] = {
+            {"K1ABC", "FN42", 37, 0}, {"oz0rf", "jo65AB", 13, 1},
+            {"PJ4/K1ABC", "", 37, 3}, {"K1ABC/P", "FN42", 37, 5},
+        };
+        uint8_t a[160], b[160];
+        int same = fst4w_encode("K1ABC", "FN42", 37, a);
+        for (int i = 0; i < 160; i++) same &= a[i] == REF[i] - '0';
+        ok("encoder: the tones of fst4sim", same && strlen(REF) == 160);
+        for (int i = 0; i < 4; i++) {
+            tones_of(VEC[TX[i].vec].bits, b);
+            snprintf(what, sizeof what, "encoder: %s", VEC[TX[i].vec].text);
+            ok(what, fst4w_encode(TX[i].call, TX[i].grid, TX[i].dbm, a) && !memcmp(a, b, 160));
+        }
+        static const char *const CALLS[] = {"OZ1LAV", "N4OPI", "W1A", "9A1AA", "E73ABC", "3DA0XYZ",
+            "3XA1BC", "K1ABC/QR7", "K1ABC/25", "HB9/OZ1LAV", "Z/K1ABC", "4X1AB", "3D2AG"};
+        int good = 0;
+        for (size_t i = 0; i < sizeof CALLS / sizeof CALLS[0]; i++) {
+            fst4w_reset();
+            if (!fst4w_encode(CALLS[i], "AR09", 60, a)) { printf("    refused %s\n", CALLS[i]); continue; }
+            send_tones(a, 1500.0, 0.0, amp_of(-10));
+            mixdown(1000);
+            const int k = run(r, 20, &st);
+            if (k == 1 && !strcmp(r[0].call, CALLS[i]) && r[0].power_dbm == 60 &&
+                !strcmp(r[0].grid, strchr(CALLS[i], '/') ? "" : "AR09")) good++;
+            else printf("    %s: %d results, %s %s %d\n", CALLS[i], k, k > 0 ? r[0].call : "",
+                        k > 0 ? r[0].grid : "", k > 0 ? r[0].power_dbm : 0);
+        }
+        ok("encoder: 13 other calls read back", good == 13);
+        static const char *const BAD[] = {"", "A", "ABC", "123", "11AAA", "K1ABCD", "OZ11LAV", "K1ABC/QRP",
+            "K1ABC/", "/K1ABC", "ABCD/K1ABC", "K1ABC/P/M", "K1", "Q1ABC", "K1A-C", "LONGCALL1234"};
+        int taken = 0;
+        for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++)
+            if (fst4w_encode(BAD[i], "FN42", 37, a)) { taken++; printf("    took %s\n", BAD[i]); }
+        ok("encoder: 16 impossible calls refused", taken == 0);
+        ok("encoder: bad grids refused", !fst4w_encode("K1ABC", "FN4", 37, a) &&
+           !fst4w_encode("K1ABC", "SN42", 37, a) && !fst4w_encode("K1ABC", "FNA2", 37, a) &&
+           !fst4w_encode("K1ABC", NULL, 37, a));
     }
 
     fst4w_reset();
