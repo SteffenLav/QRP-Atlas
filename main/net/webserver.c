@@ -5421,7 +5421,7 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         const char *call = wt_s->my_callsign;
         const char *grid = wt_s->my_grid;
         cJSON *freq_j  = cJSON_GetObjectItem(root, "freq_hz");
-        int power_dbm  = wt_s->wspr_tx_dbm;
+        int power_dbm  = wspr_tx_declared_dbm();
         int freq_hz    = cJSON_IsNumber(freq_j) ? freq_j->valueint : WSPR_TX_DEFAULT_FREQ_HZ;
 
         // Empty, not just NULL: wspr_tx_build_request() checks the pointer, and
@@ -8487,6 +8487,7 @@ static esp_err_t settings_get_handler(httpd_req_t *req)
        clock, so a wrong answer costs FT8 timing. See #173. */
     cJSON_AddBoolToObject(root, "qmx_gps", c->qmx_gps);
     cJSON_AddNumberToObject(root, "wspr_tx_dbm",   c->wspr_tx_dbm);
+    cJSON_AddNumberToObject(root, "wspr_qdx_dbm",  c->wspr_qdx_dbm);
     /* ⛔ BAND NAMES, NEVER THE MASK. wspr_hop_mask is a bitmask over kBands'
      * own index order, so publishing the number would ask the operator to know
      * an internal encoding - the exact thing the swr_limit_x10 row was rewritten
@@ -9150,6 +9151,10 @@ static esp_err_t settings_post_handler(httpd_req_t *req)
     if (cJSON_IsNumber(it = cJSON_GetObjectItem(root, "wspr_hop_minutes"))
         && it->valueint >= 2 && it->valueint <= 60 && (it->valueint % 2) == 0)
         settings_set_wspr_hop_stay_cycles((uint8_t)(it->valueint / 2));
+    /* A QDX beacon's reported power; the setter takes 30, 33 or 37 only. */
+    if (cJSON_IsNumber(it = cJSON_GetObjectItem(root, "wspr_qdx_dbm"))
+        && it->valueint >= 30 && it->valueint <= 37)
+        settings_set_wspr_qdx_dbm((int8_t)it->valueint);
     if (cJSON_IsNumber(it = cJSON_GetObjectItem(root, "wspr_tx_dbm"))) {
         int v = it->valueint;
         /* Clamped to 0..37, which is what BOTH dropdowns can display - not

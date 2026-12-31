@@ -160,7 +160,7 @@ There is no separate "allow transmitting" setting. The **TX** button on the page
 
 #### Calibrate Power
 
-**On a QDX** there is nothing to calibrate, because the radio does not measure its power. Every standard step from 1 mW to 5 W is offered; select what your radio makes. The rest of this section is for the QMX and QMX+.
+**On a QDX** there is nothing to calibrate, because the radio does not measure its power. A QDX always sends full power, and no setting here changes that. In place of Declared power the drawer shows **Power reported in the beacon** with 1 W, 2 W and 5 W: this is only the figure in the message. Select the one nearest to what your QDX makes (about 3 W with a 12 V supply). It starts at 2 W. The rest of this section is for the QMX and QMX+.
 
 Before Declared power can offer anything real, the current band needs calibrating. **Calibrate Power** sweeps the QMX's *Max. PA voltage* on a **dummy load** — not the antenna — and records the real RF output at each step with the radio's own `PC;` readback. The result is saved for that band and used from then on.
 

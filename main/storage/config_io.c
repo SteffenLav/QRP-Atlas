@@ -230,6 +230,7 @@ char *config_io_export(size_t *out_len)
     APP("wspr_dial_hz       = %lu\n", (unsigned long)c->wspr_dial_hz);
     APP("wspr_tx            = %s\n", yn(c->wspr_tx_en));
     APP("wspr_tx_dbm        = %d\n", (int)c->wspr_tx_dbm);
+    APP("wspr_qdx_dbm       = %d\n", (int)c->wspr_qdx_dbm);        // a QDX beacon reports: 30, 33 or 37
     APP("wspr_tx_mode       = %u\n", (unsigned)c->wspr_tx_mode);     // 0 = WSPR, 1 = FST4W-120
     APP("wspr_tx_cycles     = %u\n", (unsigned)c->wspr_tx_cycles);   // 0 = receive only
     APP("wspr_rx_cycles     = %u\n", (unsigned)c->wspr_rx_cycles);
@@ -677,6 +678,7 @@ int config_io_import(char *text)
             else if (!strcasecmp(key, "wspr_dial_hz"))      settings_set_wspr_dial_hz((uint32_t)strtoul(val, NULL, 10));
             else if (!strcasecmp(key, "wspr_tx"))           settings_set_wspr_tx_en(to_bool(val));
             else if (!strcasecmp(key, "wspr_tx_dbm"))       settings_set_wspr_tx_dbm((int8_t)atoi(val));
+            else if (!strcasecmp(key, "wspr_qdx_dbm"))      settings_set_wspr_qdx_dbm((int8_t)atoi(val));
             else if (!strcasecmp(key, "wspr_tx_mode"))      settings_set_wspr_tx_mode((uint8_t)atoi(val));
             else if (!strcasecmp(key, "wspr_tx_cycles"))    settings_set_wspr_tx_cycles((uint8_t)atoi(val));
             else if (!strcasecmp(key, "wspr_rx_cycles"))    settings_set_wspr_rx_cycles((uint8_t)atoi(val));

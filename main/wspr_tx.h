@@ -194,6 +194,10 @@ bool wspr_tx_get_last_power_swr(float *power_w, float *swr);
  * published worldwide, so it should not be a guess when it can be measured. */
 int wspr_tx_advised_dbm(void);
 
+// The power this station's beacon carries: wspr_tx_dbm on a QMX, wspr_qdx_dbm
+// on a QDX. Every path that builds a beacon must use this, not the setting.
+int8_t wspr_tx_declared_dbm(void);
+
 // True if this build has WSPR_TX_SEND_LIVE=1 (radio actually keyed on a
 // burst), false if it's still the dry-run default. Exposed so callers
 // (e.g. the "wspr_tx_test" dev API action) can report the real state

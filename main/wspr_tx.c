@@ -372,6 +372,11 @@ static void sleep_until(int64_t t0, int64_t offset_us)
 static const int kWsprDbmSteps[] = { 0, 3, 7, 10, 13, 17, 20, 23, 27, 30,
                                      33, 37, 40, 43, 47, 50, 53, 57, 60 };
 
+int8_t wspr_tx_declared_dbm(void)
+{
+    return cat_is_qdx() ? settings_get_wspr_qdx_dbm() : settings_get_wspr_tx_dbm();
+}
+
 /* Nearest legal declaration for a measured power. -1 if nothing measured yet.
  *
  * ⭐ THIS IS THE POINT OF MEASURING. Declared power is published worldwide with
@@ -1028,7 +1033,7 @@ bool wspr_tx_arm(const wspr_tx_request_t *req, char *out_err, size_t out_err_len
          * declared figure goes out inside the message, so say what it is. */
         ESP_LOGW(TAG, "QDX WSPR: declaring %d dBm. A QDX cannot measure its output - "
                       "about 3 W (35 dBm) at 12 V; WSPR's nearest steps are 33 (2 W) "
-                      "and 37 (5 W). Set Declared power to match your QDX.",
+                      "and 37 (5 W). Set \"Power reported in the beacon\" to match your QDX.",
                  req->power_dbm);
     } else if (req->power_dbm > 30) {
         ESP_LOGW(TAG, "WSPR at %d dBm is above 1 W. A burst is 110.6 s of "

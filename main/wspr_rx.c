@@ -2525,7 +2525,7 @@ static void wspr_tx_sched_task(void *arg)
                  * running this firmware beaconed on the same 6 Hz of a 200 Hz
                  * sub-band and collided with itself worldwide. */
                 } else if (!wspr_tx_build_request(ws->my_callsign, ws->my_grid,
-                                                  ws->wspr_tx_dbm, wspr_tx_pick_tone_hz(),
+                                                  wspr_tx_declared_dbm(), wspr_tx_pick_tone_hz(),
                                                   ws->wspr_tx_mode,
                                                   &req, err, sizeof(err))) {
                     ESP_LOGW(TAG, "TX skipped: %s", err);
@@ -2551,7 +2551,7 @@ static void wspr_tx_sched_task(void *arg)
                                   "allowed: %s %s %d dBm (group %u tx + %u rx = %u min)",
                              ws->wspr_tx_mode == WSPR_MODE_FST4W ? "FST4W" : "WSPR",
                              (long long)armed_at, WSPR_TX_START_OFFSET_MS,
-                             ws->my_callsign, ws->my_grid, ws->wspr_tx_dbm,
+                             ws->my_callsign, ws->my_grid, req.power_dbm,
                              (unsigned)sched_tx, (unsigned)sched_rx,
                              (unsigned)((sched_tx + sched_rx) * 2u));
                 }

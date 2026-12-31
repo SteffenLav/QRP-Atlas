@@ -17287,6 +17287,8 @@ static lv_obj_t *s_wspr_dbm_recal_btn = NULL;
  * is what actually stops a NEW reduction from ever starting; this label is
  * purely informational. */
 static lv_obj_t *s_wspr_dbm_warn_lbl = NULL;
+static lv_obj_t *s_wspr_dbm_title_lbl = NULL;  /* "Declared power" / QDX: "Power reported in the beacon" */
+static lv_obj_t *s_wspr_qdx_note_lbl = NULL;   /* QDX only: this setting does not change its power */
 static lv_obj_t *s_wspr_dbm_adv_hint = NULL;   /* "radio measured N W last burst" - kept so
                                                 * wspr_dbm_relayout() can stack and measure it */
 /* Result of the LAST wspr_pa_apply_declared_dbm() attempt, under the
@@ -17330,24 +17332,15 @@ static int build_wspr_dbm_options(const char *band, char *opts, size_t opts_sz)
 {
     size_t off = 0;
     s_wspr_dbm_achievable_n = 0;
-    /* QDX: every standard step, nominal labels - the same list the web page
-     * offers. A QDX cannot be calibrated (no PA-voltage register, no power
-     * reading), so the calibrated filter below returned 0 steps and the
-     * drawer hid the dropdown behind "Not calibrated" + a Calibrate button
-     * that cannot work - while wspr_tx.c told the operator to set Declared
-     * power. Mark N8MH, build 7 (2026-11-25). Its power follows its supply
-     * (about 3 W at 12 V), so he declares what his radio makes. */
+    /* QDX: it always sends full power and cannot report it (no PA-voltage
+     * register, no power reading), so this is only the figure in the beacon.
+     * About 3 W at 12 V; the three WSPR steps around that. All twelve were
+     * offered until 2026-12-31 and the QMX's 200 mW was published for a QDX. */
     if (cat_is_qdx()) {
-        static const char *const nom[WSPR_STD_DBM_N] = {
-            "1 mW", "2 mW", "5 mW", "10 mW", "20 mW", "50 mW",
-            "100 mW", "200 mW", "500 mW", "1 W", "2 W", "5 W" };
-        for (int k = 0; k < N_WSPR_DBM; k++) {
-            int n = snprintf(opts + off, opts_sz - off, "%s%d dBm (%s)",
-                             k ? "\n" : "", kWsprDbm[k], nom[k]);
-            if (n < 0 || (size_t)n >= opts_sz - off) break;
-            off += (size_t)n;
-            s_wspr_dbm_achievable[s_wspr_dbm_achievable_n++] = kWsprDbm[k];
-        }
+        static const int8_t qdx_dbm[] = { 30, 33, 37 };
+        snprintf(opts, opts_sz, "30 dBm (1 W)\n33 dBm (2 W)\n37 dBm (5 W)");
+        for (size_t k = 0; k < sizeof qdx_dbm; k++)
+            s_wspr_dbm_achievable[s_wspr_dbm_achievable_n++] = qdx_dbm[k];
         return s_wspr_dbm_achievable_n;
     }
     if (!band || !band[0]) return 0;
@@ -17427,7 +17420,14 @@ static void wspr_dbm_area_refresh(void)
      * night; see settings_get_sim_mode_en()'s comment for the other two.
      * Narrow read instead - the struct was only ever consulted for
      * wspr_tx_dbm. */
-    struct { int8_t wspr_tx_dbm; } ws = { settings_get_wspr_tx_dbm() };
+    struct { int8_t wspr_tx_dbm; } ws = { wspr_tx_declared_dbm() };
+    const bool qdx = cat_is_qdx();
+    if (s_wspr_dbm_title_lbl)
+        lv_label_set_text(s_wspr_dbm_title_lbl, qdx ? "Power reported in the beacon" : "Declared power");
+    if (s_wspr_qdx_note_lbl) {
+        if (qdx) lv_obj_clear_flag(s_wspr_qdx_note_lbl, LV_OBJ_FLAG_HIDDEN);
+        else     lv_obj_add_flag(s_wspr_qdx_note_lbl, LV_OBJ_FLAG_HIDDEN);
+    }
 
     if (n_ach == 0) {
         /* Not calibrated (or no swept point classifies as ANY standard
@@ -17484,11 +17484,13 @@ static void wspr_dbm_area_refresh(void)
                               "%s - reset to %d dBm",
                          ws.wspr_tx_dbm, (band && band[0]) ? band : "this band",
                          s_wspr_dbm_achievable[idx]);
-                settings_set_wspr_tx_dbm(s_wspr_dbm_achievable[idx]);
+                if (qdx) settings_set_wspr_qdx_dbm(s_wspr_dbm_achievable[idx]);
+                else     settings_set_wspr_tx_dbm(s_wspr_dbm_achievable[idx]);
                 ws.wspr_tx_dbm = s_wspr_dbm_achievable[idx];
             }
             lv_dropdown_set_selected(s_wspr_dbm_dd, (uint16_t)idx);
-            wspr_dbm_apply_tint(s_wspr_dbm_dd, s_wspr_dbm_achievable[idx]);
+            /* No heat colour on a QDX: the choice does not change the heat. */
+            wspr_dbm_apply_tint(s_wspr_dbm_dd, qdx ? 0 : s_wspr_dbm_achievable[idx]);
         }
     }
 
@@ -17556,6 +17558,10 @@ static void drawer_dropdown_wspr_dbm_cb(lv_event_t *e)
      * and its own header. */
     if (i < (uint16_t)s_wspr_dbm_achievable_n) {
         int8_t dbm = s_wspr_dbm_achievable[i];
+        if (cat_is_qdx()) {          /* only a figure in the message: nothing to apply or warn about */
+            settings_set_wspr_qdx_dbm(dbm);
+            return;
+        }
         settings_set_wspr_tx_dbm(dbm);
         wspr_dbm_apply_tint(dd, dbm);
         wspr_pa_cal_apply_and_show(dbm);
@@ -20955,6 +20961,7 @@ static void drawer_build(void)
          * countdown, and a second copy of a control that keys a radio is worth
          * less than the confusion it costs. */
         lv_obj_t *l2 = lv_label_create(sec);
+        s_wspr_dbm_title_lbl = l2;
         lv_label_set_text(l2, "Declared power");
         lv_obj_set_style_text_color(l2, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_text_font(l2, &lv_font_montserrat_28, 0);
@@ -21055,6 +21062,18 @@ static void drawer_build(void)
             lv_obj_set_width(hint2, DRAWER_W - 32);
             lv_label_set_long_mode(hint2, LV_LABEL_LONG_WRAP);
             lv_obj_align(hint2, LV_ALIGN_TOP_LEFT, 0, 172);
+        }
+        {
+            /* Same place as hint2, which a QDX never shows. */
+            lv_obj_t *note = lv_label_create(sec);
+            s_wspr_qdx_note_lbl = note;
+            lv_label_set_text(note, "The QDX always sends full power. This does not change it.");
+            lv_obj_set_style_text_color(note, lv_color_hex(0x9AA6B2), 0);
+            lv_obj_set_style_text_font(note, &lv_font_montserrat_20, 0);
+            lv_obj_set_width(note, DRAWER_W - 32);
+            lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+            lv_obj_align(note, LV_ALIGN_TOP_LEFT, 0, 172);
+            lv_obj_add_flag(note, LV_OBJ_FLAG_HIDDEN);   // wspr_dbm_area_refresh() decides
         }
         {
             // ">1 W" warning, replacing the retired PA guard - see

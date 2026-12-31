@@ -836,7 +836,7 @@ The loaded DXCC confirmations are not in the config file. Load them again on a n
 ## WSPR
 
 The **WSPR** group appears only while the WSPR page is up, and holds **Allow
-transmitting**, **Declared power**, **Transmit mode** (WSPR or FST4W-120), **Transmit schedule**, **Band hopping** and **Publish spots
+transmitting**, **Declared power** (on a QDX: **Power reported in the beacon**), **Transmit mode** (WSPR or FST4W-120), **Transmit schedule**, **Band hopping** and **Publish spots
 to wsprnet**. They are described where they make sense — see [WSPR](wspr.md).
 
 ## The snap-on keyboard

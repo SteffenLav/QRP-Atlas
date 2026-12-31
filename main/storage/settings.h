@@ -892,6 +892,11 @@ typedef struct {
     uint8_t  wspr_rx_cycles;  // receive cycles after each group, 1-20
     uint8_t  wspr_tx_mode;    // what the page SENDS: WSPR_MODE_WSPR (0) / WSPR_MODE_FST4W (1); it always receives both
     uint8_t  wspr_tx_cycles;  // consecutive transmit cycles per group, 0-4 (0 = RX only)
+    /* What a QDX beacon REPORTS, separate from wspr_tx_dbm: on a QMX that one
+     * also sets the PA voltage, on a QDX nothing can. Sharing it published
+     * 200 mW for a radio sending 3 W (2026-12-31). Use wspr_tx_declared_dbm()
+     * (wspr_tx.h) for "the figure this station's beacon carries". */
+    int8_t   wspr_qdx_dbm;    // 30, 33 or 37 dBm (default 33)
     int8_t   wspr_tx_dbm;     // declared TX power, dBm (default 23 = 200 mW)
     /* Pinned WSPR transmit tone in Hz, or 0 for a fresh random one per burst
      * (the default, and the standalone-beacon convention - see
@@ -1638,6 +1643,8 @@ void settings_set_wspr_rx_cycles(uint8_t v);   // clamped 1-20
 void settings_set_wspr_tx_mode(uint8_t v);     // 0 = WSPR, 1 = FST4W-120, others ignored
 void settings_set_wspr_tx_cycles(uint8_t v);   // clamped 0-4, 0 = receive only
 void settings_set_wspr_tx_dbm(int8_t v);
+int8_t settings_get_wspr_qdx_dbm(void);
+void settings_set_wspr_qdx_dbm(int8_t v);   // 30, 33 or 37; others ignored
 int8_t settings_get_wspr_tx_dbm(void);  // narrow: applied at wspr_rx_start()
 /* WSPR's OWN dial, which is what its declared power is calibrated against - not
  * wherever the radio happens to be when WSPR is entered. See the long note at

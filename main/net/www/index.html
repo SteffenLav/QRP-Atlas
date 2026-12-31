@@ -6192,6 +6192,9 @@ const SET_FIELDS = [
       ["30","30 dBm (1 W)"],
       ["33","33 dBm (2 W)", "#c87000"],
       ["37","37 dBm (5 W)", "#d01000"]]],
+  ["WSPR", "wspr_qdx_dbm", "sel",  "Power reported in the beacon",
+     "The QDX always sends full power. This does not change it. Select the step nearest to what your QDX makes: about 3 W with a 12 V supply",
+     [["30","30 dBm (1 W)"],["33","33 dBm (2 W)"],["37","37 dBm (5 W)"]]],
   ["WSPR", "wspr_tx_mode", "sel", "Transmit mode",
      "What this station sends. The page always receives both. Far fewer stations listen for FST4W-120 than for WSPR.",
      [["0", "WSPR"], ["1", "FST4W-120"]]],
@@ -6878,7 +6881,9 @@ function setBuildForm(cfg, ft8Opts) {
     if (ft8Opts ? !inFt8Opts : inFt8Opts) continue;
     /* And the reverse: the QDX model row only with a QDX, as the Tab5 drawer
        does (Mark N8MH saw it with a QMX+ attached, 2026-12-11). */
-    if (cfg.radio !== "QDX" && path === "qdx_model") continue;
+    if (cfg.radio !== "QDX" && (path === "qdx_model" || path === "wspr_qdx_dbm")) continue;
+    /* On a QDX "Declared power" would read as a power control; it has none. */
+    if (cfg.radio === "QDX" && path === "wspr_tx_dbm") continue;
     /* FT8/FT4 hopping rows only when the device sends them - it does not while
        hopping is switched off in the firmware (FT8_HOP_ENABLED, settings.h). */
     if (path.startsWith("ft8_hop_") && setGet(cfg, path) === undefined) continue;

@@ -199,6 +199,7 @@ static const char *TAG = "settings";
 #define KEY_WSPR_BURST     "wspr_burst"
 #define KEY_WSPR_SCHED_V   "wspr_schedv"   /* 1 = tx/rx cycle counts; absent = old "1 in N" + bursts */
 #define KEY_WSPR_DBM       "wspr_dbm"
+#define KEY_WSPR_QDXDBM    "wspr_qdxdbm"  /* power a QDX beacon reports: 30, 33 or 37 */
 #define KEY_WSPR_TXMODE    "wspr_txmode"  /* F52: 0 WSPR, 1 FST4W-120 */
 #define KEY_WSPR_PARED     "wspr_pared"
 #define KEY_WSPR_PASAVE    "wspr_pasave"
@@ -315,7 +316,7 @@ static const char *TAG = "settings";
  * taken every one of them while the comment still said 62. Bumped to 5 words
  * rather than land the next person on a full bitmap behind a wrong number.
  * Cost is 4 bytes. Recount before trusting this figure again. */
-#define DIRTY_WORDS      6                        /* 192 bits; highest used 179, 12 spare */
+#define DIRTY_WORDS      6                        /* 192 bits; highest used 180, 11 spare */
 #define DIRTY_BITS_MAX   (DIRTY_WORDS * 32)
 
 typedef struct { uint32_t w[DIRTY_WORDS]; } dirty_t;
@@ -550,6 +551,7 @@ static inline bool dirty_test_any(const dirty_t *d, const uint8_t *bits, size_t 
 #define DIRTY_CW_PRAC_OWED    176  /* T254 */
 #define DIRTY_WSJ_SENT        177  /* F49 */
 #define DIRTY_WSJ_FLAGS       178  /* F49 */
+#define DIRTY_WSPR_QDXDBM     180  /* power a QDX beacon reports */
 #define DIRTY_WSPR_TXMODE     179  /* F52: WSPR page sends WSPR or FST4W */
 #define DIRTY_MY_STATE        144  /* US state, for the directed-CQ filter */
 #define DIRTY_SPEC_PEAK       145  /* spectrum peak-hold window (A4) */
@@ -630,7 +632,7 @@ static const uint8_t s_config_export_bits[] = {
      * list when it was added (2026-11-25), so a hop-band change did not
      * re-mirror the file. */
     DIRTY_FT8_HOPM, DIRTY_FT8_HOPDW, DIRTY_FT8_CQPAR, DIRTY_FT8_HOPSPL, DIRTY_WSPR_HOPST,
-    DIRTY_WSPR_TXMODE,
+    DIRTY_WSPR_TXMODE, DIRTY_WSPR_QDXDBM,
     /* ⛔ DIRTY_LOG_VIEW_ALL is deliberately NOT here, and neither are
      * DIRTY_CW_DECODE / DIRTY_CW_ROWS, although config_io_export() prints all
      * three. They are one-tap view preferences, and an SD mirror write per tap
@@ -1008,6 +1010,7 @@ static void flush_task(void *arg)
         if (dirty_test(&dirty_local, DIRTY_WSPR_BURST)) { nvs_set_u8(s_nvs, KEY_WSPR_BURST, snap->wspr_tx_cycles);
                                                           nvs_set_u8(s_nvs, KEY_WSPR_SCHED_V, 1); }
         if (dirty_test(&dirty_local, DIRTY_WSPR_TXMODE))  nvs_set_u8(s_nvs, KEY_WSPR_TXMODE, snap->wspr_tx_mode);
+        if (dirty_test(&dirty_local, DIRTY_WSPR_QDXDBM))  nvs_set_i8(s_nvs, KEY_WSPR_QDXDBM, snap->wspr_qdx_dbm);
         if (dirty_test(&dirty_local, DIRTY_WSPR_DBM))     nvs_set_i8(s_nvs, KEY_WSPR_DBM, snap->wspr_tx_dbm);
         if (dirty_test(&dirty_local, DIRTY_WSPR_TONE))    nvs_set_u16(s_nvs, KEY_WSPR_TONE, snap->wspr_tx_tone_hz);
         if (dirty_test(&dirty_local, DIRTY_WSPR_PA)) {
@@ -1392,6 +1395,7 @@ static void load_from_nvs(qmx_settings_t *out)
     out->wspr_rx_cycles = 4;          /* 1 transmit + 4 receive = 10 min, 20% - the long-standing default */
     out->wspr_tx_cycles = 1;
     out->wspr_tx_mode  = 0;           /* WSPR: every beacon site knows it */
+    out->wspr_qdx_dbm  = 33;          /* 2 W: the step nearest a QDX at 12 V (2.9-3.7 W measured) in dB */
     out->wspr_tx_dbm   = 23;          /* what the code claimed before this was settable */
     out->wspr_tx_tone_hz = 0;         /* 0 = random per burst, the default */
     out->wspr_pa_reduce = true;       /* #290 - protecting the finals is the safe default */
@@ -1847,6 +1851,7 @@ static void load_from_nvs(qmx_settings_t *out)
         }
     }
     { uint8_t u8v; if (nvs_get_u8(s_nvs, KEY_WSPR_TXMODE, &u8v) == ESP_OK) out->wspr_tx_mode = (u8v == 1); }
+    { int8_t i8v; if (nvs_get_i8(s_nvs, KEY_WSPR_QDXDBM, &i8v) == ESP_OK && (i8v == 30 || i8v == 33 || i8v == 37)) out->wspr_qdx_dbm = i8v; }
     { int8_t i8v; if (nvs_get_i8(s_nvs, KEY_WSPR_DBM, &i8v) == ESP_OK) out->wspr_tx_dbm = i8v; }
     { uint16_t u16v; if (nvs_get_u16(s_nvs, KEY_WSPR_TONE, &u16v) == ESP_OK) out->wspr_tx_tone_hz = u16v; }
     { uint8_t u8v; if (nvs_get_u8(s_nvs, KEY_WSPR_PARED, &u8v) == ESP_OK) out->wspr_pa_reduce = (u8v != 0); }
@@ -4191,6 +4196,15 @@ void settings_set_wspr_tx_tone_hz(uint16_t hz)
     mark_dirty(DIRTY_WSPR_TONE);
 }
 
+int8_t settings_get_wspr_qdx_dbm(void)
+{
+    if (!s_ready) return 33;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    int8_t v = s_pending.wspr_qdx_dbm;
+    xSemaphoreGive(s_mutex);
+    return v;
+}
+
 int8_t settings_get_wspr_tx_dbm(void)
 {
     if (!s_ready) return 23;   /* the field's own default - 200 mW */
@@ -5255,6 +5269,16 @@ uint16_t settings_get_pa_ceiling_x10(void)
     uint16_t v = s_pending.pa_ceiling_x10;
     xSemaphoreGive(s_mutex);
     return v;
+}
+
+void settings_set_wspr_qdx_dbm(int8_t v)
+{
+    if (!s_ready || (v != 30 && v != 33 && v != 37)) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_pending.wspr_qdx_dbm == v) { xSemaphoreGive(s_mutex); return; }
+    s_pending.wspr_qdx_dbm = v;
+    xSemaphoreGive(s_mutex);
+    mark_dirty(DIRTY_WSPR_QDXDBM);
 }
 
 void settings_set_wspr_tx_dbm(int8_t v)
