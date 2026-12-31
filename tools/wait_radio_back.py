@@ -7,7 +7,9 @@ the power cycle is done (operator, 2026-12-30).
 
 It reads only the serial capture. In the part after the last boot it needs, in
 this order:
-  1. the radio left the USB bus        ("radio disconnected" / "UAC disconnected")
+  1. the radio left the USB bus        ("radio disconnected" / "UAC disconnected"),
+     or was not there after the boot   (a 10 s audio window of 0 before any stream
+     or CAT link: a wedged radio that fails enumeration, 2026-12-31)
   2. CAT linked up again               ("cat: link-up: VN")
   3. three audio windows at 48 kHz with a signal in them, and no new disconnect
 
@@ -36,11 +38,15 @@ def evaluate(text):
     # an old power cycle would read as this one (2026-12-31, after a dead night).
     if boot is None or start > boot:
         return "boot missed", ""
-    gone = linked = False
+    gone = linked = seen = False
     good, vn = 0, ""
     for l in lines[boot:]:
         if "cat: radio disconnected" in l or "audio: UAC disconnected" in l:
             gone, linked, good = True, False, 0
+        elif "audio: UAC stream started" in l or "cat: radio CDC opened" in l:
+            seen = True
+        elif not seen and not gone and (m := AUDIO.search(l)) and int(m.group(4)) == 0:
+            gone = True   # nothing on the bus at boot: the next link-up is a return
         elif gone and "cat: link-up: VN" in l:
             linked, vn = True, l.split("link-up:", 1)[1].strip()
         elif linked and (m := AUDIO.search(l)):
