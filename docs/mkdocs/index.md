@@ -20,7 +20,7 @@ Running on the [M5Stack Tab5](https://docs.m5stack.com/en/core/tab5) (ESP32-P4 w
 
 **Stuck, or not sure what something is called?** The Tab5 can help you itself — see [Getting Help](getting-help.md).
 
-**Want the whole guide at once?** Download the [User Guide PDF](QRP-Atlas-UserGuide-v2.5.1.pdf) — the whole user guide as one printable document.
+**Want the whole guide at once?** Download the [User Guide PDF](QRP-Atlas-UserGuide-v2.6.0.pdf) — the whole user guide as one printable document.
 
 **Builder?** Head to [Build from Source](build/build.md) for ESP-IDF setup and the complete module map.
 
@@ -293,6 +293,8 @@ Everything below is in the firmware **today**. Nothing needs a PC; only the item
 ## Status
 
 The newest releases, newest first. Every release is on the [Releases](releases.md) page.
+
+**v2.6.0 adds FST4W-120 beside WSPR.** The WSPR page also receives and sends FST4W-120, the radio's own menus work on a QDX, contacts logged with no WiFi go to your WSJT-X UDP address later, and the QSO log saves edits in a long log again. See [Releases](releases.md).
 
 **v2.5.1 is a patch release.** Antenna Tune and the SWR sweep work on QMX firmware 1.05.001, CW simulation also stops a paddle in the radio from transmitting, FT8 simulation says in words that it is on, and the log editor and WiFi are fixed. See [Releases](releases.md).
 

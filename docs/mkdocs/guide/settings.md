@@ -223,12 +223,12 @@ trip through the radio's menu can switch off.
 While the radio is released the Tab5 will not transmit — an armed FT8 burst and Antenna
 Tune are both refused rather than keying a radio you are holding.
 
-**Radio menus** — the QMX's own menu system on the Tab5's screen, so you do not have to
+**Radio menus** — the radio's own menu system on the Tab5's screen, so you do not have to
 reach the radio at all. Unlike the button above it, this does **not** stop the panadapter:
 it uses the radio's *second* USB serial port, so the spectrum keeps running while you are in
 the menus. The Tab5 pauses its CAT polling until you close them. You have to switch that port
 on once, on the radio — Configuration -> System config -> GPS & Ser. ports -> USB serial ports -> 2. For a QMX+ with no control panel this is the only way into
-its menus. See [Radio Menus](radio-menus.md).
+its menus. A QDX has only one port: CAT and reception stop while the menus are open, and there is nothing to switch on. See [Radio Menus](radio-menus.md).
 
 ## Operator Info
 

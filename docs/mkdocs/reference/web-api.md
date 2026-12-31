@@ -126,7 +126,7 @@ action names its own parameter key (there is no generic `value`).
 | `reset_settings` | *(none)* | Clear stored settings back to defaults |
 | `reset_network` | *(none)* | Clear the stored WiFi/network state |
 
-**Radio menus** (QMX and QMX+ only; the QMX's own terminal, on its second serial port):
+**Radio menus** (the radio's own terminal: on the second serial port of a QMX or QMX+, on the only port of a QDX):
 `term_view`, `qmx_ports` and `qmx_term_probe` are `/api/cmd` actions. `open`,
 `close`, `key` and `text` are actions of **`POST /api/term`**, not of
 `/api/cmd`. See [Radio menus](../guide/radio-menus.md) and `GET /api/term`.
