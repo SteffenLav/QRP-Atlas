@@ -106,6 +106,8 @@ esp_err_t esp_spiffs_info(const char *label, size_t *total, size_t *used)
 }
 
 esp_err_t esp_spiffs_check(const char *label) { (void)label; return ESP_OK; }
+// The real one is proved in tools/spiffs_host (orphan.c, lost.c).
+esp_err_t qmx_spiffs_free_lost_pages(const char *label, int *pages) { (void)label; *pages = 0; return ESP_OK; }
 esp_err_t esp_spiffs_gc(const char *label, size_t size)
 {
     (void)label; (void)size;

@@ -112,8 +112,15 @@ Build like sim.exe with `-O0` (setjmp keeps its loop variables in memory).
   looks for the header that is gone and returns OK. The boot log then prints
   DELETE BAD FILE for the same ids for ever.
 - 109 of 151 cuts lost space, up to 106 KB each. qso.adi was never damaged.
-- purge() frees every page of an object without a live header: 151 of 151
-  clean, all files intact. PC only, not in the firmware.
+- `qmx_spiffs_free_lost()` (tools/patches/apply_spiffs_free_lost_pages.ps1) frees
+  every page of an object without a header: 151 of 151 clean, all files intact.
+  In the firmware since 2026-12-31, once per start, from adif_log_init().
+
+`lost.exe IMAGE [stride]` runs the same code on a real `storage` image
+(esptool read_flash 0x820000 0x100000). bench1, 2026-12-31: 1507 pages (377 KB)
+freed, six files unchanged. 232 cuts during the clean-up: nothing changed, nothing
+left. 211 cuts during normal writes: the clean-up changed no file. An open file
+makes it refuse.
 
 ## edit.exe - a log edit on a used partition (2026-12-30)
 

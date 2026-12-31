@@ -84,12 +84,9 @@ static void app(const char*n,long bytes,int flags){ spiffs_file f=SPIFFS_open(&f
 static u32_t used(void){u32_t t,u; SPIFFS_info(&fs,&t,&u); return u/1024;}
 static long files(void){ spiffs_DIR d; struct spiffs_dirent e; long s=0; SPIFFS_opendir(&fs,"/",&d); while(SPIFFS_readdir(&d,&e)) s+=e.size; SPIFFS_closedir(&d); return s/1024;}
 static void rotate(void){ SPIFFS_remove(&fs,"/diag.0.log"); SPIFFS_clearerr(&fs); SPIFFS_rename(&fs,"/diag.log","/diag.0.log"); SPIFFS_clearerr(&fs); SPIFFS_gc(&fs,32768); SPIFFS_clearerr(&fs);}
-static int purge(void){ // candidate remedy: free every page of an object that has no live index header (span 0)
-  static u8_t live[32768]; memset(live,0,sizeof live); int n=0; spiffs_page_header h; u32_t np=PART_SZ/PG;
-  for(int pass=0;pass<2;pass++) for(u32_t p=0;p<np;p++){ if(p%16==0) continue; spiffs_obj_id lu;
-    memcpy(&lu,flash+(p/16)*BLK+((p%16)-1)*2,2); if(lu==0||lu==0xffff) continue; memcpy(&h,flash+p*PG,sizeof h); u32_t id=lu&0x7fff;
-    if(!pass){ if((lu&0x8000)&&h.span_ix==0&&(h.flags&(SPIFFS_PH_FLAG_DELET|SPIFFS_PH_FLAG_IXDELE|SPIFFS_PH_FLAG_INDEX))==(SPIFFS_PH_FLAG_DELET|SPIFFS_PH_FLAG_IXDELE)) live[id]=1; }
-    else if(!live[id]){ spiffs_page_delete(&fs,p); n++; } } return n; }
+// The firmware's clean-up: tools/patches/apply_spiffs_free_lost_pages.ps1.
+extern s32_t qmx_spiffs_free_lost(spiffs *fs, u32_t *freed);
+static int purge(void){ u32_t n=0; s32_t r=qmx_spiffs_free_lost(&fs,&n); if(r) printf("!! purge returned %d\n",(int)r); return (int)n; }
 static void boot(int verbose){ mount(); fs.check_cb_f=chkcb; nbad=ndelpg=nother=0; int g=SPIFFS_gc(&fs,65536); SPIFFS_clearerr(&fs); int c=SPIFFS_check(&fs); SPIFFS_clearerr(&fs);
   if(verbose){printf("  boot: gc %d check %d | bad %d",g,c,nbad); for(int i=0;i<nbad&&i<4;i++)printf(" %x",badid[i]); printf(" delpage %d other %d | used %u files %ld gap %ld KB\n",ndelpg,nother,used(),files(),(long)used()-files());}}
 static void setup(void){ memset(flash,0xff,sizeof flash); in_run=0; cut_countdown=-1; mount(); app("/diag.0.log",10,0); app("/qso.adi",4679,0); SPIFFS_remove(&fs,"/diag.0.log"); app("/diag.0.log",131072,0); app("/award",7408,0); app("/diag.log",131072,0); for(int i=0;i<6;i++){rotate(); app("/diag.log",131072,0);} }

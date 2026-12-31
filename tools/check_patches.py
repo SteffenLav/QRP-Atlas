@@ -303,6 +303,17 @@ PATCHES = [
      "the space check before a QSO log edit cleaned blocks by age, not by what "
      "they give back - 6.5 to 44 s per edit measured on bench1 (T265)"),
 
+    ("apply_spiffs_free_lost_pages.ps1", "idf",
+     "components/spiffs/spiffs/src/spiffs_check.c",
+     "qmx_spiffs_free_lost",
+     "a reset during a file delete lost its pages for ever; bench1 had lost "
+     "378 KB and refused an 80 KB QSO log import (T248)"),
+
+    ("apply_spiffs_free_lost_pages.ps1", "idf",
+     "components/spiffs/esp_spiffs.c",
+     "qmx_spiffs_free_lost_pages",
+     "the entry point the firmware calls for the same clean-up (T248)"),
+
     ("apply_newlib_lock_init_retry.ps1", "idf",
      "components/newlib/locks.c",
      "QMX_NEWLIB_LOCK_INIT_RETRY",

@@ -44,6 +44,9 @@
 static const char *TAG      = "adif";
 static const char *FILE_PATH = "/spiffs/qso.adi";
 
+// In the IDF tree: tools/patches/apply_spiffs_free_lost_pages.ps1 (T248).
+extern esp_err_t qmx_spiffs_free_lost_pages(const char *partition_label, int *pages);
+
 static long file_size(const char *path)
 {
     struct stat st;
@@ -558,6 +561,24 @@ void adif_log_init(void)
         ESP_LOGW(TAG, "SPIFFS check: %s (continuing anyway)", esp_err_to_name(chk));
     }
     panic_hook_crumb_exit();
+
+    // T248: neither call above frees the pages of a file whose delete was cut
+    // by a reset (its index header is gone, so nothing finds the rest). After
+    // the check, which may still remove a header, and before any file is open.
+    // Not while the log is missing: what is left of it may be in those pages,
+    // and the first start that finds a log frees them.
+    if (file_size(FILE_PATH) >= 0) {
+        int lost = 0;
+        int64_t t0 = esp_timer_get_time();
+        spiffs_guard_take();
+        panic_hook_crumb_enter("spiffs:free-lost");
+        esp_err_t fl = qmx_spiffs_free_lost_pages("storage", &lost);
+        panic_hook_crumb_exit();
+        spiffs_guard_give();
+        if (fl != ESP_OK || lost > 0)
+            ESP_LOGW(TAG, "SPIFFS: freed %d lost pages (%d KB) in %d ms (%s)", lost, lost / 4,
+                     (int)((esp_timer_get_time() - t0) / 1000), esp_err_to_name(fl));
+    }
 
     // Check free space and warn if low (< 64 KB).
     size_t total = 0, used = 0;
