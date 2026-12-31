@@ -21067,7 +21067,7 @@ static void drawer_build(void)
             /* Same place as hint2, which a QDX never shows. */
             lv_obj_t *note = lv_label_create(sec);
             s_wspr_qdx_note_lbl = note;
-            lv_label_set_text(note, "The QDX always sends full power. This does not change it.");
+            lv_label_set_text(note, "The QDX always sends full power. Select the power that matches its PA voltage: about 3 W at 12 V. This does not change the power.");
             lv_obj_set_style_text_color(note, lv_color_hex(0x9AA6B2), 0);
             lv_obj_set_style_text_font(note, &lv_font_montserrat_20, 0);
             lv_obj_set_width(note, DRAWER_W - 32);
