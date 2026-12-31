@@ -2692,7 +2692,7 @@ static void wspr_rx_task(void *arg)
         ESP_LOGW(TAG, "FT8 is still alive on entry - waiting for its teardown "
                       "before claiming memory, so WSPR's buffers don't end up "
                       "carved out next to FT8's still-live pool");
-        set_status("waiting for the decoder to free memory");
+        set_status("waiting for decoder memory");
         for (int w = 0; w < WSPR_ALLOC_MAX_WAIT_TRIES && ft8_task_is_alive(); w++)
             vTaskDelay(pdMS_TO_TICKS(WSPR_ALLOC_WAIT_MS));
     }
@@ -2733,7 +2733,7 @@ static void wspr_rx_task(void *arg)
                      (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                      WSPR_ALLOC_TRIES - charged);
         }
-        set_status(held ? "waiting for the decoder to free memory" : "waiting for memory");
+        set_status(held ? "waiting for decoder memory" : "waiting for memory");
         vTaskDelay(pdMS_TO_TICKS(WSPR_ALLOC_WAIT_MS));
     }
     if (!mem_ok) {
@@ -3111,7 +3111,7 @@ static void wspr_rx_task(void *arg)
          *
          * Reading it at capture-begin removes the window entirely: the value is
          * taken before the first sample and cannot be overtaken by a retune. */
-        const uint32_t cap_dial_hz = wspr_rx_cycle_dial_hz();
+        uint32_t cap_dial_hz = wspr_rx_cycle_dial_hz();
 
         /* `cap` is held from page entry to page exit. T150 freed it after
          * every conversion and allocated it again here, on the claim that it
@@ -3131,9 +3131,32 @@ static void wspr_rx_task(void *arg)
         ESP_LOGI(TAG, "cycle %lld: capturing (armed +%u ms)",
                  (long long)cycle_utc, (unsigned)start_off_ms);
 
+        /* ⛔ A band change DURING the window (measured 2026-12-31: 30 m -> 20 m
+         * at +2 s filed five 20 m stations as 30 m and offered them to
+         * wsprnet). The dial at capture-begin is only right if it stays:
+         *   first 10 s  - too short for a decode from the old band: the window
+         *                 belongs to the new one
+         *   last 10 s   - the same the other way round: nothing changes
+         *   in between  - audio of two bands, no way to tell which one a decode
+         *                 came from: draw it, do not decode it */
+        uint32_t seen_dial_hz = cap_dial_hz;
+        bool     two_bands = false;
+        const int edge = 10 * (int)WSPR_SAMPLE_RATE_HZ;
+
         bool keyed_in_window = false;
         while (s_run) {
             int got = dsp_ft8_capture_progress();
+
+            const uint32_t dial_now = settings_get_wspr_dial_hz();
+            if (dial_now != seen_dial_hz) {
+                seen_dial_hz = dial_now;
+                if (got < edge)                         cap_dial_hz = dial_now;
+                else if (got < (int)CAP_SAMPLES - edge) two_bands = true;
+                ESP_LOGW(TAG, "cycle %lld: band change %d s into the window - %s",
+                         (long long)cycle_utc, got / (int)WSPR_SAMPLE_RATE_HZ,
+                         two_bands ? "not decoded" : got < edge ? "filed under the new band"
+                                                               : "filed under the old band");
+            }
 
             /* ⛔ A WINDOW THE RADIO TRANSMITTED THROUGH IS NOT DECODED. The
              * stand-down above is the fix for N0LUF's self-decode; this is the
@@ -3172,7 +3195,7 @@ static void wspr_rx_task(void *arg)
              * The word is still worth having: it distinguishes capturing from
              * transmitting, simulating and idle, and it is what the "cap | dec"
              * pairing reads against while a decode runs. Only the number went. */
-            set_status("capturing");
+            set_status(two_bands ? "band changed: next cycle" : "capturing");
             vTaskDelay(pdMS_TO_TICKS(500));
         }
         dsp_ft8_capture_finish(2000);
@@ -3298,7 +3321,9 @@ static void wspr_rx_task(void *arg)
         {
             wspr_dec_job_t job = { .slot = slot, .cycle_utc = cycle_utc,
                                    .dial_hz = cap_dial_hz };
-            if (!s_dec_q || xQueueSend(s_dec_q, &job, 0) != pdTRUE) {
+            if (two_bands) {
+                s_pcm_busy[slot] = false;
+            } else if (!s_dec_q || xQueueSend(s_dec_q, &job, 0) != pdTRUE) {
                 ESP_LOGE(TAG, "cycle %lld: decode queue full - dropping window",
                          (long long)cycle_utc);
                 s_pcm_busy[slot] = false;

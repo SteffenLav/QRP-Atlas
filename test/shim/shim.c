@@ -260,3 +260,8 @@ BaseType_t xSemaphoreGiveRecursive(SemaphoreHandle_t h)
 
 /* F49: adif_log.c wakes the UDP sender; the host has no network. */
 void wsjtx_udp_contact_logged(void) { }
+
+/* Set by main/util/spiffs_guard.c; on the device they live in the patched
+ * spiffs_gc.c (tools/patches/apply_spiffs_gc_prefer_dirty.ps1). */
+volatile int qmx_spiffs_gc_prefer_dirty;
+volatile int qmx_spiffs_gc_gained;
