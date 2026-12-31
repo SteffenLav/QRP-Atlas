@@ -59,6 +59,10 @@ bool cw_qso_peek_heard(char *out, size_t out_sz, int *age_s_out);
 // the log then omits RST_RCVD; never fabricated).
 void cw_qso_get_rst_rcvd(char *out, size_t out_sz);
 
+// The report keyed to the current target, read back from the text that was
+// sent. "" until one has been keyed since the station was adopted.
+void cw_qso_get_rst_sent(char *out, size_t out_sz);
+
 // Contest exchange capture, same "never fabricated" rule as RST above: a
 // serial number is only stored here if it was actually keyed (sent side, read
 // back from the expanded text - see cw_qso_note_sent()) or actually decoded

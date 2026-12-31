@@ -2747,7 +2747,7 @@ let lastScreen     = "panadapter";  // "panadapter" | "ft8" - which screen the T
 let lastCwMacros   = null;   // 6 raw macro strings, last seen - rebuild buttons only on change
 let lastCwSetB     = null;
 let lastCwLastSent = null;
-let lastCwStn      = null;   // { target, heard, heard_age_s, rst_rcvd } from cw_tx, or null on firmware without it
+let lastCwStn      = null;   // { target, heard, heard_age_s, rst_rcvd, rst_sent } from cw_tx, or null on firmware without it
 let cwStnDirty     = false;  // the operator is typing in the Station box - the poll must not overwrite it
 let lastCwContestName = null;
 let firstStatus    = true;
@@ -3116,7 +3116,7 @@ function sUnitsFromDbm(dbm) {
 }
 
 /* T120 - the same S-unit number as above, as an integer 1..9 for the Log
-   window's received report. Above S9 clamps to 9: RST has one digit. */
+   window's SENT report. Above S9 clamps to 9: RST has one digit. */
 function sUnitsNumFromDbm(dbm) {
   if (dbm === null || dbm === undefined) return null;
   if (dbm >= -73) return 9;
@@ -12567,8 +12567,11 @@ function cwStnPaint() {
   document.getElementById("cw-stn-log").addEventListener("click", () => {
     /* What is typed counts even if Set was not pressed: he is logging THIS call. */
     const typed = inp.value.trim().toUpperCase();
-    logOpen({ call: typed || (lastCwStn && lastCwStn.target) || "",
-              rstRcvd: (lastCwStn && lastCwStn.rst_rcvd) || "" });
+    /* The reports belong to the station that was set, not to another call typed
+       over it. */
+    const stn = lastCwStn && lastCwStn.target && (!typed || typed === lastCwStn.target) ? lastCwStn : null;
+    logOpen({ call: typed || (stn && stn.target) || "",
+              rstRcvd: stn ? stn.rst_rcvd : "", rstSent: stn ? stn.rst_sent : "" });
   });
 })();
 
@@ -12577,7 +12580,8 @@ function updateCwTx(s) {
   /* Off the CW page there is no station - the log window must not pre-fill
      one that was being worked an hour ago. */
   lastCwStn = ((s.screen || "panadapter") === "cw" && ctx && typeof ctx.target === "string")
-    ? { target: ctx.target, heard: ctx.heard || "", heard_age_s: ctx.heard_age_s, rst_rcvd: ctx.rst_rcvd || "" }
+    ? { target: ctx.target, heard: ctx.heard || "", heard_age_s: ctx.heard_age_s, rst_rcvd: ctx.rst_rcvd || "",
+        rst_sent: ctx.rst_sent || "" }
     : null;
   cwStnPaint();
   // Checked on s.screen directly, not on the wrap's own display style: the
@@ -13200,12 +13204,12 @@ function logStartFollowCall() {
   logStartShow();
 }
 
-/* pre: optional { call, rstRcvd } - the CW panel's "Log this contact" hands
+/* pre: optional { call, rstRcvd, rstSent } - the CW panel's "Log this contact" hands
    over the station it is working, so the window does not open empty in the
    middle of a contact. From the menu on the CW page the same station is used. */
 function logOpen(pre) {
   if (!pre && lastCwStn && lastCwStn.target)
-    pre = { call: lastCwStn.target, rstRcvd: lastCwStn.rst_rcvd };
+    pre = { call: lastCwStn.target, rstRcvd: lastCwStn.rst_rcvd, rstSent: lastCwStn.rst_sent };
   pre = pre || {};
   document.getElementById('log-call').value = pre.call || "";
   logStartReset();
@@ -13214,19 +13218,21 @@ function logOpen(pre) {
     document.getElementById(id).value = "";
   /* PRE-FILLED FROM THE MODE. A CW window offering 59 would be re-typed for
      every contact; clearing one logs no report rather than a wrong one. */
-  document.getElementById('log-rst-s').value = logDefaultRst();
-  /* T120 - the RECEIVED report's S digit is measured; R and T are not, and
-     the SENT report is never touched. Same rule as measured_rst_rcvd() on the
-     Tab5: no reading in the hold falls back to the mode default rather than
-     offering S0, because absence of a measurement is not a weak signal. */
+  document.getElementById('log-rst-r').value = logDefaultRst();
+  /* T120/T264 - the SENT report's S digit is measured: the S-meter shows the
+     other station's signal, and that is the report we give (Ralph DL1HR; it
+     was in RECEIVED until v2.5.1). R and T are not measured. Same rule as
+     measured_rst_sent() on the Tab5: no reading in the hold falls back to the
+     mode default, because absence of a measurement is not a weak signal. */
   {
-    const u = logSmeterRecentPeak();
-    const cw = (lastMode || "").toUpperCase().startsWith("C");
-    document.getElementById('log-rst-r').value =
-        (u === null) ? logDefaultRst() : (cw ? "5" + u + "9" : "5" + u);
-    /* A report actually copied from the station beats a measured S digit. */
-    if (pre.rstRcvd) document.getElementById('log-rst-r').value = pre.rstRcvd;
+    const u = logSmeterRecentPeak(), def = logDefaultRst();
+    document.getElementById('log-rst-s').value =
+        (u === null) ? def : "5" + u + (def.length === 3 ? "9" : "");
   }
+  /* What was really exchanged beats both: the report keyed to the station and
+     the report copied from it. */
+  if (pre.rstSent) document.getElementById('log-rst-s').value = pre.rstSent;
+  if (pre.rstRcvd) document.getElementById('log-rst-r').value = pre.rstRcvd;
   document.getElementById('log-err').textContent = "";
   document.getElementById('log-ok').textContent = "";
   logSyncState();

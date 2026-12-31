@@ -74,7 +74,7 @@ void ui_splash_fade(int brightness_pct);   /* ends the start-up splash */
 void ui_update_frequency(uint32_t freq_hz);
 void ui_update_smeter(int s_units);
 /* T120 - the strongest S-unit reading of the last few seconds, for the
- * manual log window's received report. false when nothing was measured in
+ * manual log window's SENT report. false when nothing was measured in
  * that time, which is NOT the same as a weak signal: the caller falls back
  * to its own default rather than offering S0. See ui.c for the hold policy
  * and for the one thing about it that has not been measured. */

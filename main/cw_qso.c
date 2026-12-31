@@ -56,6 +56,7 @@ static int64_t        s_heard_us;
 static char           s_rst_rcvd[4];
 static char           s_rst_sent[4] = "599";  // see cw_qso_note_sent() - T142-adjacent fix,
                                                // was a hard-coded literal at the TU log site
+static char           s_rst_keyed[4];         // the same, but "" until one is keyed to THIS target
 static char           s_serial_rcvd[8];       // contest exchange, decoded side - see is_serial_like()
 static char           s_serial_sent[8];       // contest exchange, read back from what was keyed
 static bool           s_awaiting_serial;      // feed context: last token was an RST, next may be a serial
@@ -574,6 +575,7 @@ void cw_qso_note_sent(const char *text)
         if (is_rst(tok, rst)) {
             portENTER_CRITICAL(&s_mux);
             memcpy(s_rst_sent, rst, sizeof(rst));
+            memcpy(s_rst_keyed, rst, sizeof(rst));
             portEXIT_CRITICAL(&s_mux);
             want_serial = true;
         }
@@ -641,6 +643,14 @@ void cw_qso_get_rst_rcvd(char *out, size_t out_sz)
     portEXIT_CRITICAL(&s_mux);
 }
 
+void cw_qso_get_rst_sent(char *out, size_t out_sz)
+{
+    if (!out || !out_sz) return;
+    portENTER_CRITICAL(&s_mux);
+    copy_locked(out, out_sz, s_rst_keyed);
+    portEXIT_CRITICAL(&s_mux);
+}
+
 void cw_qso_get_serial_sent(char *out, size_t out_sz)
 {
     if (!out || !out_sz) return;
@@ -663,6 +673,7 @@ void cw_qso_adopt(const char *call)
     portENTER_CRITICAL(&s_mux);
     snprintf(s_target, sizeof(s_target), "%s", call);
     s_rst_rcvd[0]    = '\0';
+    s_rst_keyed[0]   = '\0';
     s_serial_rcvd[0] = '\0';
     s_serial_sent[0] = '\0';   // a stale serial from a PRIOR QSO must not log onto this one
     s_awaiting_serial = false;
@@ -676,6 +687,7 @@ void cw_qso_reset(void)
     portENTER_CRITICAL(&s_mux);
     s_target[0]       = '\0';
     s_rst_rcvd[0]     = '\0';
+    s_rst_keyed[0]    = '\0';
     s_serial_rcvd[0]  = '\0';
     s_serial_sent[0]  = '\0';
     s_awaiting_serial = false;

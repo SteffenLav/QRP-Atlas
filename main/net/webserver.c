@@ -995,7 +995,8 @@ static esp_err_t status_handler(httpd_req_t *req)
              * weak signal nothing decodes, and the page had nowhere to type
              * the other station's callsign - {CALL} could only be set on the
              * Tab5). "target" is the adopted station, "heard" the last call
-             * the decoder caught, "rst_rcvd" what was copied from the target.
+             * the decoder caught, "rst_rcvd" what was copied from the target,
+             * "rst_sent" what was keyed to it.
              * peek, not get: the get consumes the LVGL tick's auto-adopt. */
             {
                 char tgt[20] = "", hrd[20] = "", rst[8] = "";
@@ -1007,6 +1008,8 @@ static esp_err_t status_handler(httpd_req_t *req)
                 cJSON_AddStringToObject(ctx, "heard", have ? hrd : "");
                 cJSON_AddNumberToObject(ctx, "heard_age_s", have ? age : -1);
                 cJSON_AddStringToObject(ctx, "rst_rcvd", rst);
+                cw_qso_get_rst_sent(rst, sizeof(rst));
+                cJSON_AddStringToObject(ctx, "rst_sent", rst);
             }
         }
     }

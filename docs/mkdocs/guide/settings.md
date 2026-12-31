@@ -1291,14 +1291,15 @@ You type **the callsign and the two reports. Nothing else.** The frequency,
 mode, band, date, time, your own callsign and grid, and the running activation
 reference all come from the radio and the device.
 
-- The reports arrive **filled in**. The one you *send* comes from the mode —
-  `599` for CW, `59` for phone — because that is your judgement of a signal
-  this device cannot hear. From v1.23.0 the **S digit of the report you
-  received is measured**, off the S-meter's own 10-second peak hold, instead of
-  being a `9` every time *(Gyula HA3HZ)*. R and T stay at the mode default: no
-  measurement here answers readability, and every synthesised rig on the air is
-  T9. With no reading to hand it falls back to the mode default rather than
-  offering S0 — an absent measurement is not a weak signal.
+- The reports arrive **filled in**. In the one you *send*, the **S digit is
+  measured**: the strongest S-meter reading of the last 10 seconds *(Gyula
+  HA3HZ)*. The rest comes from the mode: `5` for readability, and `9` for the
+  tone in CW. With no reading it is `599` for CW and `59` for phone. The one you
+  *received* is always `599` or `59`: type what the other station gave you.
+  Up to v2.5.1 the measured digit was in the received report by mistake
+  *(Ralph DL1HR)*.
+- On the CW page, a report you sent with a macro, or one that was decoded from
+  the station, is used instead.
 - **The start time** is on the button at the bottom left. It is taken when the
   callsign goes in. If you fill in the window while the station is still working
   someone else, tap the button when your own contact begins: it sets the start

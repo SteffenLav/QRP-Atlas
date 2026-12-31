@@ -37,6 +37,7 @@
 #include "adif/adif_log.h"
 #include "log_free_text.h"
 #include "cat/cat.h"
+#include "cw_qso.h"
 #include "net/spots.h"
 #include "storage/settings.h"
 #include "ui_theme.h"
@@ -47,6 +48,7 @@
 #include "esp_log.h"
 #include <ctype.h>
 #include <string.h>
+#include <strings.h>
 #include <stdio.h>
 #include <time.h>
 
@@ -114,11 +116,18 @@ static const char *default_rst(void)
     return (m[0] == 'C' || m[0] == 'c' || m[0] == 'R' || m[0] == 'P') ? "599" : "59";   /* CW, RTTY: RST */
 }
 
-/* T120 - THE RECEIVED REPORT'S S DIGIT IS MEASURED, THE OTHER TWO ARE NOT.
+/* T120 - THE SENT REPORT'S S DIGIT IS MEASURED, THE OTHER TWO ARE NOT.
  * Gyula HA3HZ: every contact reported 59 or 599 says nothing, and the device
  * is already measuring the signal. It is, at 1.6 Hz, to draw the S-meter -
  * ui_smeter_recent_peak() just hands over the strongest reading of the last
  * few seconds.
+ *
+ * ⛔ IT GOES IN **SENT** (T264, Ralph DL1HR, 2026-12-31). The S-meter measures
+ * the OTHER station's signal here, and that is the report we GIVE. From v1.23.0
+ * to v2.5.1 it was put in RST_RCVD, with a comment here that said the sent
+ * report was about "a signal this device cannot hear". That is backwards: the
+ * signal we cannot hear is our own at the other end, and only the other
+ * operator can say what it was. So RECEIVED gets the mode default.
  *
  * ⛔ ONLY the S. The other two digits are NOT measurable and are left alone:
  *   R  readability is what the OPERATOR heard. A machine can measure a signal;
@@ -128,28 +137,26 @@ static const char *default_rst(void)
  *      key-down, click skirts - but every synthesised transmitter on the air
  *      today is T9, so the DSP would buy a digit that is already correct.
  *
- * ⛔ THE SENT REPORT IS NEVER TOUCHED. What we send is the operator's
- * judgement of a signal this device cannot hear at all.
- *
  * S-units above 9 clamp to 9: RST has one digit, and "S9+20" is not a report.
  * No reading in the window (meter never sampled, or the screen was under a
  * full-screen overlay the whole time) falls back to default_rst() rather than
  * offering S0 - absence of a measurement is not a weak signal. */
-static void measured_rst_rcvd(char *buf, size_t len)
+static void measured_rst_sent(char *buf, size_t len)
 {
     int units;
+    const char *def = default_rst();
     if (!ui_smeter_recent_peak(&units)) {
-        snprintf(buf, len, "%s", default_rst());
+        snprintf(buf, len, "%s", def);
         return;
     }
     if (units < 1) units = 1;
     if (units > 9) units = 9;
 
-    const char *m = manual_log_mode();
-    bool cw = (m[0] == 'C' || m[0] == 'c' || m[0] == 'R');   /* RTTY reports RST too */
-    /* R stays 5 and T stays 9 - the defaults the operator would have typed. */
-    if (cw) snprintf(buf, len, "5%d9", units);
-    else    snprintf(buf, len, "5%d",  units);
+    /* R stays 5 and T stays 9 - the defaults the operator would have typed.
+     * Three digits exactly where default_rst() has three: a second mode test
+     * here had missed PSK31. */
+    if (def[2]) snprintf(buf, len, "5%d9", units);
+    else        snprintf(buf, len, "5%d",  units);
 }
 
 static void modal_close(void)
@@ -602,14 +609,14 @@ static void manual_log_modal_show_impl(void)
     }
     /* Re-read on every open: the operator may have changed mode between
      * contacts, and a CW window offering 59 would be re-typed every time. */
-    lv_textarea_set_text(s_ta_sent, default_rst());
     {
-        /* Measured S for what we RECEIVED; the sent report stays the
-         * operator's own. See measured_rst_rcvd(). */
-        char rcvd[8];
-        measured_rst_rcvd(rcvd, sizeof(rcvd));
-        lv_textarea_set_text(s_ta_rcvd, rcvd);
+        /* The report we GIVE is about the signal the S-meter measures; the one
+         * we get is not. See measured_rst_sent(). */
+        char sent[8];
+        measured_rst_sent(sent, sizeof(sent));
+        lv_textarea_set_text(s_ta_sent, sent);
     }
+    lv_textarea_set_text(s_ta_rcvd, default_rst());
     lv_textarea_set_text(s_ta_name, "");
     lv_textarea_set_text(s_ta_qth, "");
     lv_textarea_set_text(s_ta_rem, "");
@@ -636,4 +643,15 @@ void manual_log_modal_show_for(const char *call)
     if (was_open || !call || !call[0] || !s_ta_call) return;
     lv_textarea_set_text(s_ta_call, call);
     s_from_pick = false;        /* the caller named the station, not a spot tap */
+
+    /* What was really exchanged beats both the measurement and the default: a
+     * macro that keyed 599 must not be logged as a measured 549, and a report
+     * copied from the station is the received one. The browser does the same. */
+    char tgt[20], rst[8];
+    cw_qso_get_target(tgt, sizeof(tgt));
+    if (strcasecmp(tgt, call) != 0) return;
+    cw_qso_get_rst_sent(rst, sizeof(rst));
+    if (rst[0]) lv_textarea_set_text(s_ta_sent, rst);
+    cw_qso_get_rst_rcvd(rst, sizeof(rst));
+    if (rst[0]) lv_textarea_set_text(s_ta_rcvd, rst);
 }
