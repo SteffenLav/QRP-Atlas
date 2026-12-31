@@ -1428,6 +1428,23 @@ static char *strcasestr_local(char *hay, const char *needle)
  * re-upload the entire log. The remote copy of an already-uploaded QSO stays as
  * it was - the caller is responsible for saying so.
  */
+// newlib gives a stream 128 bytes here (BUFSIZ). Records written one by one then
+// reach SPIFFS as 128 B writes, and it stores every page and the file's index
+// page again for each of them. On bench1 (2026-12-31) one edit of a 40 KB log
+// took 5-27 s, and a 124 KB import ran out of space after its check had passed.
+// PC replay (tools/spiffs_host/edit.c, CH=), one edit of a 242 KB log:
+//   128 B: 20401 page writes, 226 erases, 1 of 72 copies failed
+//   4 KB :  3460 page writes,   1 erase,  0 of 72
+// One pair is enough: every user holds the storage guard until it has closed both.
+#define LOG_STREAM_BUF 4096
+static EXT_RAM_BSS_ATTR char s_log_rbuf[LOG_STREAM_BUF];
+static EXT_RAM_BSS_ATTR char s_log_wbuf[LOG_STREAM_BUF];
+static void log_stream_bufs(FILE *in, FILE *out)
+{
+    if (in)  setvbuf(in,  s_log_rbuf, _IOFBF, sizeof s_log_rbuf);
+    if (out) setvbuf(out, s_log_wbuf, _IOFBF, sizeof s_log_wbuf);
+}
+
 static bool set_field_admitted(int idx, const char *field, const char *value)
 {
     if (!s_mounted || idx < 0 || !field || !field[0]) return false;
@@ -1440,6 +1457,7 @@ static bool set_field_admitted(int idx, const char *field, const char *value)
     if (!in) return false;
     FILE *out = fopen(TMP_PATH, "w");
     if (!out) { fclose(in); return false; }
+    log_stream_bufs(in, out);
 
     char open_tag[32];
     snprintf(open_tag, sizeof(open_tag), "<%s:", field);
@@ -1583,6 +1601,7 @@ static int delete_matching_admitted(bool (*want_gone)(int idx, const char *raw, 
         fclose(in);
         return -1;
     }
+    log_stream_bufs(in, out);
 
     char line[1024];
     int  rec = -1;
@@ -1705,6 +1724,7 @@ static bool delete_record_admitted(int idx)
         return false;
     }
 
+    log_stream_bufs(in, out);
     char line[1024];
     int  rec = -1;         // -1 = header line pending
     bool removed = false;
@@ -1902,6 +1922,7 @@ static int import_ex_admitted(const char *adif_text, adif_import_result_t *res)
         if (existing) free(existing);
         return -1;
     }
+    log_stream_bufs(NULL, f);
 
     int added = 0;
     // A whole record (T259): at 512 a longer one, also from our own log, could not
@@ -2135,14 +2156,25 @@ static int import_update_guarded(const char *adif_text, adif_import_result_t *re
 // Each of these writes a full copy of the log (qso.tmp) or appends a batch, so
 // each is admitted for that much before it starts (util/spiffs_guard.h) and
 // runs under the guard. A refusal leaves the log exactly as it was.
+static int64_t s_admit_t0, s_admit_t1;   // under the guard: check started / passed
+static void rewrite_done(size_t bytes, const char *what, bool ok)
+{
+    int64_t now = esp_timer_get_time();
+    ESP_LOGI(TAG, "%s %s: %u B, space check %lld ms, write %lld ms", what, ok ? "done" : "FAILED",
+             (unsigned)bytes, (long long)((s_admit_t1 - s_admit_t0) / 1000),
+             (long long)((now - s_admit_t1) / 1000));
+}
 static bool admit_rewrite(size_t need, const char *what)
 {
     spiffs_guard_take();
+    s_admit_t0 = esp_timer_get_time();
     // A file takes more flash than its bytes (page headers + index pages), and
     // above about 175 KB that is more than the guard's margin: rewrites were admitted
     // and then ran out part way (host replay 2026-12-29, 15 cases; the log
     // itself is not touched by that). With 1/24 extra: none.
-    if (spiffs_guard_reserve(need + need / 24)) return true;
+    bool room = spiffs_guard_reserve(need + need / 24);
+    s_admit_t1 = esp_timer_get_time();
+    if (room) return true;
     spiffs_guard_give();
     ESP_LOGE(TAG, "%s refused - the log storage cannot take %u B now; log unchanged",
              what, (unsigned)need);
@@ -2158,6 +2190,7 @@ bool adif_log_set_field(int idx, const char *field, const char *value)
     if (!s_mounted) return false;
     if (!admit_rewrite(log_bytes(), "Edit")) return false;
     bool r = set_field_admitted(idx, field, value);
+    rewrite_done(log_bytes(), "Edit", r);
     spiffs_guard_give();
     return r;
 }
@@ -2167,6 +2200,7 @@ int adif_log_delete_matching(bool (*want_gone)(int idx, const char *raw, void *c
     if (!s_mounted) return -1;
     if (!admit_rewrite(log_bytes(), "Delete")) return -1;
     int r = delete_matching_admitted(want_gone, ctx);
+    rewrite_done(log_bytes(), "Delete", r >= 0);
     spiffs_guard_give();
     return r;
 }
@@ -2176,6 +2210,7 @@ bool adif_log_delete_record(int idx)
     if (!s_mounted) return false;
     if (!admit_rewrite(log_bytes(), "Delete")) return false;
     bool r = delete_record_admitted(idx);
+    rewrite_done(log_bytes(), "Delete", r);
     spiffs_guard_give();
     return r;
 }
@@ -2199,6 +2234,7 @@ int adif_log_import_ex(const char *adif_text, adif_import_result_t *res)
         return -1;
     }
     int r = import_ex_admitted(adif_text, res);
+    rewrite_done(strlen(adif_text), "Import", r >= 0);
     spiffs_guard_give();
     return r;
 }

@@ -135,3 +135,20 @@ SEED=1 PER=7000 NQ=1335 LOOP=1 ./edit.exe
 | 1600 (298 KB) | 240 | 38, and 13 copies ran out part way |
 
 A copy that runs out: the firmware checks it and keeps the old log. The harness does not.
+
+⚠ Those numbers copied the log in 2048 B writes. The firmware wrote 128 B at a
+time (newlib `BUFSIZ`), so the replay looked better than the device. Since
+2026-12-31 the copy uses `CH` bytes per write: 128 = v2.5.1, 4096 = the firmware
+now (`log_stream_bufs()`). LOOP=1, 40 seeds x 6 edits, 0 refused in every row:
+
+| QSOs | CH | copies that ran out | page writes per edit | erases per edit |
+|---|---|---|---|---|
+| 700 | 128 | 0 | 5582 | 40 |
+| 700 | 4096 | 0 | 1803 | 0.1 |
+| 1335 | 128 | 1 | 20501 | 228 |
+| 1335 | 4096 | 0 | 3461 | 1.2 |
+| 1600 | 128 | 61 | 38136 | 490 |
+| 1600 | 4096 | 0 | 4260 | 3.4 |
+
+bench1 with 128 B: 5-27 s for one edit of a 40 KB log; a 124 KB import ran out
+of space after its check had passed.

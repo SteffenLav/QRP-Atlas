@@ -3,6 +3,8 @@
 // free. The refusal is SPIFFS_gc() giving up after SPIFFS_GC_MAX_RUNS blocks.
 //
 // Build: see README.md. Run: edit.exe  (LOOP=0 one gc call, LOOP=1 the firmware rule)
+// CH = bytes per write of the log copy: 4096 as the firmware since 2026-12-31, 128 before
+// (newlib BUFSIZ). The old default of 2048 hid that every edit was slow and could fail.
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +15,7 @@
 #define PART_SZ 0x100000
 #define BLK     4096
 #define PG      256
-static uint8_t flash[PART_SZ];
+static uint8_t flash[PART_SZ];static long progs;
 
 // ---- power cut -------------------------------------------------------------
 static long cut_countdown = -1;      // -1 = off
@@ -33,7 +35,7 @@ static s32_t hal_wr(struct spiffs_t *fs, u32_t a, u32_t n, u8_t *s)
         for (u32_t i = 0; i < n / 2; i++) flash[a + i] &= s[i];
     }
     if (in_run) maybe_cut();
-    for (u32_t i = 0; i < n; i++) flash[a + i] &= s[i];
+    progs++; for (u32_t i = 0; i < n; i++) flash[a + i] &= s[i];
     return SPIFFS_OK;
 }
 static long erases;
@@ -64,6 +66,9 @@ static long fsize(const char *p) { spiffs_stat st; long r = SPIFFS_stat(&fs, p, 
 
 static void app(const char*n,long bytes){ spiffs_file f=SPIFFS_open(&fs,n,SPIFFS_CREAT|SPIFFS_APPEND|SPIFFS_RDWR,0); static char b[2048]; memset(b,'d',sizeof b);
   while(bytes>0){int k=bytes>2048?2048:bytes; if(SPIFFS_write(&fs,f,b,k)!=k){printf("!! write failed %d\n",SPIFFS_errno(&fs));SPIFFS_clearerr(&fs);break;} bytes-=k;} SPIFFS_close(&fs,f);}
+static int chunk;
+static void appc(const char*n,long bytes){ spiffs_file f=SPIFFS_open(&fs,n,SPIFFS_CREAT|SPIFFS_APPEND|SPIFFS_RDWR,0); static char b[16384]; memset(b,'d',sizeof b);
+  while(bytes>0){int k=bytes>chunk?chunk:bytes; if(SPIFFS_write(&fs,f,b,k)!=k){printf("!! write failed %d ",SPIFFS_errno(&fs));SPIFFS_clearerr(&fs);break;} bytes-=k;} SPIFFS_fflush(&fs,f); SPIFFS_close(&fs,f);}
 static u32_t usedB(void){u32_t t,u; SPIFFS_info(&fs,&t,&u); return u;}
 static u32_t totB(void){u32_t t,u; SPIFFS_info(&fs,&t,&u); return t;}
 static long freep(void){ return (SPIFFS_PAGES_PER_BLOCK(&fs)-SPIFFS_OBJ_LOOKUP_PAGES(&fs))*((long)fs.block_count-2)-fs.stats_p_allocated-fs.stats_p_deleted; }
@@ -77,9 +82,9 @@ static void rotate(void){ SPIFFS_remove(&fs,"/diag.0.log"); SPIFFS_clearerr(&fs)
 static void diag(long n){ while(n>0){ long k=n>15000?15000:n; app("/diag.log",k); dseq+=k; n-=k; if(dseq>=131072) rotate(); } }
 static void edit(int loop){ long sz=fsize("/qso.adi"); long e0=erases, f0=freep(), d0=fs.stats_p_deleted; int ok=reserve(sz+sz/24,loop);
   printf("  edit: need %ld pages, free %ld, dirty %ld, used %u KB -> %s, %d gc calls, %ld erases",(sz+sz/24+8192)/251,f0,d0,usedB()/1024,ok?"admitted":"REFUSED",calls,erases-e0);
-  if(ok){ app("/qso.tmp",sz); long t=fsize("/qso.tmp"); SPIFFS_remove(&fs,"/qso.adi"); SPIFFS_rename(&fs,"/qso.tmp","/qso.adi"); printf(" copy %s",t==sz?"complete":"SHORT"); }
+  if(ok){ long pe=erases,pp=progs; appc("/qso.tmp",sz); printf(" [copy: %ld programs, %ld erases]",progs-pp,erases-pe); long t=fsize("/qso.tmp"); SPIFFS_remove(&fs,"/qso.adi"); SPIFFS_rename(&fs,"/qso.tmp","/qso.adi"); printf(" copy %s",t==sz?"complete":"SHORT"); }
   puts(""); }
-int main(void){ srand(getenv("SEED")?atoi(getenv("SEED")):1); int loop=getenv("LOOP")?atoi(getenv("LOOP")):0; int nq=getenv("NQ")?atoi(getenv("NQ")):1335; int hist=getenv("HIST")?atoi(getenv("HIST")):60; long per=getenv("PER")?atol(getenv("PER")):7000;
+int main(void){ chunk=getenv("CH")?atoi(getenv("CH")):4096; srand(getenv("SEED")?atoi(getenv("SEED")):1); int loop=getenv("LOOP")?atoi(getenv("LOOP")):0; int nq=getenv("NQ")?atoi(getenv("NQ")):1335; int hist=getenv("HIST")?atoi(getenv("HIST")):60; long per=getenv("PER")?atol(getenv("PER")):7000;
   memset(flash,0xff,sizeof flash); mount(); app("/lotw_key",848); app("/lotw_cert",1816); 
   for(int i=0;i<nq;i++){ app("/qso.adi",186); diag(per); if(i%hist==hist-1){ SPIFFS_unmount(&fs); mount(); SPIFFS_gc(&fs,65536); SPIFFS_clearerr(&fs); SPIFFS_check(&fs);} }
   SPIFFS_unmount(&fs); mount(); SPIFFS_gc(&fs,65536); SPIFFS_clearerr(&fs); SPIFFS_check(&fs);
