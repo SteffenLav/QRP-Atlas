@@ -40,6 +40,7 @@ idf_component_register(
         "rtty_qso.c"
         "rtty_log.c"
         "cw_txq.c"
+        "rx_max.c"
         "qdx_cw_tx.c"
         "cw_speed.c"
         "display/display.c"

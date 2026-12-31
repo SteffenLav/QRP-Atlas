@@ -50,6 +50,7 @@ extern bool power_cal_voltage_for_dbm(const char *band, int8_t target_dbm, uint1
                                        uint16_t *out_w_x100);
 extern bool power_cal_sweep_active(void);   /* T219 - same reason */
 #include "wspr_rx.h"
+#include "rx_max.h"
 #include "wspr_sched.h"   // UTC-anchored TX schedule - see that header for why
 #include "wspr_wav.h"
 #include "storage/sd_archive.h"
@@ -2512,6 +2513,11 @@ static void wspr_tx_sched_task(void *arg)
                              (long long)cycle_utc,
                              (long long)(into_now - WSPR_TX_START_OFFSET_MS),
                              WSPR_TX_START_OFFSET_MS);
+                } else if (rx_max_active() && !settings_get_sim_mode_en()) {
+                    /* Unattended: do not go on transmitting with a radio or
+                     * antenna that has visibly gone wrong. See rx_max.h. */
+                    ESP_LOGE(TAG, "TX skipped: receiver at maximum");
+                    set_status("TX held - receiver at maximum");
                 } else if (cat_get_split_state() == 1 && !cat_cw_tx_offset_engaged()) {
                     ESP_LOGE(TAG, "TX skipped: the radio is in SPLIT, so a burst would go "
                                   "out on VFO B and every spot would name the wrong "

@@ -148,6 +148,8 @@ int  ft8_qso_timeout_secs_left(void);
  * from every band-change path - ft8_robot_stand_down() alone leaves a running
  * exchange transmitting on the new band (Randy N4OPI, 2026-08-31). */
 void ft8_band_change_stand_down(const char *why);
+/* The receiver is at maximum (rx_max.h): end the QSO or CQ run, robot off. */
+void ft8_rx_max_stand_down(void);
 
 // Mark the QSO just started as ROBOT-initiated (call right after a successful
 // ft8_qso_start from the auto-answer picker). Changes one behaviour: a robot

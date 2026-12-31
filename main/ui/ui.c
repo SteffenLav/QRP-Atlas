@@ -1,4 +1,5 @@
 #include "esp_app_desc.h"   // #218: bottom-bar "update available"
+#include "rx_max.h"
 #include "ui.h"
 #include "wsjtx_udp_modal.h"
 #include "sb_tune.h"        /* T90 SSB auto-tune */
@@ -5542,11 +5543,15 @@ static lv_obj_t *s_iq_warn_label = NULL;
                            "Power-cycle the QDX.  [tap for help]"
 #define IQ_WARN_TEXT_QDX_MENUS LV_SYMBOL_WARNING " The QDX is still in its menus - CAT is stopped. " \
                            "Open and close Radio menus, or power-cycle.  [tap]"
+/* Shares this banner: see rx_max.h. */
+#define RX_MAX_BANNER_TEXT LV_SYMBOL_WARNING " Receiver at maximum - it cannot hear anyone. Automatic transmit is off. " \
+                           "Check antenna and radio.  [tap]"
 static bool      s_iq_warn_active = false;
 /* The one place that picks the wording: the radio can be swapped while the
  * banner exists. A QDX has no System Config. */
 static const char *iq_warn_text(void)
 {
+    if (rx_max_active()) return RX_MAX_BANNER_TEXT;   /* the worse of the two */
     if (cat_is_qdx()) return qmx_term_left_in_menus() ? IQ_WARN_TEXT_QDX_MENUS : IQ_WARN_TEXT_QDX;
     return qmx_term_left_in_menus() ? IQ_WARN_TEXT_MENUS : IQ_WARN_TEXT_IQ;
 }
@@ -5554,7 +5559,7 @@ static const char *iq_warn_text(void)
 // Layer 3 of the context help: a warning the operator cannot act on is only half
 // a message. These handlers take them straight to the section that explains the
 // fix, which is the moment a manual is actually worth having.
-static void iq_warn_help_cb(lv_event_t *e)   { (void)e; help_open(HELP_TROUBLE_IQ); }
+static void iq_warn_help_cb(lv_event_t *e)   { (void)e; help_open(rx_max_active() ? HELP_TROUBLE_RX_MAX : HELP_TROUBLE_IQ); }
 // The QMX-wait button says "What's wrong?", so it opens the triage rather than
 // jumping to one chapter. The radio being absent is exactly what the triage will
 // have flagged at the top - and if the operator's real problem is something else,
@@ -5588,7 +5593,7 @@ void ui_set_iq_mode_warning(bool active)
             lv_obj_clear_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
             lv_obj_move_foreground(s_iq_warn_banner);
         } else {
-            lv_obj_add_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
+            if (!rx_max_active()) lv_obj_add_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
         }
         display_unlock();
     }
@@ -5597,6 +5602,12 @@ void ui_set_iq_mode_warning(bool active)
 static void iq_warn_banner_keepalive_cb(lv_timer_t *t)
 {
     (void)t;
+    {
+        static bool s_rx_max_seen = false;
+        const bool now = rx_max_active();
+        if (now && !s_rx_max_seen) ft8_rx_max_stand_down();
+        s_rx_max_seen = now;
+    }
     if (!s_iq_warn_banner) return;
     /* Apply the state here too, in LVGL context with the lock already held.
      * ui_set_iq_mode_warning() is called ONCE (cat.c, after the IQ-mode probe)
@@ -5604,7 +5615,7 @@ static void iq_warn_banner_keepalive_cb(lv_timer_t *t)
      * hidden for the whole session - the same dropped-update class as the
      * bottom-bar clock (2026-11-11). */
     bool hidden = lv_obj_has_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
-    if (!s_iq_warn_active) {
+    if (!s_iq_warn_active && !rx_max_active()) {
         if (!hidden) lv_obj_add_flag(s_iq_warn_banner, LV_OBJ_FLAG_HIDDEN);
         return;
     }
@@ -10161,7 +10172,10 @@ void ui_init(lv_display_t *disp)
         lv_point_t a, b;
         lv_text_get_size(&a, IQ_WARN_TEXT_IQ, &lv_font_montserrat_22, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         lv_text_get_size(&b, IQ_WARN_TEXT_MENUS, &lv_font_montserrat_22, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        ESP_LOGI(TAG, "IQ banner text width: IQ %d px, menus %d px (screen 1280)", (int)a.x, (int)b.x);
+        lv_point_t c;
+        lv_text_get_size(&c, RX_MAX_BANNER_TEXT, &lv_font_montserrat_22, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        ESP_LOGI(TAG, "IQ banner text width: IQ %d px, menus %d px, receiver max %d px (screen 1280)",
+                 (int)a.x, (int)b.x, (int)c.x);
     }
     lv_timer_create(iq_warn_banner_keepalive_cb, 1000, NULL);
 

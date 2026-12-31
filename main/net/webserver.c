@@ -8,6 +8,7 @@
 #include <unistd.h>
 #endif
 #include "webserver.h"
+#include "rx_max.h"
 #include "feat/spot_alert.h"
 #include "wsjtx_udp.h"
 #include "feat/self_spot.h"
@@ -1483,6 +1484,7 @@ static esp_err_t status_handler(httpd_req_t *req)
      * Tab5 toast at boot is invisible from another room, which is the split
      * this project keeps relearning. Sergei AA1SL, issue #21. */
     if (!settings_persist_ok()) cJSON_AddBoolToObject(root, "no_persist", true);
+    if (rx_max_active()) cJSON_AddBoolToObject(root, "rx_max", true);
         // The power-cycle sequence runs on its own timers, well outside the
         // 1 Hz cadence of this poll, so the web UI cannot watch a "busy" flag
         // like the plain Pulse button does - it has to be told what the
@@ -3424,6 +3426,13 @@ static esp_err_t cmd_handler(httpd_req_t *req)
         double argv;
         if (!cmd_num_arg(req, root, "hz", &argv)) { cJSON_Delete(root); return ESP_FAIL; }
         cat_band_scan_restore_test((uint32_t)argv, md ? md[0] : 0);
+    } else if (action && strcmp(action, "rx_max_test") == 0) {
+        /* Bench: {"action":"rx_max_test","secs":60} - "receiver at maximum"
+         * through the real detector, so it shows after RX_MAX_SET_S. Ends by
+         * itself. No TX: it can only stop one. */
+        double secs;
+        if (!cmd_num_arg(req, root, "secs", &secs)) { cJSON_Delete(root); return ESP_FAIL; }
+        rx_max_test(secs > 300 ? 300 : (int)secs);
     } else if (action && strcmp(action, "trip_swr") == 0) {
         /* Hidden dev action, same family as gp_probe and ta_probe: RAISE the
          * station SWR latch, so the refusal path can be exercised without a

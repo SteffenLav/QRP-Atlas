@@ -23,6 +23,8 @@
 
 #include "esp_log.h"
 
+#include "rx_max.h"
+
 static const char *TAG = "ft8_robot";
 
 // True while the QSO machine is busy with a QSO *we* (the robot) started, so we
@@ -141,6 +143,12 @@ void ft8_robot_tick(int64_t slot_sec)
     const ft8_filters_t *f = &qs->ft8_filters;
 
     if (!f->robot_en) { s_robot_qso = false; return; }
+
+    /* Switched on again while the receiver is still at maximum: hold. */
+    if (rx_max_active() && !settings_get_sim_mode_en()) {
+        ft8_status_set("Auto-answer holding: receiver at maximum");
+        return;
+    }
 
     // Never transmit into a band we have not listened to yet. Straight after a
     // band change or a startup the occupancy map is empty, so the tone would be

@@ -1356,6 +1356,13 @@
   choose <b>E</b> (clean) at the prompt - that rewrites the partition table.
   Installing with the M5Launcher is the usual cause.
 </div>
+<!-- The receiver sits at full scale (Randy N4OPI, 2026-12-31): same message as
+     the Tab5's red banner. rx_max.h. -->
+<div id="rx-max-banner" style="display:none; position:fixed; left:0; right:0; top:0; z-index:9998;
+     background:#962020; color:#fff; padding:8px 14px; font-size:14px; text-align:center;">
+  <b>Receiver at maximum - it cannot hear anyone.</b>
+  Automatic transmit is off. Check the antenna and the radio, then power-cycle the radio.
+</div>
 <!-- T207: a refused command said nothing here (Randy N4OPI, 2026-11-19, on
      the T206 TX interlock: "No TX from foreign network. However, no message
      explaining why").
@@ -10260,6 +10267,11 @@ async function tick() {
     {
       const b = document.getElementById("no-persist-banner");
       if (b) b.style.display = lastNoPersist ? "" : "none";
+      const m = document.getElementById("rx-max-banner");
+      if (m) {
+        m.style.top = lastNoPersist && b ? b.offsetHeight + "px" : "0";
+        m.style.display = s.rx_max ? "" : "none";
+      }
     }
 
     /* A retune clears RIT at the radio (cat_set_frequency does it on every path),

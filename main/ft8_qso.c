@@ -28,6 +28,7 @@
 #include "esp_timer.h"   // the sticky-timeout expiry clock
 #include "ft8_qso.h"
 #include "ft8_hop.h"     // ft8_hop_cq_parity - the CQ period while hopping
+#include "rx_max.h"
 #include "ft8_robot.h"   // ft8_band_change_stand_down also stands the robot down
 #include "ft8_pileup.h"
 #include "ft8_greylist.h"
@@ -1901,6 +1902,12 @@ static bool pick_is_current_partner(const ft8_tx_request_t *req)
 bool ft8_qso_start(const ft8_tx_request_t *tx1_req, char *err, size_t err_len)
 {
     if (tx1_req && tx1_req->target_call[0] && pick_is_current_partner(tx1_req)) return true;
+    /* A deaf receiver cannot complete a contact: every over would go out to a
+     * station we cannot hear (Randy N4OPI, 2026-12-31). See rx_max.h. */
+    if (rx_max_active() && !settings_get_sim_mode_en()) {
+        if (err) snprintf(err, err_len, RX_MAX_REFUSAL);
+        return false;
+    }
     s_tx_sent = false;   // #201: a fresh exchange has aired nothing yet
     s_midqso_moves = 0;  // #219
     if (!tx1_req || !tx1_req->target_call[0]) {
@@ -2310,6 +2317,12 @@ bool ft8_qso_start(const ft8_tx_request_t *tx1_req, char *err, size_t err_len)
 
 bool ft8_qso_start_cq(const ft8_tx_request_t *cq_req, char *err, size_t err_len)
 {
+    /* A deaf receiver cannot complete a contact: every over would go out to a
+     * station we cannot hear (Randy N4OPI, 2026-12-31). See rx_max.h. */
+    if (rx_max_active() && !settings_get_sim_mode_en()) {
+        if (err) snprintf(err, err_len, RX_MAX_REFUSAL);
+        return false;
+    }
     s_tx_sent = false;   // #201: a fresh exchange has aired nothing yet
     s_midqso_moves = 0;  // #219
     if (!cq_req) {
@@ -4919,6 +4932,20 @@ void ft8_band_change_stand_down(const char *why)
     }
     ft8_robot_stand_down(why);
     ft8_pileup_clear();
+}
+
+/* The receiver went to maximum (rx_max.h): end the QSO or CQ run and switch
+ * auto-answer off. Not in simulation: nothing is keyed and the stations are
+ * not received by the radio. */
+void ft8_rx_max_stand_down(void)
+{
+    if (settings_get_sim_mode_en()) return;
+    char who[16];
+    if (ft8_qso_is_busy(who, sizeof who)) {
+        ESP_LOGW(TAG, "receiver at maximum - ending %s%s", who[0] ? "the QSO with " : "the CQ run", who);
+        ft8_qso_abort();
+    }
+    ft8_robot_stand_down("receiver at maximum");
 }
 
 bool ft8_qso_timeout_expire_check(void)

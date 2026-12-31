@@ -64,6 +64,8 @@ and called it "the automatic reply function", which is exactly what it is.
 
 **Antenna Tune with the DiGi carrier (T251, `main/tune_carrier.c`)**, used on QMX firmware 1_04_012 and newer, where the radio's own Tune gives no RF. A person presses **Start Tune** (Tab5 or web, the web behind the TX interlock). It keys one 1500 Hz carrier at about 1 W, band-guarded before every key-down, for at most 60 s. If the radio's SWR protection stops the RF, it keys again inside the same 60 s. **Stop**, a moved dial, or any other transmission being armed ends it. The SWR sweep uses the same carrier on that firmware. No automatic trigger.
 
+**Receiver at maximum (T267, `main/rx_max.c`)** only stops. When the I/Q has been at full scale for 30 s, the QSO or CQ run ends, auto-answer goes off, a new QSO or CQ run is refused, and the WSPR scheduler skips its bursts until reception is back. It does not touch a single message, tune, voice, CW, RTTY or picture sent by a person.
+
 ## Reading this honestly
 
 - ⛔ **DO NOT WRITE THE TOTALS HERE.** This line read "Six of eleven sites"

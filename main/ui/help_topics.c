@@ -4,6 +4,7 @@
 // them (tools/pack_manual.py) and fails if a page or heading has gone.
 
 #include "help_topics.h"
+#include "rx_max.h"
 #include "reader_view.h"
 #include "ui.h"
 #include "ui_mode.h"
@@ -80,6 +81,7 @@ static const help_entry_t s_topics[] = {
     { HELP_TROUBLE_NO_TX,       "reference/troubleshooting.md", "doesn't key the radio",       "TX not keying"        },
     { HELP_TROUBLE_FLAT,        "reference/troubleshooting.md", "Spectrum is flat",          "No signal on screen"  },
     { HELP_TROUBLE_IQ,          "reference/troubleshooting.md", "shifted/mirrored",          "Spectrum looks wrong" },
+    { HELP_TROUBLE_RX_MAX,      "reference/troubleshooting.md", "Receiver at maximum",       "Receiver at maximum"  },
     { HELP_SD_BENEFITS,         "guide/settings.md",            "Benefits of a microSD card","microSD benefits"     },
     { HELP_SPOTMAP_EMPTY,       "guide/spot-map.md",            "stays empty",               "Empty spot map"       },
     { HELP_WSPR_EMPTY,          "guide/wspr.md",                "If nothing is decoded",     "No WSPR decodes"      },
@@ -127,6 +129,7 @@ typedef struct {
 // the map overrides whatever screen you came from.
 static bool cond_no_radio(void)   { return !cat_is_ready(); }
 static bool cond_iq_bad(void)     { return ui_iq_mode_warning_active(); }
+static bool cond_rx_max(void)     { return rx_max_active(); }
 // Only a fault if WiFi is supposed to be up. Someone operating POTA with WiFi
 // deliberately off must not be told their network is broken - the row stays in the
 // list as a normal question, it just is not flagged as happening now.
@@ -173,6 +176,7 @@ static const triage_cand_t s_cands[] = {
     //     the SelfSpotter overlay (the map still needs the radio and WiFi). ---
     { HELP_TROUBLE_USB,        "My radio is not showing up",              cond_no_radio,   true,  true,  true,  true  },
     { HELP_TROUBLE_WIFI,       "I cannot reach the web page",             cond_no_wifi,    true,  true,  true,  true  },
+    { HELP_TROUBLE_RX_MAX,     "The S-meter is stuck at the top",         cond_rx_max,     true,  true,  true,  false },
 
     // --- microSD discovery row. Universal on purpose: the card is a
     //     whole-device facility, not a feature of one screen. Flagged when

@@ -22,6 +22,15 @@
 #include "iq_balance.h"
 #include "psram_task.h"
 #include "ui.h"
+#include "rx_max.h"
+#include "ft8_tx.h"
+#include "wspr_tx.h"
+#include "rtty_tx.h"
+#include "qdx_cw_tx.h"
+#include "swr_sweep.h"
+#include "tune_carrier.h"
+#include "feat/voice_tx.h"
+#include "net/webserver.h"
 #include "storage/settings.h"   // rx_source_is_real: which producer feeds the ring
 
 static const char *TAG = "audio";
@@ -562,6 +571,19 @@ static void uac_dev_event_cb(uac_host_device_handle_t dev_hdl,
     if (s_evt_queue) xQueueSend(s_evt_queue, &e, 0);
 }
 
+static uint32_t s_clipped_this_period = 0;   /* pairs with I or Q at full scale */
+
+/* Do WE transmit right now? A second of our own signal says nothing about the
+ * receiver (rx_max.h). cat_radio_transmitting() covers a key or a microphone. */
+static bool own_tx_now(void)
+{
+    return ft8_tx_get_status(NULL, 0, NULL) == FT8_TX_ACTIVE
+        || wspr_tx_get_status(NULL, 0, NULL) == WSPR_TX_ACTIVE
+        || rtty_tx_keyed() || voice_tx_sending() >= 0 || qdx_cw_tx_keyed()
+        || swr_sweep_running() || tune_carrier_active() || webserver_tune_active()
+        || cat_radio_transmitting();
+}
+
 static void log_stats(void)
 {
     int64_t now = esp_timer_get_time();
@@ -573,6 +595,8 @@ static void log_stats(void)
     int16_t  pL = s_peak_left;
     int16_t  pR = s_peak_right;
     uint32_t dropped = s_dropped_this_period;
+    uint32_t clipped = s_clipped_this_period;
+    s_clipped_this_period = 0;
     s_samples_this_period = 0;
     s_peak_left = 0;
     s_peak_right = 0;
@@ -580,6 +604,19 @@ static void log_stats(void)
     s_period_start_us = now;
 
     uint32_t pairs_per_sec = (uint32_t)((uint64_t)samples * 1000000ULL / (uint64_t)elapsed_us);
+
+    {
+        static bool s_was_max = false;
+        rx_max_feed(samples, clipped, own_tx_now());
+        const bool max = rx_max_active();
+        if (max != s_was_max) {
+            s_was_max = max;
+            if (max) ESP_LOGE(TAG, "RECEIVER AT MAXIMUM: the I/Q has been at full scale for %d s "
+                                   "(%u of %u pairs clipped in the last one) - nothing can be decoded",
+                              RX_MAX_SET_S, (unsigned)clipped, (unsigned)samples);
+            else     ESP_LOGW(TAG, "receiver no longer at maximum");
+        }
+    }
 
     // Dead-stream watchdog (Roy KI0ER, two field reports 2026-08-07: decode
     // list blank while TX still works; his reproducible trigger is exiting the
@@ -682,8 +719,8 @@ static void log_stats(void)
         s_sum_pps += pairs_per_sec;
         s_quiet++;
         if (odd || s_quiet >= 10) {
-            ESP_LOGI(TAG, "RX %u pairs/s peak L=%d R=%d  (mean %u over %d s)",
-                     (unsigned)pairs_per_sec, (int)pL, (int)pR,
+            ESP_LOGI(TAG, "RX %u pairs/s peak L=%d R=%d clip=%u  (mean %u over %d s)",
+                     (unsigned)pairs_per_sec, (int)pL, (int)pR, (unsigned)clipped,
                      (unsigned)(s_sum_pps / (uint32_t)s_quiet), s_quiet);
             s_quiet = 0;
             s_sum_pps = 0;
@@ -800,6 +837,7 @@ static bool process_rx(void)
 
         int16_t local_peak_L = s_peak_left;
         int16_t local_peak_R = s_peak_right;
+        uint32_t clipped = 0;
 
         for (size_t i = 0; i < pairs; i++) {
             const uint8_t *p = raw + 6*i;
@@ -809,6 +847,8 @@ static bool process_rx(void)
             int32_t Rs = R >> 8;
             if (Ls > 32767) Ls = 32767; else if (Ls < -32768) Ls = -32768;
             if (Rs > 32767) Rs = 32767; else if (Rs < -32768) Rs = -32768;
+            if (Ls >= RX_MAX_CLIP_LEVEL || Ls <= -RX_MAX_CLIP_LEVEL ||
+                Rs >= RX_MAX_CLIP_LEVEL || Rs <= -RX_MAX_CLIP_LEVEL) clipped++;
 
             int16_t Is = (int16_t)Ls;
             int16_t Qs = (int16_t)Rs;
@@ -831,6 +871,7 @@ static bool process_rx(void)
 
         s_peak_left = local_peak_L;
         s_peak_right = local_peak_R;
+        s_clipped_this_period += clipped;
         s_samples_this_period += pairs;
 
         size_t bytes_to_push = pairs * sizeof(int16_t) * 2;
@@ -905,6 +946,7 @@ static esp_err_t open_and_start(uint8_t addr, uint8_t iface_num)
     s_peak_left = 0;
     s_peak_right = 0;
     s_dropped_this_period = 0;
+    s_clipped_this_period = 0;
     s_flat_reset_pending = true;
 
     ESP_LOGI(TAG, "UAC stream started: %lu Hz, %u ch, %u-bit",
