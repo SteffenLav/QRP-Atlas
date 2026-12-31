@@ -16,7 +16,8 @@ only kept streaming through the flash never satisfies it. What this can NOT
 tell is WHO took the radio off the bus. A wedged radio can stream at full rate
 with no signal, so the peaks must be above zero.
 
-Exit 0 = back, 1 = timeout, 2 = the capture is dead (says nothing about the radio).
+Exit 0 = back, 1 = timeout, 2 = the capture is dead, 3 = the capture missed the
+boot (2 and 3 say nothing about the radio).
 """
 import argparse, os, re, sys, time
 
@@ -30,8 +31,11 @@ def evaluate(text):
     """-> (state, detail) from capture text; state is 'back' or what is missing."""
     lines = ANSI.sub("", text).splitlines()
     boot = max((i for i, l in enumerate(lines) if "App version:" in l), default=None)
-    if boot is None:
-        return "no boot in the capture tail", ""
+    start = max((i for i, l in enumerate(lines) if "[capture] port opened" in l and "reconnect #0" in l), default=-1)
+    # A capture that was started after the boot has only OLDER boots in it, and
+    # an old power cycle would read as this one (2026-12-31, after a dead night).
+    if boot is None or start > boot:
+        return "boot missed", ""
     gone = linked = False
     good, vn = 0, ""
     for l in lines[boot:]:
@@ -72,6 +76,10 @@ def main():
             last = state
         if state == "back":
             return 0
+        if state == "boot missed":
+            print("The capture started after the boot. Read /api/log/saved instead: "
+                  "no audio at first and a late CAT link-up = the radio came back later.")
+            return 3
         if time.time() > end:
             print("TIMEOUT:", state)
             return 1
