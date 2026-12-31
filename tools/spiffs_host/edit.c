@@ -4,6 +4,7 @@
 //
 // Build: see README.md. Run: edit.exe  (LOOP=0 one gc call, LOOP=1 the firmware rule)
 // CH = bytes per write of the log copy: 4096 as the firmware since 2026-12-31, 128 before
+// LOST = bytes of a file nobody frees, for the space lost to resets (T248).
 // (newlib BUFSIZ). The old default of 2048 hid that every edit was slow and could fail.
 #include <setjmp.h>
 #include <stdio.h>
@@ -73,19 +74,23 @@ static u32_t usedB(void){u32_t t,u; SPIFFS_info(&fs,&t,&u); return u;}
 static u32_t totB(void){u32_t t,u; SPIFFS_info(&fs,&t,&u); return t;}
 static long freep(void){ return (SPIFFS_PAGES_PER_BLOCK(&fs)-SPIFFS_OBJ_LOOKUP_PAGES(&fs))*((long)fs.block_count-2)-fs.stats_p_allocated-fs.stats_p_deleted; }
 static int calls;
+// tools/patches/apply_spiffs_gc_prefer_dirty.ps1; AGE=1 = the stock choice of block.
+extern volatile int qmx_spiffs_gc_prefer_dirty, qmx_spiffs_gc_gained;
 // LOOP=0: v2.5.1, one gc call. LOOP=1: spiffs_guard_reserve() as built.
-static int reserve(long need,int loop){ need+=8192; calls=0;
+static int reserve1(long need,int loop){ need+=8192; calls=0;
   for(;;){ calls++; int r=SPIFFS_gc(&fs,need); SPIFFS_clearerr(&fs); if(r==0) return 1; if(!loop) return 0;
-    if(calls>=8 || (long)totB()-(long)usedB()<need) return 0; } }
+    if(calls>=8 || (long)totB()-(long)usedB()<need) return 0;
+    if(qmx_spiffs_gc_prefer_dirty && qmx_spiffs_gc_gained<15) return 0; } }
+static int reserve(long need,int loop){ qmx_spiffs_gc_prefer_dirty=!getenv("AGE"); int r=reserve1(need,loop); qmx_spiffs_gc_prefer_dirty=0; return r; }
 static long dseq;
 static void rotate(void){ SPIFFS_remove(&fs,"/diag.0.log"); SPIFFS_clearerr(&fs); SPIFFS_rename(&fs,"/diag.log","/diag.0.log"); SPIFFS_clearerr(&fs); SPIFFS_gc(&fs,32768); SPIFFS_clearerr(&fs); dseq=0; }
 static void diag(long n){ while(n>0){ long k=n>15000?15000:n; app("/diag.log",k); dseq+=k; n-=k; if(dseq>=131072) rotate(); } }
-static void edit(int loop){ long sz=fsize("/qso.adi"); long e0=erases, f0=freep(), d0=fs.stats_p_deleted; int ok=reserve(sz+sz/24,loop);
-  printf("  edit: need %ld pages, free %ld, dirty %ld, used %u KB -> %s, %d gc calls, %ld erases",(sz+sz/24+8192)/251,f0,d0,usedB()/1024,ok?"admitted":"REFUSED",calls,erases-e0);
+static void edit(int loop){ long sz=fsize("/qso.adi"); long p0=progs, e0=erases, f0=freep(), d0=fs.stats_p_deleted; int ok=reserve(sz+sz/24,loop);
+  printf("  edit: need %ld pages, free %ld, dirty %ld, used %u KB -> %s, %d gc calls, %ld erases",(sz+sz/24+8192)/251,f0,d0,usedB()/1024,ok?"admitted":"REFUSED",calls,erases-e0); printf(" [reserve programs %ld]",progs-p0);
   if(ok){ long pe=erases,pp=progs; appc("/qso.tmp",sz); printf(" [copy: %ld programs, %ld erases]",progs-pp,erases-pe); long t=fsize("/qso.tmp"); SPIFFS_remove(&fs,"/qso.adi"); SPIFFS_rename(&fs,"/qso.tmp","/qso.adi"); printf(" copy %s",t==sz?"complete":"SHORT"); }
   puts(""); }
 int main(void){ chunk=getenv("CH")?atoi(getenv("CH")):4096; srand(getenv("SEED")?atoi(getenv("SEED")):1); int loop=getenv("LOOP")?atoi(getenv("LOOP")):0; int nq=getenv("NQ")?atoi(getenv("NQ")):1335; int hist=getenv("HIST")?atoi(getenv("HIST")):60; long per=getenv("PER")?atol(getenv("PER")):7000;
-  memset(flash,0xff,sizeof flash); mount(); app("/lotw_key",848); app("/lotw_cert",1816); 
+  memset(flash,0xff,sizeof flash); mount(); app("/lotw_key",848); if(getenv("LOST")) app("/lost",atol(getenv("LOST"))); app("/lotw_cert",1816); 
   for(int i=0;i<nq;i++){ app("/qso.adi",186); diag(per); if(i%hist==hist-1){ SPIFFS_unmount(&fs); mount(); SPIFFS_gc(&fs,65536); SPIFFS_clearerr(&fs); SPIFFS_check(&fs);} }
   SPIFFS_unmount(&fs); mount(); SPIFFS_gc(&fs,65536); SPIFFS_clearerr(&fs); SPIFFS_check(&fs);
   printf("boot: used %u of %u KB, qso.adi %ld\n",usedB()/1024,totB()/1024,fsize("/qso.adi"));

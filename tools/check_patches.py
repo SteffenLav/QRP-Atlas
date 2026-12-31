@@ -297,6 +297,12 @@ PATCHES = [
      "transient boot-time allocation failure becomes a Load access fault, "
      "captured 2026-09-20 task tiT at 15.9 s of uptime"),
 
+    ("apply_spiffs_gc_prefer_dirty.ps1", "idf",
+     "components/spiffs/spiffs/src/spiffs_gc.c",
+     "qmx_spiffs_gc_prefer_dirty",
+     "the space check before a QSO log edit cleaned blocks by age, not by what "
+     "they give back - 6.5 to 44 s per edit measured on bench1 (T265)"),
+
     ("apply_newlib_lock_init_retry.ps1", "idf",
      "components/newlib/locks.c",
      "QMX_NEWLIB_LOCK_INIT_RETRY",

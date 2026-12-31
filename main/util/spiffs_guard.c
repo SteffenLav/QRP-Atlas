@@ -33,11 +33,20 @@ void spiffs_guard_give(void) { if (s_mx) xSemaphoreGiveRecursive(s_mx); }
 // as many as 8, for three times the erases.
 #define RESERVE_MAX_GC 8
 
+// In the IDF tree, tools/patches/apply_spiffs_gc_prefer_dirty.ps1 (T265): while
+// the first is set, the gc cleans the block with the most deleted pages instead
+// of the oldest. Only here: every other gc keeps the stock wear levelling.
+// Writers of the storage partition hold the guard, so nobody else's gc runs
+// under the flag (except the pcal park, once, harmless).
+extern volatile int qmx_spiffs_gc_prefer_dirty;
+extern volatile int qmx_spiffs_gc_gained;   // free pages the last check gained
+
 bool spiffs_guard_reserve(size_t need)
 {
     const size_t want = need + SPIFFS_GUARD_MARGIN;
     esp_err_t r = ESP_FAIL;
     int calls = 0;
+    qmx_spiffs_gc_prefer_dirty = 1;
     while (calls < RESERVE_MAX_GC) {
         panic_hook_crumb_enter("spiffs:reserve-gc");
         r = esp_spiffs_gc("storage", want);
@@ -47,8 +56,11 @@ bool spiffs_guard_reserve(size_t need)
         size_t total = 0, used = 0;
         if (esp_spiffs_info("storage", &total, &used) != ESP_OK ||
             used > total || total - used < want) break;   // really full
+        // What is left is spread thin: cleaning costs as much as it gives.
+        if (qmx_spiffs_gc_gained < 15) break;             // under one block
         vTaskDelay(1);
     }
+    qmx_spiffs_gc_prefer_dirty = 0;
     if (r != ESP_OK)
         ESP_LOGW(TAG, "cannot guarantee %u B on storage (%s, %d gc) - write refused",
                  (unsigned)want, esp_err_to_name(r), calls);

@@ -152,3 +152,23 @@ now (`log_stream_bufs()`). LOOP=1, 40 seeds x 6 edits, 0 refused in every row:
 
 bench1 with 128 B: 5-27 s for one edit of a 40 KB log; a 124 KB import ran out
 of space after its check had passed.
+
+With the write fixed, an edit of a 40 KB log on bench1 still took 7-45 s, 6.5-44 s of it
+in the space check. The stock gc picks blocks by erase age, so it moved live data and
+gained little. `tools/patches/apply_spiffs_gc_prefer_dirty.ps1` cleans the block with the
+most deleted pages, in the space check only. `AGE=1` = stock. `LOST` = bytes lost to
+resets (T248). 20 seeds x 6 edits; erases and moved pages are those of the space check:
+
+| QSOs | LOST | gc | refused of 120 | erases mean/max | pages moved mean/max |
+|---|---|---|---|---|---|
+| 220 | 330000 | stock | 0 | 18/112 | 500/6370 |
+| 220 | 330000 | patch | 0 | 10/13 | 21/26 |
+| 800 | 330000 | stock | 22 | 140/256 | 6706/16531 |
+| 800 | 330000 | patch | 21 | 52/128 | 1126/6215 |
+| 1335 | 1 | stock | 0 | 91/132 | 1594/4087 |
+| 1335 | 1 | patch | 0 | 69/78 | 208/708 |
+| 1600 | 1 | stock | 0 | 110/179 | 2014/6224 |
+| 1600 | 1 | patch | 0 | 88/131 | 577/3387 |
+
+The refusals left (150 KB log on a partition that lost 330 KB) are T248, not the gc:
+the deleted pages are spread 3 to a block, and moving the rest costs as many index pages.
