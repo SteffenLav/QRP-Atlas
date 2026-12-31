@@ -26,7 +26,7 @@ import argparse, os, re, sys, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TAIL = 8 * 1024 * 1024
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-AUDIO = re.compile(r"audio: RX (\d+) pairs/s peak L=(\d+) R=(\d+)\s+\(mean (\d+) over (\d+) s\)")
+AUDIO = re.compile(r"audio: RX (\d+) pairs/s peak L=(\d+) R=(\d+)\s+(?:clip=\d+\s+)?\(mean (\d+) over (\d+) s\)")
 
 
 def evaluate(text):
